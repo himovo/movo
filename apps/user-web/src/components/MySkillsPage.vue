@@ -13,7 +13,7 @@
       </n-card>
     </div>
 
-    <n-card class="list-card shell-card" :bordered="false" size="large">
+    <n-card class="list-card shell-card" content-class="skills-list-content" :bordered="false" size="large">
       <SkillViewTabs v-model="activeView" :pending-count="pendingShareCount" />
       <div v-if="activeView === 'mine'" class="list-filter-row">
         <div class="filter-toolbar">
@@ -633,6 +633,7 @@ watch(() => props.pendingFeedbackCount, (next, previous) => {
 .skills-page {
   height: 100%;
   min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -653,6 +654,7 @@ watch(() => props.pendingFeedbackCount, (next, previous) => {
 }
 
 .metrics-row {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
@@ -671,8 +673,8 @@ watch(() => props.pendingFeedbackCount, (next, previous) => {
   overflow: hidden;
 }
 
-.list-card :deep(.n-card__content) {
-  height: 100%;
+.list-card :deep(.skills-list-content) {
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -774,6 +776,7 @@ watch(() => props.pendingFeedbackCount, (next, previous) => {
 }
 
 .list-filter-row {
+  flex-shrink: 0;
   padding: 0 44px 12px;
   margin: 0 -44px 12px;
   border-bottom: 1px solid #edf1f7;
@@ -991,6 +994,20 @@ watch(() => props.pendingFeedbackCount, (next, previous) => {
 .edit-type-value {
   color: #738096;
   font-size: 13px;
+}
+
+@media (max-height: 600px), (max-width: 768px) {
+  .skills-page {
+    overflow-y: auto;
+  }
+
+  .list-card {
+    flex: 0 0 auto;
+  }
+
+  .list-body {
+    overflow: visible;
+  }
 }
 
 @media (max-width: 1200px) {
