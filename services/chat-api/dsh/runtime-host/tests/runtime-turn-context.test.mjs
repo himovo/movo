@@ -74,6 +74,8 @@ test('runtime persona keeps short writing in DSH and uses semantic long-form rou
   assert.match(ASKAI_RUNTIME_PERSONA, /^You are an enterprise AI assistant/)
   assert.match(ASKAI_RUNTIME_PERSONA, /assistant name supplied by the deployment identity section/)
   assert.doesNotMatch(ASKAI_RUNTIME_PERSONA, /You are ASKAI/)
+  assert.doesNotMatch(ASKAI_RUNTIME_PERSONA, /powered by.*DeepSeek/i)
+  assert.match(ASKAI_RUNTIME_PERSONA, /execution framework does not determine your model or provider identity/)
 })
 
 test('trusted browser resume reveals only mission arguments', () => {
