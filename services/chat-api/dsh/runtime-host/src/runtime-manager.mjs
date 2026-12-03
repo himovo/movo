@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises'
 import { KernelRuntime } from './kernel-runtime.mjs'
 import { normalizeModelProfile } from './model-profile.mjs'
 import { SharedOperation } from './shared-operation.mjs'
+import { checkHostStartup } from './host-startup-check.mjs'
 
 export class RuntimeManager {
   #runtimes = new Map()
@@ -14,11 +15,7 @@ export class RuntimeManager {
   }
 
   async probe() {
-    const runtime = await this.create({
-      isolationKey: `startup-probe-${randomUUID()}`,
-      profileVersion: 'startup-probe',
-    })
-    await this.dispose(runtime.runtimeId)
+    await checkHostStartup(this.storageRoot)
   }
 
   async create(body, options = {}) {
@@ -38,7 +35,13 @@ export class RuntimeManager {
       modelProfile: normalizeModelProfile(modelProfile, profileVersion),
       invokeDeferredTool: options.invokeDeferredTool,
     })
-    await runtime.start()
+    try {
+      await runtime.start()
+    } catch (error) {
+      // A failed initialization must not leave services alive or poison retries.
+      await runtime.dispose().catch(() => {})
+      throw error
+    }
     this.#runtimes.set(runtimeId, runtime)
     this.#isolationOwners.set(isolationKey, runtimeId)
     return runtime

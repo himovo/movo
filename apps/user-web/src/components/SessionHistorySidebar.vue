@@ -59,8 +59,7 @@ const projectTab = ref<'local' | 'other'>('local')
 const projectHistoryLoading = computed(() => props.sessionsLoading || props.projectWorkspacesLoading)
 const hasOtherDevices = computed(() => props.projectHistoryGroups.some(group => group.location === 'other' && group.items.length > 0))
 const projectTabs = ['local', 'other'] as const
-const visibleProjectGroups = computed(() => projectHistoryLoading.value ? []
-  : props.projectHistoryGroups.filter(group => (group.location || 'local') === projectTab.value))
+const visibleProjectGroups = computed(() => props.projectHistoryGroups.filter(group => (group.location || 'local') === projectTab.value))
 watch([hasOtherDevices, projectHistoryLoading], ([hasOther, loading]) => {
   if (!loading && !hasOther) projectTab.value = 'local'
 })
@@ -239,10 +238,10 @@ watch([hasOtherDevices, projectHistoryLoading], ([hasOther, loading]) => {
             <span>{{ t('app.projects') }}</span>
             <button v-if="canUseCode && localWorkspacePicker" type="button" class="flex h-4 w-4 items-center justify-center rounded text-blue-600 opacity-0 transition-opacity hover:bg-blue-50 group-hover:opacity-100" :aria-label="t('app.createProject')" :title="t('app.createProject')" @click="createProject"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
           </div>
-          <div v-if="hasOtherDevices && !projectHistoryLoading" class="mx-2 mb-2 flex gap-1 rounded-lg bg-slate-100 p-1" role="tablist" :aria-label="t('code.history.locations')">
+          <div v-if="hasOtherDevices" class="mx-2 mb-2 flex gap-1 rounded-lg bg-slate-100 p-1" role="tablist" :aria-label="t('code.history.locations')">
             <button v-for="tab in projectTabs" :key="tab" type="button" role="tab" :aria-selected="projectTab === tab" class="min-w-0 flex-1 rounded-md px-1 py-1.5 text-[11px]" :class="projectTab === tab ? 'bg-white font-medium text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'" @click="projectTab = tab">{{ t(`code.history.tab_${tab}`) }}</button>
           </div>
-          <div v-if="projectHistoryLoading" class="flex items-center gap-2 px-3 py-3 text-xs text-slate-400" role="status" aria-live="polite">
+          <div v-if="projectHistoryLoading && !visibleProjectGroups.length" class="flex items-center gap-2 px-3 py-3 text-xs text-slate-400" role="status" aria-live="polite">
             <svg class="h-3.5 w-3.5 motion-safe:animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" opacity=".25"/><path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             {{ t('code.history.loading') }}
           </div>
