@@ -63,6 +63,6 @@
     "@modelcontextprotocol/sdk": "1.31.0",
     "fflate": "0.8.3",
     "pnpm": "11.28.5",
-    "ws": "8.21.3"
+    "ws": "8.23.0"
   }
 }
