@@ -13,9 +13,12 @@ import ImageOutline from '@vicons/ionicons5/es/ImageOutline'
 
 const props = defineProps<{ src: string; alt: string; editContext?: ImageEditingContext; objectPath?: string }>()
 const inheritedContext = inject(imageEditingKey, undefined)
-const editing = computed(() => props.editContext || inheritedContext?.value)
 const currentSrc = ref(props.src)
 const currentPath = ref(props.objectPath)
+const editing = computed(() => {
+  const context = props.editContext || inheritedContext?.value
+  return context?.canEditImage(currentSrc.value, currentPath.value) ? context : undefined
+})
 watch(() => props.src, value => { currentSrc.value = value; currentPath.value = props.objectPath })
 function onEdited(document: DocumentInfo) {
   currentSrc.value = document.signed_url || document.url
@@ -58,6 +61,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 function imageFilename(): string {
+  if (currentSrc.value.startsWith('data:image/svg+xml')) return 'diagram.svg'
   try {
     const name = decodeURIComponent(new URL(currentSrc.value, window.location.href).pathname.split('/').pop() || '')
     return name && /\.(?:png|jpe?g|webp|gif|svg|avif)$/i.test(name) ? name : 'movo-image.png'

@@ -1,4 +1,9 @@
 export const imagePreviewMessages = {
+  'chat.svg.diagram': { zh: 'SVG 图形', en: 'SVG diagram' },
+  'chat.svg.enlarge': { zh: '点击放大查看', en: 'Click to enlarge' },
+  'chat.svg.download': { zh: '下载 SVG', en: 'Download SVG' },
+  'chat.svg.hide_source': { zh: '收起源码', en: 'Hide source' },
+  'chat.svg.source': { zh: '查看源码', en: 'View source' },
   'chat.image_preview.title': { zh: '图片预览', en: 'Image preview' },
   'chat.image_preview.zoom_out': { zh: '缩小图片', en: 'Zoom out' },
   'chat.image_preview.reset_zoom': { zh: '还原图片大小', en: 'Reset zoom' },

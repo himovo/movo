@@ -1,6 +1,8 @@
 import MarkdownIt from 'markdown-it'
 import { defineComponent, h, type PropType, type VNodeChild } from 'vue'
 import type Token from 'markdown-it/lib/token.mjs'
+import AssistantSvgBlock from './AssistantSvgBlock.vue'
+import { installAssistantSvgBlocks } from './assistantSvgMarkdown'
 import AssistantVisualBlock from './AssistantVisualBlock.vue'
 import { parseVisualBlock } from './assistantVisualBlocks'
 import { normalizeAssistantContent, sanitizeMermaid, workspaceFileReference } from '../../utils/assistantMarkdown'
@@ -8,6 +10,7 @@ import { t } from '../../composables/i18n'
 import { highlightAssistantCode } from '../../utils/assistantCodeHighlight'
 
 const parser = new MarkdownIt({ html: false, linkify: true, breaks: true, typographer: false })
+installAssistantSvgBlocks(parser)
 parser.validateLink = value => Boolean(safeUrl(value)) || value.startsWith('sandbox:/') || !/^[a-z][a-z0-9+.-]*:/i.test(value)
 const allowedTags = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'blockquote', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'em', 'strong', 's'])
 
@@ -87,8 +90,12 @@ function renderTokens(tokens: Token[], props: { fileReferences: boolean; artifac
       for (const child of inline(token.children || [], props)) append(child)
       continue
     }
+    if (token.type === 'assistant_svg') { append(h(AssistantSvgBlock, { source: token.content })); continue }
     if (token.type === 'fence' || token.type === 'code_block') {
       const language = (token.info || '').trim().split(/\s+/)[0]?.toLowerCase() || 'text'
+      if (language === 'svg' && /<\/svg\s*>\s*$/i.test(token.content)) {
+        append(h(AssistantSvgBlock, { source: token.content })); continue
+      }
       if (language === 'movo-visual') {
         const block = parseVisualBlock(token.content, currentHeading)
         if (block) { append(h(AssistantVisualBlock, { block })); continue }

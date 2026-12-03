@@ -17,6 +17,7 @@ export function normalizeAssistantContent(content: string): string {
   const lines = content.replace(/<br\s*\/?>/gi, '\n').split('\n')
   const result: string[] = []
   let inCodeBlock = false
+  let inSvg = false
   for (const line of lines) {
     if (/^\s{0,3}(?:`{3,}|~{3,})/.test(line)) {
       inCodeBlock = !inCodeBlock
@@ -25,6 +26,11 @@ export function normalizeAssistantContent(content: string): string {
     }
     if (inCodeBlock) {
       result.push(line)
+      continue
+    }
+    if (inSvg || /^\s*<svg\b/i.test(line)) {
+      result.push(line)
+      inSvg = !/<\/svg\s*>/i.test(line)
       continue
     }
     const trimmed = line.trim()
