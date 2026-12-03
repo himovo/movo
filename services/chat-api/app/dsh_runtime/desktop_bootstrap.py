@@ -29,6 +29,7 @@ class DesktopRuntimeBootstrapService:
         user_id: str,
         model_instance_id: str | None,
         requested_profile_version: str | None = None,
+        local_workspace: bool = False,
     ) -> DesktopRuntimeBootstrap:
         desired = await self._publisher.publish_model_profile(
             tenant_id=tenant_id,
@@ -36,6 +37,7 @@ class DesktopRuntimeBootstrapService:
             user_id=user_id,
             model_instance_id=model_instance_id,
             activate=False,
+            **({"local_workspace": True} if local_workspace else {}),
         )
         snapshot = desired
         requested_version = str(requested_profile_version or "").strip()
@@ -44,7 +46,9 @@ class DesktopRuntimeBootstrapService:
                 historical = await self._publisher.get(requested_version)
             except ValueError:
                 historical = None
-            if historical is not None and historical.is_execution_compatible_with(desired):
+            if (historical is not None
+                    and (not local_workspace or historical.runtime_placement != "enterprise-host")
+                    and historical.is_execution_compatible_with(desired)):
                 snapshot = historical
         host_profile = await self._resolver.resolve(snapshot.profile_version, tenant_id=tenant_id)
         return DesktopRuntimeBootstrap(

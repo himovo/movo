@@ -102,6 +102,7 @@ class CancelRequest(BaseModel):
 
 
 class DesktopRuntimeProfileRequest(BaseModel):
+    local_workspace: bool = Field(default=False, alias="localWorkspace")
     model_id: str | None = Field(default=None, alias="modelId")
     profile_version: str | None = Field(default=None, alias="profileVersion", max_length=128)
 
@@ -339,6 +340,7 @@ async def desktop_runtime_profile(
             user_id=user_id,
             model_instance_id=str(payload.model_id or "").strip() or None,
             requested_profile_version=str(payload.profile_version or "").strip() or None,
+            local_workspace=payload.local_workspace,
         )
     except QuotaExceededError as exc:
         raise HTTPException(

@@ -39,6 +39,7 @@ class ModelProfileCompiler:
         user_id: str = "",
         model_instance_id: str | None = None,
         conversation: bool = False,
+        local_workspace: bool = False,
         selected_plugin_id: str = "",
     ) -> RuntimeProfileSnapshot:
         authorized_model_id = model_instance_id
@@ -98,7 +99,8 @@ class ModelProfileCompiler:
                 item.version for item in (skill_profile.skills if skill_profile else ()) if item.kind == "workflow"
             ),
         }
-        if not plugins and on_demand:
+        # Server placement policy must not restrict a desktop workspace session.
+        if not plugins and on_demand and not local_workspace:
             payload["runtime_placement"] = "enterprise-host"
         if deferred_plugins:
             payload["deferred_plugins"] = deferred_plugins

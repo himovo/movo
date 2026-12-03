@@ -20,6 +20,7 @@ class RuntimeProfilePublisher:
         user_id: str = "",
         model_instance_id: str | None = None,
         conversation: bool = False,
+        local_workspace: bool = False,
         selected_plugin_id: str = "",
         activate: bool = True,
     ) -> RuntimeProfileSnapshot:
@@ -28,6 +29,7 @@ class RuntimeProfilePublisher:
             user_id=user_id,
             model_instance_id=model_instance_id,
             conversation=conversation,
+            **({"local_workspace": True} if local_workspace else {}),
             **({"selected_plugin_id": selected_plugin_id} if selected_plugin_id else {}),
         )
         await self._store.publish(snapshot, actor_id=actor_id, activate=activate)
@@ -40,6 +42,7 @@ class RuntimeProfilePublisher:
         user_id: str = "",
         model_instance_id: str | None = None,
         conversation: bool = False,
+        local_workspace: bool = False,
         selected_plugin_id: str = "",
     ) -> RuntimeProfileSnapshot:
         """Compile the desired immutable snapshot without producing an audit row."""
@@ -48,6 +51,7 @@ class RuntimeProfilePublisher:
             user_id=user_id,
             model_instance_id=model_instance_id,
             conversation=conversation,
+            **({"local_workspace": True} if local_workspace else {}),
             **({"selected_plugin_id": selected_plugin_id} if selected_plugin_id else {}),
         )
 
