@@ -48,7 +48,7 @@
         "chartjs-chart-sankey": "0.14.4",
         "codemirror": "^6.0.2",
         "echarts": "6.1.0",
-        "fabric": "^6.9.1",
+        "fabric": "^7.4.0",
         "highlight.js": "^11.11.1",
         "markdown-it": "^14.3.3",
         "mermaid": "11.17.2",
