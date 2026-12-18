@@ -4,10 +4,11 @@ import type { ExecutionItemV3 } from '../domain/model'
 import { t } from '../../../composables/i18n'
 import ActivityIcon from './ActivityIcon.vue'
 import ToolErrorDetails from './ToolErrorDetails.vue'
+import ToolScreenshotStrip from '../../../components/embedded-browser/ToolScreenshotStrip.vue'
 import { activityOutcome, activityStateMessageKey } from '../domain/activityPresentation'
 import { commandStatusLabelKey, toolActionLabelKey, toolCallSummary, toolDisplayName } from '../domain/repeatedToolCalls'
 import { failureMessageKey } from '../domain/failureMessage'
-import { localizedInternalToolLabel } from '../domain/internalToolLabels'
+import { localizedInternalToolLabel, localizedKnownInternalToolLabel } from '../domain/internalToolLabels'
 import type { ExecutionStateV3 } from '../domain/model'
 
 const props = withDefaults(defineProps<{ item: ExecutionItemV3; active?: boolean; runStatus?: ExecutionStateV3['runStatus'] }>(), {
@@ -44,9 +45,12 @@ const text = computed(() => {
     return String(payload.label || '')
   }
   if (props.item.kind === 'tool') {
+    const failure = props.item.status === 'failed' && failureMessageKey(String(payload.error || ''))
+    if (failure) return t(failure)
+    if (payload.name === 'run_script') return t('internalTool.run_script')
     const commandLabel = commandStatusLabelKey(props.item)
     if (commandLabel) return t(commandLabel)
-    const name = localizedInternalToolLabel(payload.name, toolDisplayName(props.item))
+    const name = localizedKnownInternalToolLabel(payload.name, toolDisplayName(props.item))
     return name ? t('execution.v3.tool_call_named', { name }) : t(toolActionLabelKey(props.item))
   }
   if (props.item.kind === 'subagent') return String(payload.goal || payload.summary || '')
@@ -75,6 +79,7 @@ const detail = computed(() => props.item.kind === 'tool' ? toolCallSummary(props
     <span v-if="detail" class="activity-detail">{{ detail }}</span>
     <span v-if="stateText" class="activity-state">{{ stateText }}</span>
     <ToolErrorDetails v-if="item.kind === 'tool' && item.status === 'failed' && item.payload?.error" :error="String(item.payload.error)" />
+    <ToolScreenshotStrip v-if="item.kind === 'tool' && Array.isArray(item.payload?.images) && item.payload.images.length" :images="item.payload.images" />
     <span v-if="item.kind === 'approval' && item.status === 'running' && !['dsh', 'dsh-local', 'askai-approval'].includes(String(item.payload?.source || ''))" class="activity-actions">
       <button type="button" @click="emit('resolve-permission', String(item.payload.request_id || item.id), 'deny')">{{ t('ui.deny') }}</button>
       <button type="button" class="primary" @click="emit('resolve-permission', String(item.payload.request_id || item.id), 'allow')">{{ t('ui.allow') }}</button>
@@ -146,6 +151,7 @@ const detail = computed(() => props.item.kind === 'tool' ? toolCallSummary(props
 @media (prefers-reduced-motion: reduce) {
   .status-running.actively-running .activity-copy { color:#2563eb; background:none; animation:none; }
 }
-.tool-activity-row:has(.tool-error-details[open]) { flex-wrap: wrap; }
+.tool-activity-row:has(.tool-error-details[open]),
+.tool-activity-row:has(.tool-screenshot-strip) { flex-wrap: wrap; }
 .tool-activity-row :deep(.tool-error-details[open]) { flex-basis: 100%; }
 </style>

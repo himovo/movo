@@ -1,3 +1,4 @@
+import { useAppFeatureActions } from '../src/composables/useAppFeatureActions'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { inheritedDraftProjectContext } from '../src/composables/code/draftProjectContext'
@@ -44,9 +45,20 @@ const choiceList = readFileSync('src/components/code/WorkspaceChoiceList.vue', '
 
 assert.doesNotMatch(runtime, /recommendRecent|function recommend\(/, 'recent projects must never be selected implicitly')
 assert.doesNotMatch(runtime, /selectDshWorkspace|async function choose\(/, 'conversation project selection must use saved bindings instead of reopening the folder picker')
-assert.match(appShell, /icon === 'plus'\) startLocalSession\(\{ inheritCurrentProject: true \}\)/)
-assert.match(appShell, /@click="\(\) => startLocalSession\(\{ inheritCurrentProject: true \}\)"/)
-assert.match(appShell, /startLocalSession\(\{ shouldNavigate: currentView\.value === 'chat' \}\)/)
+let signedIn = false
+const drafts: unknown[] = []
+const actions = useAppFeatureActions({
+  requireLogin: () => signedIn,
+  startLocalSession: (settings: unknown) => drafts.push(settings),
+} as unknown as Parameters<typeof useAppFeatureActions>[0])
+actions.handleSidebarAction('plus')
+assert.equal(drafts.length, 0)
+signedIn = true
+actions.handleSidebarAction('plus')
+assert.deepEqual(drafts, [{ inheritCurrentProject: true }])
+const startup = readFileSync('src/composables/useAppStartup.ts', 'utf8')
+assert.match(appShell, /@new-session="handleSidebarAction\('plus'\)"/)
+assert.match(startup, /options\.startLocalSession\(\{ shouldNavigate: options\.currentView\.value === 'chat' \}\)/)
 assert.match(picker, /copy\('workspaceContext\.switchProject'\)/)
 assert.match(picker, /copy\('workspaceContext\.regularChat'\)/)
 assert.equal(workspaceContextMessages['workspaceContext.switchProject'].zh, '切换项目…')
@@ -61,8 +73,12 @@ assert.equal(workspaceChoiceMessages.chooseProject.zh, '选择已有项目')
 assert.equal(workspaceChoiceMessages.chooseProject.en, 'Choose a project')
 assert.equal(workspaceChoiceMessages.addProject.zh, '添加新项目…')
 assert.equal(workspaceChoiceMessages.addProject.en, 'Add a new project…')
-assert.match(appShell, /function selectBoundProject\(key: string, workspace: DshWorkspace\)/)
-assert.match(appShell, /@select-code-workspace="\(workspace\) => selectBoundProject\(pane\.key, workspace\)"/)
-assert.match(appShell, /@choose-code-workspace="\(\) => openProjectCreate\(pane\.key\)"/)
+const boundary = readFileSync('src/composables/code/useAppProjectBoundary.ts', 'utf8')
+const panes = readFileSync('src/components/AppChatPanes.vue', 'utf8')
+assert.match(boundary, /function selectBoundProject\(key: string, workspace: DshWorkspace\)/)
+assert.match(appShell, /selectCodeWorkspace: selectBoundProject/)
+assert.match(appShell, /chooseCodeWorkspace: openProjectCreate/)
+assert.match(panes, /@select-code-workspace="actions\.selectCodeWorkspace\(pane\.key, \$event\)"/)
+assert.match(panes, /@choose-code-workspace="actions\.chooseCodeWorkspace\(pane\.key\)"/)
 
 console.log('new-session project context tests passed')

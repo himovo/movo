@@ -7,6 +7,9 @@ from time import time
 from typing import Any
 from uuid import uuid4
 
+from app.memory.jobs import finish_memory
+from app.memory.turn import prepare_memory
+
 from app.dsh_runtime.bindings import KernelBindingRepository
 from app.dsh_runtime.conversation import ConversationRepository
 from app.dsh_runtime.profile.service import RuntimeProfilePublisher
@@ -21,6 +24,7 @@ class DesktopSessionIdentity:
     model_instance_id: str
     device_id: str
     source_workspace_id: str
+    preset_id: str = "code"
     git_branch: str | None = None
     source_ref: str | None = None
     base_commit: str | None = None
@@ -67,10 +71,15 @@ class DesktopCodeBindingService:
             or profile.model_instance_id != identity.model_instance_id
         ):
             raise ValueError("desktop Session does not match its published Runtime Profile")
+        if identity.preset_id not in {"code", "askai-desktop-native"}:
+            raise ValueError(f"unsupported desktop preset: {identity.preset_id}")
+        if identity.preset_id == "code" and (not identity.dsh_workspace_id or not identity.source_workspace_id):
+            raise ValueError("Code Session requires workspace identifiers")
+        default_title = "Desktop task" if identity.preset_id == "askai-desktop-native" else "Code task"
         conversation = await self._conversations.create(
             tenant_id=tenant_id,
             user_id=user_id,
-            title=title.strip()[:120] or "Code task",
+            title=title.strip()[:120] or default_title,
         )
         conversation_id = str(conversation["_id"])
         try:
@@ -83,11 +92,11 @@ class DesktopCodeBindingService:
                 profile_version=identity.profile_version,
                 model_instance_id=identity.model_instance_id,
                 kernel_version=self._kernel_version,
-                preset_id="code",
+                preset_id=identity.preset_id,
                 execution_location="desktop",
-                dsh_workspace_id=identity.dsh_workspace_id,
+                dsh_workspace_id=identity.dsh_workspace_id or None,
                 device_id=identity.device_id,
-                source_workspace_id=identity.source_workspace_id,
+                source_workspace_id=identity.source_workspace_id or None,
                 git_branch=identity.git_branch,
                 source_ref=identity.source_ref,
                 base_commit=identity.base_commit,
@@ -116,6 +125,9 @@ class DesktopCodeBindingService:
         if str(binding.get("device_id") or "") != device_id:
             raise ValueError("Code Session belongs to another desktop device")
         return binding
+
+    async def replace(self, **values):
+        return await self._bindings.create(kernel_version=self._kernel_version, **values)
 
     async def rebind_runtime(
         self, *, tenant_id: str, user_id: str, device_id: str,
@@ -146,15 +158,23 @@ class DesktopCodeBindingService:
     async def start_turn(
         self, *, tenant_id: str, user_id: str, device_id: str,
         kernel_session_id: str, text: str, message_id: str,
+        reasoning_level: str | None = None,
     ) -> dict[str, Any]:
         binding = await self._owned_binding(
             tenant_id=tenant_id, user_id=user_id, device_id=device_id,
             kernel_session_id=kernel_session_id,
         )
+        source_tag = (
+            "desktop_dsh_native"
+            if str(binding.get("preset_id") or "code") == "askai-desktop-native"
+            else "desktop_dsh_code"
+        )
         request_id = f"desktop-turn-{uuid4()}"
         claimed = await self._bindings.claim_turn(
             str(binding["binding_id"]), message_id=message_id, request_id=request_id,
-            turn_metadata={"source": "desktop_dsh_code"},
+            turn_metadata={"source": source_tag, "initiator_user_id": user_id,
+                           **({"reasoning_level": reasoning_level} if reasoning_level else {})},
+            turn_context={"is_command": True} if text.lstrip().startswith("/") else {},
         )
         if claimed is None:
             raise ValueError("another Code turn is already running")
@@ -177,6 +197,7 @@ class DesktopCodeBindingService:
                 str(binding["binding_id"]), message_id=message_id, status="failed"
             )
             raise
+        await prepare_memory(claimed, user_id, text, message_id)
         return {"conversation_id": conversation_id, "message_id": message_id}
 
     async def project_events(
@@ -222,6 +243,8 @@ class DesktopCodeBindingService:
                 conversation_id=str(binding["conversation_id"]), tenant_id=tenant_id,
                 user_id=user_id, message_id=message_id,
             )
+            if active.get("status") == "running" and status in ("completed", "failed"):
+                await finish_memory(binding, status)
         return {"cursor": cursor, "terminal": terminal is not None}
 
     async def cancel_turn(
@@ -258,6 +281,17 @@ class DesktopCodeBindingService:
             }],
         )
         return {"cancelled": True, "already_terminal": False}
+
+    async def binding_preset(
+        self, *, tenant_id: str, user_id: str, device_id: str, kernel_session_id: str,
+    ) -> str:
+        binding = await self._owned_binding(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            device_id=device_id,
+            kernel_session_id=kernel_session_id,
+        )
+        return str(binding.get("preset_id") or "code")
 
     async def _owned_binding(
         self, *, tenant_id: str, user_id: str, device_id: str, kernel_session_id: str,
@@ -302,7 +336,7 @@ class DesktopCodeBindingService:
             "profile_version": identity.profile_version,
             "model_instance_id": identity.model_instance_id,
             "device_id": identity.device_id,
-            "preset_id": "code",
+            "preset_id": identity.preset_id,
             "execution_location": "desktop",
             "source_workspace_id": identity.source_workspace_id,
             "git_branch": identity.git_branch or "",

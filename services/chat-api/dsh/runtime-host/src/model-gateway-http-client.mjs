@@ -38,6 +38,7 @@ export function postGatewayNdjson(urlValue, body, { headers = {}, signal } = {})
       incoming.once('close', cleanup)
       settled = true
       resolve({
+        headers: incoming.headers,
         ok: incoming.statusCode >= 200 && incoming.statusCode < 300,
         status: incoming.statusCode ?? 0,
         body: incoming,

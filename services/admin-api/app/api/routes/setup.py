@@ -153,7 +153,7 @@ def _connection_urls(request: Request) -> SetupUrls:
         userWeb=f"{base}/",
         adminWeb=f"{base}/admin/",
         desktopService=base,
-        agentWebSocket=f"{ws_base}/api/agent/connect",
+        agentWebSocket="",
     )
 
 

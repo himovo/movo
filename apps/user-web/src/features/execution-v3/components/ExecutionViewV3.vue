@@ -12,7 +12,7 @@ import { elapsedRunMs, formatRunDuration } from '../domain/runTiming'
 import { failureMessageKey } from '../domain/failureMessage'
 import type { QuotaNotice } from '../../../composables/useQuotaNotice'
 
-const props = defineProps<{ store: ExecutionStoreV3; live?: boolean; connectionLostAt?: number; quotaNotice?: QuotaNotice }>()
+const props = defineProps<{ store: ExecutionStoreV3; answerVisible: boolean; provisionalId?: string; live?: boolean; connectionLostAt?: number; quotaNotice?: QuotaNotice }>()
 const emit = defineEmits<{
   (event: 'resolve-permission', requestId: string, decision: 'allow' | 'deny' | 'always_allow'): void
 }>()
@@ -26,14 +26,14 @@ const rows = computed(() => {
   const source = props.store.visibleItems as any
   const items = Array.isArray(source) ? source : source?.value
   return (Array.isArray(items) ? items : []).filter(
-    (item) => !['artifact', 'evidence', 'browser_preview'].includes(item.kind)
+    (item) => item.id !== props.provisionalId && !['artifact', 'evidence', 'browser_preview'].includes(item.kind)
       && (item.kind !== 'commentary' || String(item.payload?.text || '').trim()),
   )
 })
 const passiveRunningIds = computed(() => runningContainerIds(rows.value))
 const timeline = computed(() => collapseRepeatedToolCalls(rows.value))
 const showIdlePlaceholder = computed(
-  () => Boolean(props.live && !props.connectionLostAt)
+  () => Boolean(props.live && !props.connectionLostAt && !props.answerVisible)
     && !hasVisibleActiveRunningLeaf(rows.value, passiveRunningIds.value),
 )
 const terminalWithoutAnswer = computed(
@@ -50,6 +50,8 @@ const terminalDetail = computed(() => {
   if (props.store.state.runStatus !== 'failed') return ''
   const failedEvent = [...props.store.state.rawEvents].reverse().find(event => event.type === 'run.failed')
   const message = String(failedEvent?.payload?.message || '').trim()
+  const specific = failureMessageKey(String(failedEvent?.payload?.code || ''))
+  if (specific) return t(specific)
   if (!message) return ''
   if (props.quotaNotice && failedEvent?.payload?.code === 'MODEL_GATEWAY_UNAUTHORIZED'
     && /token has expired/i.test(message)) {
@@ -72,9 +74,9 @@ const toggleText = computed(() => {
     : t('execution.v3.processed')
 })
 
-watch(() => props.store.state.finalAnswerComplete, (done) => {
+watch(() => props.store.state.finalAnswerComplete && props.answerVisible, (done) => {
   if (done) collapsed.value = true
-}, { immediate: true, flush: 'sync' })
+}, { immediate: true, flush: 'post' })
 
 watch(
   () => Boolean(props.live && !props.connectionLostAt) && props.store.state.runStatus === 'running' && props.store.state.runStartedAt !== null,

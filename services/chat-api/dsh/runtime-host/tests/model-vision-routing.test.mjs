@@ -45,3 +45,18 @@ test('text-only model cannot dispatch an image even if projection is bypassed', 
     /not configured for visual input/,
   )
 })
+
+
+test('native and wrapped tool screenshots use the same vision gate and attachment store', async () => {
+  const image = { type: 'image', attachment: { attachmentId: 'test' } }
+  const wrapped = { type: 'tool-result', toolCallId: 'b', content: [image] }
+  const input = [{ role: 'tool', toolCallId: 'a', content: [image] }, { role: 'user', content: [wrapped] }]
+  const store = { readImage: async () => ({ ref: { mediaType: 'image/png' }, data: [1, 2, 3] }) }
+  const [native, legacy] = await materializeModelImages(input, store, true)
+  assert.equal(native.content[0].image_url.url, 'data:image/png;base64,AQID')
+  assert.deepEqual(legacy.content[0].content, native.content)
+  assert.equal(wrapped.content[0].type, 'image')
+  await assert.rejects(materializeModelImages([input[1]], store, false), /visual input/)
+  const plain = [{ role: 'user', content: [{ ...wrapped, content: [{ type: 'text', text: 'ok' }] }] }]
+  assert.deepEqual(await materializeModelImages(plain, null, false), plain)
+})

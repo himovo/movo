@@ -23,7 +23,7 @@ jobs:
           version: "11.28.5"
       - uses: actions/setup-node@v4
         with:
-          node-version: "24.19.0"
+          node-version: "24.22.3"
       - name: Install active Runtime Host
         working-directory: services/chat-api/dsh/runtime-host
         run: pnpm install --frozen-lockfile --registry=https://registry.npmjs.org

@@ -9,7 +9,7 @@ import shutil
 from common import compose, config, json_write, merge_env, read_env, run, sha256
 
 RELEASE_KEYS = {"MOVO_IMAGE_PREFIX", "MOVO_VERSION", "MOVO_ALPINE_IMAGE", "MOVO_MONGO_IMAGE",
-                "MOVO_REDIS_IMAGE", "MOVO_WEAVIATE_IMAGE", "MOVO_DOCUMENT_API_IMAGE",
+                "MOVO_REDIS_IMAGE", "MOVO_WEAVIATE_IMAGE", "MOVO_NEO4J_IMAGE", "ASKAI_NEO4J_IMAGE", "MOVO_DOCUMENT_API_IMAGE",
                 "MOVO_DOCUMENT_WORKER_IMAGE", "MOVO_SANDBOX_SCRIPT_IMAGE",
                 "MOVO_SANDBOX_RUNTIME_IMAGE"}
 

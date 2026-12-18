@@ -1,6 +1,7 @@
 <template>
   <div class="pdf-viewer">
-    <div class="pdf-toolbar">
+    <Teleport :to="toolbarTarget || 'body'" :disabled="!toolbarTarget">
+    <div class="pdf-toolbar" :class="{ 'pdf-toolbar-inline': toolbarTarget }">
       <span>{{ t('knowledge.page_count',{current:currentPage,total:pageCount || '--'}) }}</span>
       <span class="load-hint">{{ t('knowledge.scroll_to_load') }}</span>
       <span class="toolbar-spacer" />
@@ -8,6 +9,7 @@
       <span class="zoom-value">{{ Math.round(zoom * 100) }}%</span>
       <button type="button" :disabled="zoom >= 2.4" :aria-label="t('knowledge.zoom_in')" @click="setZoom(zoom + .2)">＋</button>
     </div>
+    </Teleport>
 
     <div ref="viewportRef" class="pdf-viewport" @scroll.passive="scheduleCurrentPageUpdate">
       <div v-for="page in loadedPages" :key="page" class="pdf-page" :data-page-number="page">
@@ -35,6 +37,7 @@ const props = defineProps<{
   url: string
   title: string
   httpHeaders?: Record<string, string>
+  toolbarTarget?: HTMLElement | null
 }>()
 
 const viewportRef = ref<HTMLDivElement | null>(null)
@@ -242,4 +245,47 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .pdf-viewer{display:flex;height:100%;min-height:0;flex-direction:column;background:#eef1f5}.pdf-toolbar{display:flex;min-height:42px;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid #dfe4eb;background:#fff;color:#4b5565;font-size:12px}.load-hint{color:#98a2b3}.pdf-toolbar button{display:grid;width:30px;height:30px;padding:0;border:0;border-radius:6px;background:transparent;color:#364152;cursor:pointer;font-size:20px;place-items:center}.pdf-toolbar button:hover:not(:disabled){background:#f1f4f8}.pdf-toolbar button:disabled{cursor:not-allowed;opacity:.35}.toolbar-spacer{flex:1}.zoom-value{min-width:38px;text-align:center}.pdf-viewport{position:relative;flex:1;overflow:auto;padding:16px}.pdf-page{position:relative;width:max-content;margin:0 auto 16px}.pdf-page canvas{display:block;background:#fff;box-shadow:0 2px 10px rgba(31,42,68,.12)}.pdf-page>span{position:absolute;right:8px;bottom:8px;padding:2px 7px;border-radius:10px;background:rgba(25,33,48,.65);color:#fff;font-size:11px}.load-more{display:flex;min-height:52px;align-items:center;justify-content:center;color:#7b8798;font-size:12px}.viewer-state{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:12px;background:rgba(247,249,252,.86);color:#667085}.viewer-error{flex-direction:column}.viewer-error button{padding:6px 12px;border:1px solid #d7deea;border-radius:6px;background:#fff;color:#315fce;cursor:pointer}
+:global(html.theme-dark:not(.platform-windows) .pdf-viewer) {
+  background: #111827;
+  color-scheme: dark;
+}
+:global(html.theme-dark:not(.platform-windows) .pdf-toolbar) {
+  background: #182235;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+:global(html.theme-dark:not(.platform-windows) .pdf-toolbar button) {
+  color: #cbd5e1;
+}
+:global(html.theme-dark:not(.platform-windows) .pdf-toolbar button:hover:not(:disabled)) {
+  background: #253044;
+}
+:global(html.theme-dark:not(.platform-windows) .pdf-toolbar button:focus-visible),
+:global(html.theme-dark:not(.platform-windows) .viewer-error button:focus-visible) {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+:global(html.theme-dark:not(.platform-windows) .pdf-viewer .load-hint),
+:global(html.theme-dark:not(.platform-windows) .pdf-viewer .load-more) {
+  color: #a8b7ca;
+}
+:global(html.theme-dark:not(.platform-windows) .pdf-viewer .viewer-state) {
+  background: rgba(17, 24, 39, .9);
+  color: #cbd5e1;
+}
+:global(html.theme-dark:not(.platform-windows) .pdf-viewer .viewer-error button) {
+  background: #182235;
+  border-color: #334155;
+  color: #93c5fd;
+}
+.pdf-toolbar.pdf-toolbar-inline {
+  min-height: 32px;
+  padding: 0;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+}
+.pdf-toolbar-inline .load-hint,
+.pdf-toolbar-inline .toolbar-spacer { display: none; }
+:global(html.theme-dark .pdf-toolbar.pdf-toolbar-inline) { background: transparent; }
 </style>

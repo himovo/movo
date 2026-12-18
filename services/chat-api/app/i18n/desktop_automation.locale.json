@@ -1,0 +1,8 @@
+{
+  "en": {
+    "desktop_automation_denied": "Browser and desktop automation capabilities are not enabled for your position role; this task was not run"
+  },
+  "zh": {
+    "desktop_automation_denied": "当前岗位未开通浏览器与桌面自动化能力，本次任务未执行"
+  }
+}

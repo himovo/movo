@@ -1,0 +1,15 @@
+export const diagramMessages = {
+  'diagram.label': { zh: '内嵌图表', en: 'Inline diagram' },
+  'diagram.source': { zh: '源码', en: 'Source' },
+  'diagram.hideSource': { zh: '收起源码', en: 'Hide source' },
+  'diagram.download': { zh: '下载图片', en: 'Download' },
+  'diagram.fullscreen': { zh: '全屏', en: 'Fullscreen' },
+  'diagram.exitFullscreen': { zh: '退出全屏', en: 'Exit fullscreen' },
+  'diagram.generating': { zh: '图表生成中…', en: 'Generating diagram…' },
+  'diagram.loading': { zh: '图表加载中…', en: 'Loading diagram…' },
+  'diagram.failed': { zh: '图表暂时无法显示，请检查下方配置或重试。', en: 'Unable to display this diagram. Check the configuration below or retry.' },
+  'diagram.retry': { zh: '重试', en: 'Retry' },
+  'diagram.copy': { zh: '复制源码', en: 'Copy source' },
+  'diagram.copied': { zh: '已复制', en: 'Copied' },
+  'diagram.actionFailed': { zh: '操作未完成，请重试。', en: 'The action could not be completed. Please retry.' },
+} as const

@@ -72,8 +72,8 @@ def install(source, target, backup_root):
             if not previous:
                 check_identity(target, planned)
             if previous:
-                for name in ("mongo", "redis", "weaviate"):
-                    if inspect(previous["services"][name]["image"])["Id"] != inspect(planned["services"][name]["image"])["Id"]:
+                for name in ("mongo", "redis", "weaviate", "neo4j"):
+                    if name in previous["services"] and inspect(previous["services"][name]["image"])["Id"] != inspect(planned["services"][name]["image"])["Id"]:
                         raise ValueError(f"Infrastructure image change requires a separate migration plan: {name}")
                 alpine = override["services"]["bootstrap"]["image"]
                 recovery = backup(target, previous, alpine, backup_root)
@@ -96,7 +96,7 @@ def install(source, target, backup_root):
             if previous:
                 run(compose() + ["--env-file", str(target / ".env"), "-f", str(target / "docker-compose.yml"),
                                  "-f", str(target / "offline-compose.json"), "up", "-d", "--pull", "never",
-                                 "--wait", "mongo", "redis", "weaviate"], cwd=target)
+                                 "--wait", "mongo", "redis", "weaviate", "neo4j"], cwd=target)
                 run(compose() + ["--env-file", str(target / ".env"), "-f", str(target / "docker-compose.yml"),
                                  "-f", str(target / "offline-compose.json"), "run", "--rm", "--no-deps",
                                  "--pull", "never", "chat-api", "python", "-m", "app.migrations"], cwd=target)

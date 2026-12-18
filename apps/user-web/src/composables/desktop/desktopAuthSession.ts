@@ -1,4 +1,4 @@
-import type { AgentStatus, Settings } from '../../platform/types'
+import type { Settings } from '../../platform/types'
 
 interface TokenStorage {
   getItem(key: string): string | null
@@ -8,8 +8,6 @@ interface TokenStorage {
 interface DesktopAuthBridge {
   getSettings(): Promise<Settings>
   updateSettings(settings: Settings): Promise<Settings>
-  getAgentStatus(): Promise<AgentStatus>
-  stopAgent(): Promise<AgentStatus>
 }
 
 export function restoreDesktopAuthToken(
@@ -26,9 +24,6 @@ export function restoreDesktopAuthToken(
 }
 
 export async function clearDesktopAuthSession(bridge: DesktopAuthBridge): Promise<void> {
-  const status = await bridge.getAgentStatus()
-  if (status.running) await bridge.stopAgent()
-
   const settings = await bridge.getSettings()
   if (!settings.auth_token && !settings.user_id) return
   await bridge.updateSettings({

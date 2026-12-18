@@ -34,6 +34,7 @@
                   </div>
                   <time>{{ formatTime(item.updatedAt) }}</time>
                   <div class="row-actions" @click.stop>
+                    <component :is="productUiExtension.personalKnowledgeActions" v-if="view==='mine' && productUiExtension.personalKnowledgeActions" :item="item" />
                     <n-button v-if="view==='mine'" text @click="showMoveKnowledge(item)"><template #icon><n-icon><MoveOutline /></n-icon></template>{{ t('knowledge.move') }}</n-button>
                     <n-button v-if="view==='mine'" text type="error" @click="remove(item)"><template #icon><n-icon><TrashOutline /></n-icon></template>{{ t('knowledge.delete') }}</n-button>
                     <n-button v-if="view==='shared'&&item.accessStatus==='deleted'" text type="error" @click="dismissDeleted(item)"><template #icon><n-icon><TrashOutline /></n-icon></template>{{ t('knowledge.dismiss_deleted') }}</n-button>
@@ -54,6 +55,7 @@
 </template>
 <script setup lang="ts">
 import { computed, h, onMounted, ref, watch } from 'vue'
+import productUiExtension from '@movo-product-extension'
 import { NButton, NEmpty, NIcon, NInput, NPagination, NSpin, NTag, useDialog, useMessage } from 'naive-ui'
 import CloudUploadOutline from '@vicons/ionicons5/es/CloudUploadOutline'
 import MoveOutline from '@vicons/ionicons5/es/MoveOutline'

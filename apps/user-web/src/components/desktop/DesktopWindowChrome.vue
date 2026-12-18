@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { mountInspectorAnchor } from '../chat/inspectorAnchor'
 import FolderOpenOutline from '@vicons/ionicons5/es/FolderOpenOutline'
 import GitCompareOutline from '@vicons/ionicons5/es/GitCompareOutline'
 import TerminalOutline from '@vicons/ionicons5/es/TerminalOutline'
-import BrowserTestButton from '../browser/BrowserTestButton.vue'
+import EmbeddedBrowserToolbarButton from '../embedded-browser/EmbeddedBrowserToolbarButton.vue'
 import DesktopSessionShareAction from './DesktopSessionShareAction.vue'
 import ConversationPluginViews from '../chat/ConversationPluginViews.vue'
 import DesktopUpdateIndicator from './DesktopUpdateIndicator.vue'
@@ -42,7 +43,6 @@ const props = defineProps<{
   filesAvailable?: boolean
   terminalAvailable?: boolean
   codeAvailable?: boolean
-  browserAvailable?: boolean
   workspaces?: readonly DshWorkspace[]
   workspacesLoading?: boolean
 }>()
@@ -58,7 +58,6 @@ const emit = defineEmits<{
   (event: 'worktree', enabled: boolean): void
   (event: 'source-ref', fullRef: string): void
   (event: 'branch-updated', branch: string): void
-  (event: 'open-browser'): void
   (event: 'toggle-code-panel', mode: 'changes' | 'files' | 'terminal'): void
   (event: 'session-left', sessionId: string): void
 }>()
@@ -170,6 +169,7 @@ const emit = defineEmits<{
         <DesktopCompatibilityNotice />
         <DesktopUpdateIndicator />
         <template v-if="chatActions">
+          <span :ref="mountInspectorAnchor" class="flex empty:hidden" />
           <ConversationPluginViews
             v-if="sessionId && userId && mainId && !codeSessionActive"
             :session-id="sessionId"
@@ -216,7 +216,7 @@ const emit = defineEmits<{
           >
             <TerminalOutline />
           </button>
-          <BrowserTestButton v-if="browserAvailable && sessionId" icon-only :active="activeTool === 'browser'" :session-id="sessionId" @open="emit('open-browser')" />
+          <EmbeddedBrowserToolbarButton :active="Boolean(activeTool)" />
         </template>
       </div>
     </div>

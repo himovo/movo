@@ -35,3 +35,10 @@ assert.equal(boundProjectWorktree([
 assert.equal(boundProjectWorktree([], 'employee-project'), false)
 
 console.log('user-bound project reconciliation tests passed')
+
+const removedProject = { workspace_id: 'employee-project', title: 'My project', worktree: false, created_at: '1', updated_at: '7', removed: true }
+assert.deepEqual(reconcileUserBoundProjects([removedProject], local, [{
+  id: 'saved-history', user_id: 'employee', title: 'Code history', created_at: '1', updated_at: '5', message_count: 1,
+  code_project: { workspace_id: 'employee-project', git_branch: 'main', worktree: false },
+}], id => id), [], 'archived bindings must not be recreated from older conversation metadata')
+assert.equal(reconcileUserBoundProjects([{ ...removedProject, removed: false }], local, [], id => id)[0].workspace_id, 'employee-project', 'adding the folder again restores its binding')

@@ -8,6 +8,7 @@ from app.llm import configured_models
 def test_group_connection_supplies_shared_credentials_without_changing_model_identity(monkeypatch) -> None:
     monkeypatch.setattr(configured_models, "decrypt_secret", lambda value: {"group-key": "secret"}[value])
     instance = {
+        "reasoning": {"body": {"reasoning_effort": "low"}},
         "_id": "member-1", "main_id": "tenant-a", "provider_id": "provider-1",
         "display_name": "Text model", "model_name": "gpt-example", "status": "active",
         "capabilities": ["chat"], "api_key_encrypted": "", "base_url": "",
@@ -17,6 +18,7 @@ def test_group_connection_supplies_shared_credentials_without_changing_model_ide
 
     config = configured_models._to_runtime_config(instance, provider, group=group)
 
+    assert config["reasoning"] == instance["reasoning"]
     assert config["id"] == "member-1"
     assert config["model_name"] == "gpt-example"
     assert config["api_key"] == "secret"

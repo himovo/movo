@@ -37,3 +37,34 @@ assert.ok(withCodeHistoryReference('Continue here', reference).includes('Current
 assert.equal(withCodeHistoryReference('New task', ''), 'New task')
 assert.ok(JSON.parse(codeHistoryReference([{ role: 'assistant', content: 'x'.repeat(50_000) }]))[0].text.length <= 24_000)
 console.log('Project history classification and continuation checks passed')
+
+for (const active_run of [undefined, { status: 'running' as const }]) {
+  const nativeChat = {
+    ...makeSession('native-browser-chat'), execution_location: 'desktop' as const,
+    runtime_preset_id: 'askai-desktop-native', active_run,
+    code_project: { workspace_id: '', git_branch: '', worktree: false },
+  }
+  const nativeResult = projectHistoryVisibility([nativeChat], [], {})
+  assert.deepEqual(nativeResult.ordinary.map(item => item.id), ['native-browser-chat'])
+  assert.equal(nativeResult.projects.length, 0)
+  assert.equal(nativeResult.unavailableIds.size, 0)
+}
+
+const archivedResult = projectHistoryVisibility(sessions, workspaces, { here: 'Original project' }, new Set(['here']))
+assert.equal(archivedResult.projects.some(group => group.location === 'local' && group.workspaceId === 'here'), false)
+assert.equal(archivedResult.projects.find(group => group.location === 'archived')?.title, 'Original project')
+assert.equal(archivedResult.projects.find(group => group.location === 'archived')?.items.some(item => item.id === 'local-history'), true)
+assert.equal(archivedResult.ordinary.some(item => item.id === 'local-history'), false, 'archiving never changes a Code conversation into ordinary chat')
+
+const empty = projectHistoryVisibility([], workspaces, {})
+assert.deepEqual(empty.projects.map(group => group.workspaceId), ['here', 'missing'])
+assert.equal(empty.projects[1].unavailable, true)
+
+import { desktopTurnBinding } from '../src/composables/code/desktopTurnBinding'
+
+const fresh = desktopTurnBinding({ source_workspace_id: 'here', dsh_workspace_id: 'worktree', worktree: true })
+assert.equal(fresh.runtimePresetId, 'code')
+assert.equal(fresh.codeProject?.workspace_id, 'here')
+assert.equal(fresh.codeProject?.worktree, true)
+assert.equal(desktopTurnBinding().runtimePresetId, 'askai-desktop-native')
+assert.equal(desktopTurnBinding().codeProject, null)

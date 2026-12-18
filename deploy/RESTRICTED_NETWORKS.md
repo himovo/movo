@@ -23,7 +23,7 @@ For enterprise packages, preserve `MOVO_IMAGE_PREFIX` and `MOVO_VERSION` from th
 supplied package. Do not use `--mirror cn` to work around a dependency download:
 that option selects community application images as well.
 
-The four infrastructure images can be overridden independently in the deployment
+The infrastructure images can be overridden independently in the deployment
 `.env`, without changing enterprise application images. Replace existing values
 rather than adding duplicate entries. For example, when these public mirrors are
 accessible and approved for the deployment:
@@ -33,7 +33,12 @@ MOVO_ALPINE_IMAGE=registry.cn-beijing.aliyuncs.com/himovo-cn/movo-alpine:3.21
 MOVO_MONGO_IMAGE=registry.cn-beijing.aliyuncs.com/himovo-cn/movo-mongo:6.0.20
 MOVO_REDIS_IMAGE=registry.cn-beijing.aliyuncs.com/himovo-cn/movo-redis:7.4.2-alpine
 MOVO_WEAVIATE_IMAGE=registry.cn-beijing.aliyuncs.com/himovo-cn/movo-weaviate:1.25.7
+MOVO_NEO4J_IMAGE=registry.cn-beijing.aliyuncs.com/himovo-cn/movo-neo4j:5.26.33-community
 ```
+
+The China Neo4j tag must be published before selecting `--mirror cn` for a
+release that includes the graph service. Registry maintainers can run
+`scripts/sync_cn_neo4j.sh` after signing in to the target registry.
 
 These values may also point to a company registry. Confirm it contains the target
 architecture and required image versions. If the delivery pins dependencies by
@@ -44,7 +49,7 @@ digest, preserve the supplied references when preparing offline images.
 On a connected machine, pull the exact references from the delivered Compose
 configuration for the target Docker host architecture, then export them using
 `docker save`. Transfer the archive and use `docker load -i images.tar` on the
-target host. Include application images, the four infrastructure images and the
+target host. Include application images, all infrastructure images and the
 sandbox-script image. A local tag must match the configured reference exactly;
 a differently named copy is not considered a cache hit.
 
@@ -104,7 +109,7 @@ images before stopping the old services. It cold-backs up every named volume and
 configuration under the sibling `movo-offline-backups/` directory before migration.
 Use `--backup-dir /absolute/path` to choose another filesystem. Writable bind
 mounts (except the Docker socket) require a separate backup plan and are rejected.
-Changes to MongoDB, Redis or Weaviate image identities are rejected; migrate
+Changes to MongoDB, Redis, Weaviate or Neo4j image identities are rejected; migrate
 infrastructure separately with a tested data migration plan.
 
 Failed upgrades after backup stop services and retain the backup; they do not

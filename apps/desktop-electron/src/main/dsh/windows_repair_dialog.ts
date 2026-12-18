@@ -1,0 +1,33 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { app, dialog, type BrowserWindow } from 'electron'
+import { createProjectRepair } from './windows_project_repair'
+
+type Labels = Record<'title' | 'detail' | 'allow' | 'cancel' | 'ready' | 'failed', string>
+
+function labels(language: 'zh' | 'en'): Labels {
+  const file = resolve(app.getAppPath(), 'assets/windows-repair-locales.json')
+  const messages = JSON.parse(readFileSync(file, 'utf8'))
+  return messages[language] ?? messages.en
+}
+
+export function windowsRepairDialog(window: BrowserWindow, language: () => 'zh' | 'en') {
+  return createProjectRepair({
+    async confirm(root) {
+      if (window.isDestroyed()) return false
+      const t = labels(language())
+      const choice = await dialog.showMessageBox(window, {
+        type: 'warning', message: t.title, detail: root + '\n\n' + t.detail,
+        buttons: [t.cancel, t.allow], cancelId: 0, defaultId: 0, noLink: true,
+      })
+      return choice.response === 1 && !window.isDestroyed()
+    },
+    async notify(root, verified) {
+      if (window.isDestroyed()) return
+      const t = labels(language())
+      await dialog.showMessageBox(window, {
+        type: verified ? 'info' : 'warning', message: verified ? t.ready : t.failed, detail: root,
+      })
+    },
+  })
+}

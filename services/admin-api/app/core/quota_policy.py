@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from datetime import datetime, timezone, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -143,6 +145,8 @@ async def resolve_user_policy(main_id: str, user_id: str) -> dict[str, Any]:
 
 async def sum_active_overrides(main_id: str, user_id: str, now: datetime | None = None) -> int:
     db = get_db()
+    if os.getenv("MOVO_APPLY_QUOTA_OVERRIDES", "0") != "1":
+        return 0
     current = now or utc_now()
     rows = await db[USER_QUOTA_OVERRIDE_COLLECTION].aggregate(
         [
@@ -154,7 +158,7 @@ async def sum_active_overrides(main_id: str, user_id: str, now: datetime | None 
                     "$or": [{"expires_at": {"$exists": False}}, {"expires_at": None}, {"expires_at": {"$gt": current}}],
                 }
             },
-            {"$group": {"_id": None, "tokens": {"$sum": {"$ifNull": ["extra_tokens", 0]}}}},
+            {"$group": {"_id": None, "tokens": {"$sum": {"$ifNull": ["$extra_tokens", 0]}}}},
         ],
     ).to_list(length=1)
     return int(rows[0].get("tokens") or 0) if rows else 0
@@ -163,26 +167,10 @@ async def sum_active_overrides(main_id: str, user_id: str, now: datetime | None 
 async def get_quota_summary(main_id: str, user: dict[str, Any]) -> dict[str, Any]:
     db = get_db()
     user_id = str(user.get("_id") or "")
-    space_type = str(user.get("space_type") or "").strip().lower()
-    if space_type not in {"personal", "enterprise"}:
-        space_type = "personal" if str(user.get("org_name") or "").strip() == "个人空间" else "enterprise"
     org = await db[ORG_COLLECTION].find_one({"main_id": main_id}) or {}
 
-    if space_type != "enterprise":
-        total = int(org.get("total_points") or 0)
-        used = int(org.get("used_points") or 0)
-        return {
-            "mainId": main_id,
-            "orgName": org.get("org_name") or user.get("org_name") or "个人空间",
-            "spaceType": "personal",
-            "quotaSource": "registration_gift",
-            "period": "lifetime",
-            "totalPoints": total,
-            "usedPoints": used,
-            "remainingPoints": max(0, total - used),
-            "resetAt": "",
-            "status": "active",
-        }
+    if not is_enterprise(user):
+        return personal_summary(main_id, org, user)
 
     org_policy = await ensure_org_quota_policy(main_id, org_total_points=int(org.get("total_points") or 0))
     user_policy = await resolve_user_policy(main_id, user_id)
@@ -191,9 +179,37 @@ async def get_quota_summary(main_id: str, user: dict[str, Any]) -> dict[str, Any
     user_start, user_end = period_window(str(user_policy.get("period") or org_policy.get("period") or "monthly"), tz_name)
     org_used = await sum_usage(main_id, start_at=org_start, end_at=org_end)
     user_used = await sum_usage(main_id, user_id=user_id, start_at=user_start, end_at=user_end)
+    extra = await sum_active_overrides(main_id, user_id)
+    return enterprise_summary(main_id, org, user, org_policy, user_policy, org_used, user_used, extra, user_end)
+
+
+def is_enterprise(user):
+    space_type = str(user.get("space_type") or "").strip().lower()
+    if space_type not in {"personal", "enterprise"}:
+        space_type = "personal" if str(user.get("org_name") or "").strip() == "个人空间" else "enterprise"
+    return space_type == "enterprise"
+
+
+def personal_summary(main_id, org, user):
+    total = int(org.get("total_points") or 0)
+    used = int(org.get("used_points") or 0)
+    return {
+        "mainId": main_id,
+        "orgName": org.get("org_name") or user.get("org_name") or "个人空间",
+        "spaceType": "personal",
+        "quotaSource": "registration_gift",
+        "period": "lifetime",
+        "totalPoints": total,
+        "usedPoints": used,
+        "remainingPoints": max(0, total - used),
+        "resetAt": "",
+        "status": "active",
+    }
+
+
+def enterprise_summary(main_id, org, user, org_policy, user_policy, org_used, user_used, extra, user_end):
     org_total = int(org_policy.get("total_tokens") or 0)
     base_user_total = int(user_policy.get("quota_tokens") or 0)
-    extra = await sum_active_overrides(main_id, user_id)
     user_total = max(0, base_user_total + extra)
     remaining = max(0, min(user_total - user_used, org_total - org_used))
     return {

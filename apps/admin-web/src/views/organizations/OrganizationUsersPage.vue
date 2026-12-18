@@ -110,10 +110,15 @@
           </div>
 
           <div class="table-area">
+            <ReportSkeleton v-if="userState === 'pending'" :label="t('additional.loading')" />
+            <n-button v-else-if="userState === 'failed'" @click="retryUsers">
+              {{ t('legacy.request_failed') }} · {{ t('legacy.refresh') }}
+            </n-button>
             <n-data-table
+              v-else
               class="user-table"
               :columns="columns"
-              :data="pagedUsers"
+              :data="users"
               :bordered="false"
               :pagination="false"
               flex-height
@@ -124,9 +129,9 @@
             />
           </div>
 
-          <div class="pager-row">
-            <span class="pager-total">{{ t('legacy.total_items', { count: filteredUsers.length }) }}</span>
-            <n-pagination v-model:page="currentPage" :page-size="pageSize" :item-count="filteredUsers.length" />
+          <div v-if="userState === 'ready'" class="pager-row">
+            <span class="pager-total">{{ t('legacy.total_items', { count: userTotal }) }}</span>
+            <n-pagination v-model:page="currentPage" :page-size="pageSize" :item-count="userTotal" />
           </div>
         </section>
       </div>
@@ -143,6 +148,19 @@
       </n-form-item>
       <n-form-item v-if="deptEditorMode === 'create'" :label="t('legacy.parent_department')">
         <n-select v-model:value="deptForm.parentId" :options="departmentOptionsWithRoot" clearable :placeholder="t('legacy.root_department')" />
+      </n-form-item>
+      <n-form-item :label="t('directory.departmentLeaders')">
+        <n-select
+          v-model:value="deptForm.leaderUserIds"
+          multiple
+          filterable
+          remote
+          clearable
+          max-tag-count="responsive"
+          :options="leaderCandidateOptions"
+          :placeholder="t('directory.selectDepartmentLeaders')"
+          @search="loadLeaderCandidates"
+        />
       </n-form-item>
     </n-form>
     <template #footer>
@@ -184,6 +202,11 @@
         </n-grid-item>
         <n-grid-item>
           <n-form-item :label="t('legacy.email')" required><n-input v-model:value="userForm.email" /></n-form-item>
+        </n-grid-item>
+        <n-grid-item>
+          <n-form-item :label="t('connectors.directory.employeeNo')">
+            <n-input v-model:value="userForm.employeeNo" :placeholder="t('connectors.directory.employeeNoPlaceholder')" clearable />
+          </n-form-item>
         </n-grid-item>
         <n-grid-item>
           <n-form-item :label="t('legacy.primary_department')" required>
@@ -249,6 +272,11 @@
           </n-form-item>
         </n-grid-item>
       </n-grid>
+      <component
+        :is="userLoginAccessPolicyExtension.component"
+        v-if="userLoginAccessPolicyExtension"
+        v-model="userLoginAccessPolicyValue"
+      />
     </n-form>
     <template #footer>
       <n-space justify="end">
@@ -329,6 +357,11 @@
       <n-alert v-if="inviteCapabilityPreview" type="info" :bordered="false" style="margin-bottom: 18px">
         {{ t('additional.available_after_accepting_the_invitation') }}{{ inviteCapabilityPreview }}
       </n-alert>
+      <component
+        :is="inviteAccessPolicyExtension.component"
+        v-if="inviteAccessPolicyExtension"
+        v-model="inviteAccessPolicyValue"
+      />
       <n-form-item v-if="inviteResult.inviteUrl" :label="t('legacy.invitation_link')">
         <div class="invite-link-block">
           <div class="invite-link-row">
@@ -385,9 +418,17 @@
   </n-modal>
   <InviteHistoryPanel :open="inviteHistoryVisible" :refresh-key="inviteHistoryRefreshKey" :role-names="inviteRoleNames" :departments="inviteHistoryDepartments" @close="inviteHistoryVisible = false" />
   <DepartmentImportDialog :open="departmentImportVisible" @close="departmentImportVisible = false" @imported="loadDepartments" />
+  <UserIdentitiesModal
+    :open="identityModalVisible"
+    :user-id="identityModalUserId"
+    :user-name="identityModalUserName"
+    @close="identityModalVisible = false"
+    @changed="loadUsers"
+  />
 </template>
 
 <script setup lang="ts">
+import ReportSkeleton from '../../components/ReportSkeleton.vue';
 import type { DataTableColumns, SelectOption, TreeOption } from 'naive-ui';
 import { NIcon, NTag, useDialog, useMessage } from 'naive-ui';
 import TimeOutline from '@vicons/ionicons5/es/TimeOutline';
@@ -410,8 +451,9 @@ import {
   enableUser,
   fetchUserCustomFields,
   fetchDepartmentTree,
+  fetchLeaderCandidates,
   fetchUserFieldDefs,
-  fetchUsers,
+  fetchMemberPage,
   moveDepartment,
   updateDepartment,
   updateUser,
@@ -425,8 +467,16 @@ import {
 import { listPositionRoles, type PositionRole } from '@/api/positionRoles';
 import BulkPositionRoleDialog from './BulkPositionRoleDialog.vue';
 import InviteHistoryPanel from './InviteHistoryPanel.vue';
+import adminProductUiExtension from '@movo-admin-product-extension';
+
+const inviteAccessPolicyExtension = adminProductUiExtension.inviteAccessPolicy;
+const userLoginAccessPolicyExtension = adminProductUiExtension.userLoginAccessPolicy;
+const inviteAccessPolicyValue = ref<unknown>(inviteAccessPolicyExtension?.createValue() ?? null);
+const userLoginAccessPolicyValue = ref<unknown>(userLoginAccessPolicyExtension?.createValue() ?? null);
 import DepartmentImportDialog from './DepartmentImportDialog.vue';
 import EmployeeCredentialsFields from '@/components/directory/EmployeeCredentialsFields.vue';
+import UserIdentitiesModal from '@/components/directory/UserIdentitiesModal.vue';
+import ProviderIcon from './connectors/ProviderIcon.vue';
 
 const message = useMessage();
 const dialog = useDialog();
@@ -434,7 +484,16 @@ const saving = ref(false);
 const bulkRoleDialogVisible = ref(false);
 const departmentCollapsed = ref(false);
 const departmentImportVisible = ref(false);
+const identityModalVisible = ref(false);
+const identityModalUserId = ref('');
+const identityModalUserName = ref('');
 const selectedUserIds = ref<string[]>([]);
+
+function openUserIdentities(row: DirectoryUserItem) {
+  identityModalUserId.value = row.id;
+  identityModalUserName.value = row.name;
+  identityModalVisible.value = true;
+}
 
 async function handleBulkRolesSaved() {
   selectedUserIds.value = [];
@@ -493,34 +552,19 @@ const selectedMoveBlockedDeptIds = computed(() => {
   return new Set(target ? collectDeptIds([target]) : [selectedDeptId.value]);
 });
 
-const filteredUsers = computed(() => {
-  const q = keyword.value.trim().toLowerCase();
-  return users.value.filter((item) => {
-    const hitKeyword =
-      !q || [item.name, item.mobile, item.email, item.loginName].some((v) => (v || '').toLowerCase().includes(q));
-    const hitSource = !sourceFilter.value || item.source === sourceFilter.value;
-    const hitStatus = !statusFilter.value || item.status === statusFilter.value;
-    return hitKeyword && hitSource && hitStatus;
-  });
-});
-
 const pageSize = 10;
 const tableScrollbarProps = { trigger: 'none' as const };
 const currentPage = ref(1);
-const pagedUsers = computed(() => {
-  const start = (currentPage.value - 1) * pageSize;
-  return filteredUsers.value.slice(start, start + pageSize);
-});
-
-watch(filteredUsers, (rows) => {
-  const next = Math.max(1, Math.ceil(rows.length / pageSize));
-  if (currentPage.value > next) {
-    currentPage.value = next;
-  }
-});
-
-watch([selectedDeptId, sourceFilter, statusFilter], async () => {
-  await loadUsers();
+const userTotal = ref(0);
+let requestSequence = 0;
+watch(currentPage, () => void loadUsers().catch(error => message.error(parseError(error))));
+watch([selectedDeptId, sourceFilter, statusFilter, keyword], (_, __, cleanup) => {
+  requestSequence++;
+  const timer = window.setTimeout(() => {
+    if (currentPage.value !== 1) currentPage.value = 1;
+    else void loadUsers().catch(error => message.error(parseError(error)));
+  }, 250);
+  cleanup(() => window.clearTimeout(timer));
 });
 
 function parseError(error: unknown) {
@@ -540,17 +584,22 @@ function toTreeOptions(nodes: DepartmentNode[]): TreeOption[] {
     key: node.id,
     label: node.name,
     rawName: node.name,
+    source: node.source || 'local',
     userCount: node.userCount,
+    leaderNames: node.leaderNames || [],
     children: toTreeOptions(node.children || []),
   }));
 }
 
-function renderTreeLabel(info: { option: TreeOption & { rawName?: string; userCount?: number } }) {
+function renderTreeLabel(info: { option: TreeOption & { rawName?: string; source?: string; userCount?: number; leaderNames?: string[] } }) {
   const nodeId = String(info.option.key);
   const name = info.option.rawName || String(info.option.label || '');
   const count = Number(info.option.userCount || 0);
-  return h('div', { class: 'dept-node-label' }, [
-    h('span', { class: 'dept-node-title' }, `${name} (${count})`),
+  const extSource = info.option.source && info.option.source !== 'local' ? sourceLabel(info.option.source) : '';
+  const leaders = Array.isArray(info.option.leaderNames) && info.option.leaderNames.length ? info.option.leaderNames.join(', ') : '';
+  const suffix = [extSource, leaders].filter(Boolean).join(' · ');
+  return h('div', { class: 'dept-node-label', title: leaders ? `${name} (${t('directory.departmentLeaders')}: ${leaders})` : name }, [
+    h('span', { class: 'dept-node-title' }, suffix ? `${name} (${count}) · ${suffix}` : `${name} (${count})`),
     h('span', { class: 'dept-node-actions' }, [
       h(
         'button',
@@ -638,7 +687,49 @@ const columns = computed<DataTableColumns<DirectoryUserItem>>(() => {
       title: t('legacy.source'),
       key: 'source',
       width: 110,
-      render: (row) => h('span', { class: 'source-tag' }, sourceLabel(row.source)),
+      render: (row) =>
+        h('span', { class: 'source-badge' }, [
+          row.source !== 'local' ? h(ProviderIcon, { provider: row.source, size: 'sm' }) : null,
+          h('span', sourceLabel(row.source)),
+        ]),
+    },
+    {
+      title: t('connectors.identities.columnTitle'),
+      key: 'identities',
+      width: 180,
+      render: (row) => {
+        const list = (row.identities || []).filter((item) => item.bindStatus === 'bound');
+        if (!list.length) return '-';
+        const seen = new Set<string>();
+        const unique = list.filter((item) => {
+          if (seen.has(item.provider)) return false;
+          seen.add(item.provider);
+          return true;
+        });
+        return h(
+          'div',
+          { class: 'role-tags' },
+          unique.map((item) =>
+            h(
+              NTag,
+              {
+                size: 'small',
+                type: 'info',
+                bordered: false,
+                style: 'cursor:pointer;',
+                onClick: () => openUserIdentities(row),
+              },
+              {
+                default: () =>
+                  h('span', { class: 'identity-pill' }, [
+                    h(ProviderIcon, { provider: item.provider, size: 'sm' }),
+                    h('span', sourceLabel(item.provider)),
+                  ]),
+              },
+            ),
+          ),
+        );
+      },
     },
     ...dynamicColumns,
     {
@@ -656,7 +747,7 @@ const columns = computed<DataTableColumns<DirectoryUserItem>>(() => {
     {
       title: t('legacy.actions'),
       key: 'actions',
-      width: 240,
+      width: 280,
       fixed: 'right',
       render: (row) =>
         h('div', { class: 'action-row' }, [
@@ -667,6 +758,14 @@ const columns = computed<DataTableColumns<DirectoryUserItem>>(() => {
               onClick: () => openEditUser(row),
             },
             t('legacy.edit'),
+          ),
+          h(
+            'button',
+            {
+              class: 'action-link',
+              onClick: () => openUserIdentities(row),
+            },
+            t('connectors.identities.manage'),
           ),
           row.status === 'active'
             ? h(
@@ -697,7 +796,7 @@ const columns = computed<DataTableColumns<DirectoryUserItem>>(() => {
     },
   ];
 });
-const userTableScrollX = computed(() => 1634 + fieldDefs.value
+const userTableScrollX = computed(() => 1854 + fieldDefs.value
   .filter((field) => field.enabled)
   .reduce((width, field) => width + (field.masked ? 170 : 140), 0));
 
@@ -760,6 +859,11 @@ function sourceLabel(source: string) {
     dingtalk: t('legacy.dingtalk'),
     wecom: t('legacy.wecom'),
     feishu: t('legacy.lark'),
+    oidc: 'OIDC',
+    saml: 'SAML 2.0',
+    ldap: 'LDAP / AD',
+    cas: 'CAS',
+    scim: 'SCIM 2.0',
   };
   return map[source] || source;
 }
@@ -902,12 +1006,30 @@ function isValidPhone(value: string) {
 
 const deptEditorVisible = ref(false);
 const deptEditorMode = ref<'create' | 'edit'>('create');
+const leaderCandidateOptions = ref<SelectOption[]>([]);
 const deptForm = ref({
   id: '',
   name: '',
   status: 'active' as 'active' | 'disabled',
   parentId: null as string | null,
+  leaderUserIds: [] as string[],
 });
+
+async function loadLeaderCandidates(query = '', ensureSelected: Array<{ id: string; name: string }> = []) {
+  try {
+    const items = await fetchLeaderCandidates(query);
+    const merged = new Map<string, SelectOption>();
+    for (const entry of ensureSelected) {
+      if (entry.id) merged.set(entry.id, { value: entry.id, label: entry.name || entry.id });
+    }
+    for (const item of items) {
+      merged.set(item.value, { value: item.value, label: item.label });
+    }
+    leaderCandidateOptions.value = Array.from(merged.values());
+  } catch {
+    /* Keep existing options when candidate search fails transiently. */
+  }
+}
 const deptEditorTitle = computed(() => (deptEditorMode.value === 'create' ? t('legacy.add_department') : t('legacy.edit_department')));
 
 const deptMoveVisible = ref(false);
@@ -920,8 +1042,9 @@ const userForm = ref({
   name: '',
   mobile: '',
   email: '',
+  employeeNo: '',
   status: 'active' as 'active' | 'disabled',
-  source: 'local' as 'local' | 'dingtalk' | 'wecom' | 'feishu',
+  source: 'local' as string,
   sourceUserId: '',
   loginName: '',
   credentialPassword: '',
@@ -986,7 +1109,8 @@ const inviteResult = ref<UserInviteLinkResult>({
 function openCreateDept(parentId?: string | null) {
   deptEditorMode.value = 'create';
   const resolvedParentId = (typeof parentId === 'string' ? parentId : selectedDeptId.value) || null;
-  deptForm.value = { id: '', name: '', status: 'active', parentId: resolvedParentId };
+  deptForm.value = { id: '', name: '', status: 'active', parentId: resolvedParentId, leaderUserIds: [] };
+  void loadLeaderCandidates('');
   deptEditorVisible.value = true;
 }
 
@@ -996,7 +1120,10 @@ function openEditDept(deptId?: string) {
   const target = findDepartmentById(departments.value, targetId);
   if (!target) return;
   deptEditorMode.value = 'edit';
-  deptForm.value = { id: target.id, name: target.name, status: target.status, parentId: target.parentId };
+  const ids = Array.isArray(target.leaderUserIds) ? [...target.leaderUserIds] : [];
+  const names = Array.isArray(target.leaderNames) ? target.leaderNames : [];
+  deptForm.value = { id: target.id, name: target.name, status: target.status, parentId: target.parentId, leaderUserIds: ids };
+  void loadLeaderCandidates('', ids.map((id, idx) => ({ id, name: names[idx] || id })));
   deptEditorVisible.value = true;
 }
 
@@ -1018,12 +1145,14 @@ async function saveDepartment() {
         name: deptForm.value.name.trim(),
         parentId: deptForm.value.parentId,
         status: deptForm.value.status,
+        leaderUserIds: deptForm.value.leaderUserIds,
       });
       message.success(t('legacy.department_created_successfully'));
     } else {
       await updateDepartment(deptForm.value.id, {
         name: deptForm.value.name.trim(),
         status: deptForm.value.status,
+        leaderUserIds: deptForm.value.leaderUserIds,
       });
       message.success(t('legacy.department_updated_successfully'));
     }
@@ -1078,6 +1207,7 @@ function openCreateUser() {
     name: '',
     mobile: '',
     email: '',
+    employeeNo: '',
     status: 'active',
     source: 'local',
     sourceUserId: '',
@@ -1090,6 +1220,7 @@ function openCreateUser() {
     roleIds: [],
   };
   syncPrimaryRole(userForm.value.primaryRoleId);
+  userLoginAccessPolicyValue.value = userLoginAccessPolicyExtension?.createValue() ?? null;
   userEditorVisible.value = true;
 }
 
@@ -1105,11 +1236,20 @@ async function openEditUser(row: DirectoryUserItem) {
   } catch (error) {
     message.warning(parseError(error));
   }
+  if (userLoginAccessPolicyExtension) {
+    try {
+      userLoginAccessPolicyValue.value = await userLoginAccessPolicyExtension.load(row.id);
+    } catch (error) {
+      userLoginAccessPolicyValue.value = userLoginAccessPolicyExtension.createValue();
+      message.warning(parseError(error));
+    }
+  }
   userForm.value = {
     id: row.id,
     name: row.name,
     mobile: row.mobile,
     email: row.email,
+    employeeNo: row.employeeNo || '',
     status: row.status,
     source: row.source,
     sourceUserId: row.sourceUserId,
@@ -1174,6 +1314,13 @@ async function saveUser() {
   if (customFieldPayload === null) {
     return;
   }
+  if (userLoginAccessPolicyExtension?.validate) {
+    const policyErr = userLoginAccessPolicyExtension.validate(userLoginAccessPolicyValue.value);
+    if (policyErr) {
+      message.warning(t(policyErr));
+      return;
+    }
+  }
   saving.value = true;
   try {
     let savedUserId = userForm.value.id;
@@ -1182,6 +1329,7 @@ async function saveUser() {
         name: userForm.value.name.trim(),
         mobile: userForm.value.mobile.trim(),
         email: userForm.value.email.trim(),
+        employeeNo: userForm.value.employeeNo.trim(),
         status: userForm.value.status,
         source: userForm.value.source,
         sourceUserId: userForm.value.sourceUserId.trim(),
@@ -1198,6 +1346,7 @@ async function saveUser() {
         name: userForm.value.name.trim(),
         mobile: userForm.value.mobile.trim(),
         email: userForm.value.email.trim(),
+        employeeNo: userForm.value.employeeNo.trim(),
         status: userForm.value.status,
         source: userForm.value.source,
         sourceUserId: userForm.value.sourceUserId.trim(),
@@ -1211,6 +1360,9 @@ async function saveUser() {
     }
     if (savedUserId && activeUserFields.value.length) {
       await updateUserCustomFields(savedUserId, customFieldPayload);
+    }
+    if (savedUserId && userLoginAccessPolicyExtension) {
+      await userLoginAccessPolicyExtension.save(savedUserId, userLoginAccessPolicyValue.value);
     }
     message.success(userEditorMode.value === 'create' ? t('legacy.user_created_successfully') : t('legacy.user_updated_successfully'));
     userEditorVisible.value = false;
@@ -1235,6 +1387,7 @@ function openInviteUser() {
     purpose: 'register',
     expiresAt: '',
   };
+  inviteAccessPolicyValue.value = inviteAccessPolicyExtension?.createValue() ?? null;
   inviteVisible.value = true;
 }
 
@@ -1247,12 +1400,20 @@ async function generateInviteLink() {
     message.warning(t('additional.select_a_position_role'));
     return;
   }
+  if (inviteAccessPolicyExtension?.validate) {
+    const policyErr = inviteAccessPolicyExtension.validate(inviteAccessPolicyValue.value);
+    if (policyErr) {
+      message.warning(t(policyErr));
+      return;
+    }
+  }
   saving.value = true;
   try {
     const result = await createOrgInviteLink({
       defaultDepartmentId: inviteForm.value.defaultDepartmentId,
       expiresHours: inviteForm.value.expiresHours,
       primaryRoleId: inviteForm.value.primaryRoleId,
+      ...(inviteAccessPolicyExtension ? { accessPolicy: inviteAccessPolicyValue.value } : {}),
     });
     inviteResult.value = result;
     inviteHistoryRefreshKey.value += 1;
@@ -1456,12 +1617,32 @@ async function loadDepartments() {
   }
 }
 
+const userState = ref<'pending' | 'ready' | 'failed'>('pending');
+
+function retryUsers() {
+  void initializeUsers();
+}
+
 async function loadUsers() {
-  users.value = await fetchUsers({
-    departmentId: selectedDeptId.value || undefined,
-    statusFilter: statusFilter.value || undefined,
-    sourceFilter: sourceFilter.value || undefined,
-  });
+  const seq = ++requestSequence;
+  userState.value = 'pending';
+  try {
+    const result = await fetchMemberPage({
+      page: currentPage.value, pageSize, keyword: keyword.value,
+      departmentId: selectedDeptId.value || undefined,
+      statusFilter: statusFilter.value || undefined,
+      sourceFilter: sourceFilter.value || undefined,
+    });
+    if (seq !== requestSequence) return;
+    users.value = result.items;
+    userTotal.value = result.total;
+    currentPage.value = Math.min(currentPage.value, Math.max(1, Math.ceil(result.total / pageSize)));
+    userState.value = 'ready';
+  } catch (error) {
+    if (seq !== requestSequence) return;
+    userState.value = 'failed';
+    throw error;
+  }
 }
 
 async function loadFieldDefs() {
@@ -1496,15 +1677,19 @@ function findDepartmentById(nodes: DepartmentNode[], id: string): DepartmentNode
   return null;
 }
 
-onMounted(async () => {
+async function initializeUsers() {
+  userState.value = 'pending';
   try {
     await loadDepartments();
     positionRoles.value = await listPositionRoles();
     await Promise.all([loadUsers(), loadFieldDefs()]);
   } catch (error) {
+    if (userState.value === 'pending') userState.value = 'failed';
     message.error(parseError(error));
   }
-});
+}
+
+onMounted(initializeUsers);
 </script>
 
 <style scoped>
@@ -1766,6 +1951,13 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+:deep(.source-badge),
+:deep(.identity-pill) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 :deep(.n-button svg) {

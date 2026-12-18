@@ -1,4 +1,13 @@
 export const projectDialogMessages = {
+  'projectDialog.remove': { zh: '归档项目', en: 'Archive project' },
+  'projectDialog.removeNamed': { zh: '归档项目：{name}', en: 'Archive project: {name}' },
+  'projectDialog.keep': { zh: '保留', en: 'Keep' },
+  'projectDialog.removeConfirm': { zh: '将“{name}”归档？本地文件不删除，对话保留在“已归档”中。重新添加原目录可恢复。', en: 'Archive “{name}”? Local files remain untouched and conversations stay in Archived. Add the original folder again to restore it.' },
+  'projectDialog.removeFailed': { zh: '移出失败，请稍后重试。', en: 'Unable to remove the project. Please retry.' },
+  'projectDialog.archivedTab': { zh: '已归档', en: 'Archived' },
+  'projectDialog.archived': { zh: '已归档', en: 'Archived' },
+  'projectDialog.archiveEmpty': { zh: '暂无已归档项目', en: 'No archived projects' },
+  'ui.quota_total': { zh: '总额度', en: 'Total quota' },
   'ui.quota_enterprise_allocation': { zh: '企业分派', en: 'Enterprise allocation' },
   'projectDialog.projectsLabel': { zh: '项目对话', en: 'Project chats' },
   'projectDialog.scheduledRunning': { zh: '定时任务正在运行', en: 'Scheduled task is running' },
@@ -12,4 +21,9 @@ export const projectDialogMessages = {
   'projectDialog.currentBranch': { zh: '直接在当前分支中修改', en: 'Use the current branch' },
   'projectDialog.newWorktree': { zh: '新建本地工作树', en: 'New local worktree' },
   'projectDialog.worktreeHint': { zh: '创建隔离目录；保留成果时再创建分支', en: 'Create an isolated folder; create a branch only when keeping changes' },
+  'projectDialog.newProjectSession': { zh: '新建项目会话', en: 'New project chat' },
+  'projectDialog.newProjectSessionNamed': { zh: '在“{name}”中新建会话', en: 'New chat in {name}' },
+  'projectDialog.moreNamed': { zh: '项目更多操作：{name}', en: 'Project options: {name}' },
+  'projectDialog.emptySessionsHint': { zh: '暂无会话，点击新建项目会话', en: 'No chats yet — click to start' },
+  'projectDialog.emptyProjectsHint': { zh: '点击右上角 + 添加本地项目', en: 'Click + to add a local project' },
 } as const

@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     knowledge_min_chunk_size: int = 800
     knowledge_chunk_size: int = 1500
     knowledge_chunk_overlap: int = 120
+    graph_neo4j_uri: str = ""
+    graph_neo4j_user: str = "neo4j"
+    graph_neo4j_password: str = ""
 
     model_config = SettingsConfigDict(
         env_prefix="ASKAI_ADMIN_",

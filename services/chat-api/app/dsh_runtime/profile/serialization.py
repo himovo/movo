@@ -13,6 +13,8 @@ def snapshot_document(snapshot: RuntimeProfileSnapshot) -> dict:
         document.pop("deferred_plugins", None)
     if snapshot.runtime_placement == "legacy":
         document.pop("runtime_placement", None)
+    if not snapshot.presentation_version:
+        document.pop("presentation_version", None)
     if not snapshot.agent_name:
         from .compiler import ModelProfileCompiler
 

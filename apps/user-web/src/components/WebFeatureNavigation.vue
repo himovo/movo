@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import SidebarSectionButton from './SidebarSectionButton.vue'
 import { entryVisible } from '../composables/useEntryVisibility'
 import { t } from '../composables/i18n'
 import type { AppView } from '../composables/useAppNavigation'
@@ -11,22 +12,15 @@ const props = defineProps<{
   pendingSkillShareCount: number
   personalKnowledgeUnreadCount: number
 }>()
-const hasVisibleEntries = computed(() => (props.canUseSkills && entryVisible('skills')) || entryVisible('plugins') || (props.canUseTools && (entryVisible('tools') || entryVisible('knowledge'))))
+const hasTeamSpaces = computed(() => entryVisible('teamSpaces'))
+const hasVisibleEntries = computed(() => (props.canUseSkills && entryVisible('skills')) || entryVisible('plugins') || (props.canUseTools && (entryVisible('tools') || entryVisible('knowledge'))) || hasTeamSpaces.value)
 const expanded = ref(true)
-const emit = defineEmits<{ skills: []; plugins: []; tools: []; knowledge: [] }>()
+const emit = defineEmits<{ skills: []; plugins: []; tools: []; knowledge: []; teamSpaces: [] }>()
 </script>
 
 <template>
   <template v-if="hasVisibleEntries">
-  <button
-    type="button"
-    class="mt-2 flex w-full items-center gap-1 px-5 pb-1 text-left text-[10px] font-bold uppercase tracking-[0.1em] text-gray-400"
-    :aria-expanded="expanded"
-    @click="expanded = !expanded"
-  >
-    <span>{{ t('app.sidebar.skills') }}</span>
-    <svg class="h-3.5 w-3.5 transition-transform duration-150" :class="expanded ? 'rotate-90' : ''" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 3 5 5-5 5"/></svg>
-  </button>
+  <SidebarSectionButton icon="settings" inset :label="t('app.sidebar.skills')" :expanded="expanded" @toggle="expanded = !expanded" />
   <div v-if="expanded" class="mb-2 space-y-0.5 px-3">
     <button
       v-if="props.canUseSkills && entryVisible('skills')"
@@ -80,6 +74,17 @@ const emit = defineEmits<{ skills: []; plugins: []; tools: []; knowledge: [] }>(
       </span>
       <span>{{ t('knowledge.sidebar') }}</span>
       <span v-if="props.personalKnowledgeUnreadCount > 0" class="ml-auto inline-flex min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{{ props.personalKnowledgeUnreadCount > 99 ? '99+' : props.personalKnowledgeUnreadCount }}</span>
+    </button>
+    <button
+      v-if="hasTeamSpaces"
+      class="flex w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2 text-left text-sm transition-all active:scale-95"
+      :class="props.currentView === 'team-spaces' ? 'bg-white text-blue-700 shadow-sm border-gray-200 font-semibold' : 'text-gray-700 hover:bg-gray-200/50'"
+      @click="emit('teamSpaces')"
+    >
+      <span class="text-gray-500">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </span>
+      <span>{{ t('teamSpaces.sidebar') }}</span>
     </button>
   </div>
   </template>

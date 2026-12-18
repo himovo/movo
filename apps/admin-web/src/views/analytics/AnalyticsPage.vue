@@ -1,7 +1,9 @@
 <template>
   <div ref="pageRef" class="page-stack token-stats-page">
 
-    <div ref="metricsRef" class="metrics-row">
+    <ReportSkeleton v-if="!ready && !failed" :label="t('additional.loading')" metrics />
+    <button v-if="failed" type="button" @click="loadData">{{ t('legacy.failed_to_load_token_stats_please_try_again_later') }} · {{ t('legacy.refresh') }}</button>
+    <div v-show="ready && !failed" ref="metricsRef" class="metrics-row">
       <n-card class="metric-card metric-card-orange" :bordered="false">
         <div class="metric-label">{{ t('legacy.cost_statistics') }}</div>
         <div class="metric-value" :title="t('tokenStats.currentRate')">{{ formatCurrencyCosts(summary.costsByCurrency, summary.pricedCallsByCurrency) }}</div>
@@ -66,7 +68,7 @@
       </n-card>
     </div>
 
-    <n-card ref="tableCardRef" class="list-card shell-card" :bordered="false" size="large">
+    <n-card v-show="ready && !failed" ref="tableCardRef" class="list-card shell-card" :bordered="false" size="large">
       <div class="list-filter-row">
         <div class="filter-toolbar">
           <n-space align="center" :size="10" class="filter-left">
@@ -255,6 +257,7 @@
 </template>
 
 <script setup lang="ts">
+import ReportSkeleton from '../../components/ReportSkeleton.vue';
 import type { DataTableColumns } from 'naive-ui';
 import { NButton, NTag, NTimeline, NTimelineItem, useMessage } from 'naive-ui';
 import { computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
@@ -265,6 +268,7 @@ import type { DirectoryScope } from '@/api/directoryScope';
 import { fetchTokenStats, fetchTokenStatsDetail, fetchSessionChatHistory, type TokenStatsItem, type TokenStatsOption, type TokenStatsSummary, type TokenStatsDetail, type ChatMessageItem, type SessionChatHistory } from '@/api/token-stats';
 
 const message = useMessage();
+const ready = ref(false);
 const loading = ref(false);
 
 const summary = ref<TokenStatsSummary>({
@@ -832,7 +836,10 @@ function formatTime(value: string | null) {
   return formatAdminDateTime(value, '—');
 }
 
+const failed = ref(false);
+let sequence = 0;
 async function loadData() {
+  const seq = ++sequence;
   loading.value = true;
   try {
     const data = await fetchTokenStats({
@@ -845,6 +852,9 @@ async function loadData() {
       limit: pageSize.value,
       groupBy: filters.groupBy,
     });
+    if (seq !== sequence) return;
+    failed.value = false;
+    ready.value = true;
     summary.value = data.summary;
     items.value = data.items;
     total.value = data.total;
@@ -852,9 +862,11 @@ async function loadData() {
     statusOptions.value = data.filterOptions.statuses || [];
   } catch (error) {
     console.error(error);
+    if (seq !== sequence) return;
+    failed.value = true;
     message.error(t('legacy.failed_to_load_token_stats_please_try_again_later'));
   } finally {
-    loading.value = false;
+    if (seq === sequence) loading.value = false;
     await nextTick();
     recalcTableHeight();
   }

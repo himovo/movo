@@ -20,8 +20,10 @@ class SkillCatalog(Protocol):
 
 class MongoSkillCatalog:
     async def list_enabled(self, tenant_id: str, user_id: str) -> list[dict[str, Any]]:
-        personal = await user_skill_service.list_skills(user_id, main_id=tenant_id, include_package_files=False)
-        organization = await organization_skill_adapter.list_runtime_skills(main_id=tenant_id, include_package_files=False)
+        personal, organization = await asyncio.gather(
+            user_skill_service.list_skills(user_id, main_id=tenant_id, include_package_files=False),
+            organization_skill_adapter.list_runtime_skills(main_id=tenant_id, include_package_files=False),
+        )
         allowed_organization_ids = await filter_allowed_resource_ids(
             "skill",
             main_id=tenant_id,

@@ -37,16 +37,19 @@ export function useAuthProfileRefresh(options: {
       options.prepareProjectBoundary(result.data)
       options.profile.value = result.data
       localStorage.setItem(options.profileStorageKey, JSON.stringify(result.data))
+      void syncDesktopAgentIdentity(token, result.data.userId).then(ready => {
+        if (ready && token === options.token.value) void options.refreshWorkspaceTitles()
+      })
       await options.loadSessions().catch(() => {})
       void options.loadSharedSessions().catch(() => {})
       if (!new URLSearchParams(window.location.search).has('invite_code')) options.loginOpen.value = false
       void options.joinPendingSharedSession().catch(() => {})
-      void syncDesktopAgentIdentity(token, result.data.userId)
       return
     }
     if (preserveSessionOnFailure) {
       options.sessionsLoading.value = false
       console.warn('[auth] fetchUserProfile failed; keeping cached session and retrying later')
+      if (options.profile.value) void options.refreshWorkspaceTitles()
       await options.loadSessions().catch(() => {})
       void options.loadSharedSessions().catch(() => {})
       return

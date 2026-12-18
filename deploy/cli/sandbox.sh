@@ -56,6 +56,7 @@ movo_sandbox_start() {
       fi
     fi
   fi
+  movo_wait_for_active_runs movo_compose || return 1
   movo_compose up -d "$@" sandbox-manager || return 1
   local container_id status attempt
   container_id="$(movo_compose ps -q sandbox-manager)"

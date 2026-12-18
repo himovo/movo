@@ -21,12 +21,19 @@ from starlette.responses import StreamingResponse
 
 from app.api.deps import get_current_admin_user
 from app.api.time_utils import utc_iso
+from app.api.knowledge_document_models import DocumentUpdatePayload
 from app.core.config import settings
 from app.core.db import get_db
+from app.product.knowledge_lifecycle import document_created, document_indexed, retains_versions
 from app.api.routes.knowledge_settings import get_effective_knowledge_settings, get_effective_parse_settings
 from app.repositories.org_user_repository import find_account_by_username
 from app.services.knowledge_storage import get_storage_service
 from app.services.knowledge_preview_stream import preview_response
+from app.services.knowledge_upgrade_status import upgrade_status
+from app.services.knowledge_generation_cleanup import cleanup_remote_vectors
+from app.services.wiki_jobs import enqueue_wiki
+from app.services.graph_jobs import enqueue_graph, enqueue_graph_removal
+from app.services.wiki_reconcile import remove_document_sources
 from app.services.personal_knowledge_lifecycle import (
     activate_indexed_document,
     is_personal_document,
@@ -50,15 +57,6 @@ FILE_TYPE_GROUPS = {
 }
 
 
-class DocumentUpdatePayload(BaseModel):
-    name: str = Field(min_length=1, max_length=180)
-    description: str = Field(default="", max_length=2000)
-    directoryId: str | None = Field(default=None)
-    knowledgeBaseId: str = Field(default="", max_length=120)
-    tags: list[str] = Field(default_factory=list)
-    status: str = Field(default="uploaded", pattern=r"^(uploaded|pending_parse|parsed|indexed|failed)$")
-
-
 class PreviewCallbackPayload(BaseModel):
     jobId: str = Field(min_length=1)
     status: str = Field(pattern=r"^(succeeded|failed)$")
@@ -69,6 +67,7 @@ class PreviewCallbackPayload(BaseModel):
 
 class ParseCallbackPayload(BaseModel):
     jobId: str = Field(min_length=1)
+    generationId: str = ""
     status: str = Field(pattern=r"^(succeeded|failed)$")
     markdownKey: str = ""
     jsonKey: str = ""
@@ -76,6 +75,7 @@ class ParseCallbackPayload(BaseModel):
     rawChunkCount: int = 0
     ragChunksKey: str = ""
     ragChunkCount: int = 0
+    parentChunksKey: str = ""
     chunksKey: str = ""
     chunkCount: int = 0
     parseQuality: dict = Field(default_factory=dict)
@@ -84,6 +84,7 @@ class ParseCallbackPayload(BaseModel):
 
 class IndexCallbackPayload(BaseModel):
     jobId: str = Field(min_length=1)
+    generationId: str = ""
     status: str = Field(pattern=r"^(succeeded|failed)$")
     indexedChunkCount: int = 0
     vectorStoreType: str = ""
@@ -212,6 +213,7 @@ def _serialize(doc: dict[str, Any]) -> dict[str, Any]:
         "storageKey": str(doc.get("storage_key") or ""),
         "checksum": str(doc.get("checksum") or ""),
         "status": str(doc.get("status") or "uploaded"),
+        "upgradeStatus": upgrade_status(doc),
         "parseStatus": str(doc.get("parse_status") or "not_started"),
         "parseJobId": str(doc.get("parse_job_id") or ""),
         "parseError": str(doc.get("parse_error") or ""),
@@ -389,7 +391,7 @@ def _request_preview_conversion(doc: dict[str, Any]) -> str:
     if not base_url:
         raise RuntimeError("document processing service url is not configured")
     source_key = str(doc.get("storage_key") or "")
-    target_key = f"{source_key}.preview.pdf"
+    target_key = f"{source_key}.preview-{uuid.uuid4().hex}.pdf"
     callback_base = str(settings.admin_api_public_base_url or "").rstrip("/")
     payload = {
         "documentId": document_id,
@@ -455,6 +457,7 @@ def _request_document_parse(
     callback_base = str(settings.admin_api_public_base_url or "").rstrip("/")
     payload = {
         "documentId": document_id,
+        "generationId": str(doc.get("pending_generation_id") or ""),
         "mainId": str(doc.get("main_id") or "default"),
         "source": {
             "storageType": str(doc.get("storage_type") or "local"),
@@ -466,7 +469,7 @@ def _request_document_parse(
         "artifacts": {
             "storageType": str(doc.get("storage_type") or "local"),
             "storageBucket": str(doc.get("storage_bucket") or ""),
-            "storagePrefix": _artifact_prefix(doc),
+            "storagePrefix": f"{_artifact_prefix(doc)}/generations/{doc['pending_generation_id']}" if doc.get("pending_generation_id") else _artifact_prefix(doc),
         },
         "callback": {
             "url": f"{callback_base}/api/knowledge/documents/{document_id}/parse-callback",
@@ -511,6 +514,7 @@ def _request_document_index(doc: dict[str, Any], config: dict[str, Any]) -> str:
     callback_base = str(settings.admin_api_public_base_url or "").rstrip("/")
     payload = {
         "documentId": document_id,
+        "generationId": str(doc.get("pending_generation_id") or doc.get("active_generation_id") or ""),
         "mainId": str(doc.get("main_id") or "default"),
         "knowledgeBaseId": str(doc.get("knowledge_base_id") or ""),
         "chunkStage": "rag",
@@ -644,6 +648,28 @@ async def list_documents(
         }, {"_id": 1}).to_list(length=5000)
         scope_ids = [scope_id, *(str(item.get("_id") or "") for item in descendants)]
         query["knowledge_base_id"] = {"$in": [item for item in scope_ids if item]}
+    from app.product.knowledge_projection import decorate_catalog_items, document_catalog_pipeline
+
+    pipeline = document_catalog_pipeline(main_id)
+    if pipeline:
+        result = await db[COLLECTION].aggregate([
+            *pipeline, {"$match": query},
+            {"$facet": {
+                "count": [{"$count": "total"}],
+                "items": [
+                    {"$sort": dict(_sort_spec(sortField, sortOrder))},
+                    {"$skip": (page - 1) * pageSize},
+                    {"$limit": pageSize},
+                ],
+            }},
+        ], allowDiskUse=True).to_list(length=1)
+        data = result[0] if result else {"items": [], "count": []}
+        name_cache: dict[tuple[str, str], str] = {}
+        items = [await _serialize_with_account_names(doc, name_cache) for doc in data["items"]]
+        items = await decorate_catalog_items(main_id, items)
+        total = data["count"][0]["total"] if data["count"] else 0
+        return {"items": items, "total": total, "page": page, "pageSize": pageSize}
+
     total = await db[COLLECTION].count_documents(query)
     cursor = (
         db[COLLECTION]
@@ -666,6 +692,7 @@ async def upload_document(
     knowledgeBaseId: str = Form(default=""),
     tags: str = Form(default=""),
     replaceExisting: bool = Form(default=False),
+    versionOf: str = Form(default=""),
     documentScope: str = Form(default="organization"),
     ownerUserId: str = Form(default=""),
     resourceId: str = Form(default=""),
@@ -679,6 +706,18 @@ async def upload_document(
 
     actual_dir_id = (directoryId or knowledgeBaseId or "").strip()
     document_scope = "personal" if documentScope == "personal" else "organization"
+    if versionOf:
+        if document_scope != "organization" or not retains_versions():
+            raise HTTPException(status_code=400, detail="knowledge_version_upload_unavailable")
+        target = await get_db()[COLLECTION].find_one({
+            "_id": str(versionOf), "main_id": main_id, "deleted_at": None,
+            "$or": [{"scope": "organization"}, {"scope": {"$exists": False}}],
+        })
+        if not target:
+            raise HTTPException(status_code=404, detail="knowledge_version_not_found")
+        actual_dir_id = str(target.get("knowledge_base_id") or "")
+        name = target.get("name") or name
+        replaceExisting = True
     duplicate_query = {
         "main_id": main_id,
         "original_filename": {"$regex": f"^{re.escape(original_filename)}$", "$options": "i"},
@@ -692,6 +731,8 @@ async def upload_document(
     else:
         duplicate_query["$or"] = [{"scope": "organization"}, {"scope": {"$exists": False}}]
     existing_documents = await get_db()[COLLECTION].find(duplicate_query).to_list(length=100)
+    if versionOf:
+        existing_documents = [target]
     if existing_documents and not replaceExisting:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -782,13 +823,15 @@ async def upload_document(
             "created_at": now,
             "updated_at": now,
             "deleted_at": None,
-            "metadata": {},
+            "metadata": {"version_of": versionOf} if versionOf else {},
         }
         try:
             await get_db()[COLLECTION].insert_one(doc)
         except Exception:
             storage.delete_file(storage_key)
             raise
+        if document_scope != "personal":
+            await document_created(main_id, doc, current_user, existing_documents)
         if document_scope == "personal":
             await get_db().knowledge_resources.update_one(
                 {
@@ -800,7 +843,7 @@ async def upload_document(
                     "processing_document_id": document_id, "updated_at": now,
                 }},
             )
-        if existing_documents and document_scope != "personal":
+        if existing_documents and document_scope != "personal" and not retains_versions():
             for existing in existing_documents:
                 await _soft_delete_document(
                     existing,
@@ -913,14 +956,16 @@ async def retry_document_parse(document_id: str, current_user: dict = Depends(ge
     main_id = str(current_user.get("main_id") or "default")
     db = get_db()
     doc = await _find_document_or_404(document_id, main_id)
-    if str(doc.get("parse_status") or "") in {"queued", "running"}:
+    if str(doc.get("parse_status") or "") in {"queued", "running"} or str(doc.get("index_status") or "") in {"queued", "running"}:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="文档正在学习中，请勿重复提交")
 
     now = _now()
+    generation_id = uuid.uuid4().hex
+    staged_doc = {**doc, "pending_generation_id": generation_id}
     try:
         parse_settings = await get_effective_parse_settings(main_id)
         parse_job_id = _request_document_parse(
-            doc,
+            staged_doc,
             min_chunk_size=parse_settings["minChunkSize"],
             chunk_size=parse_settings["chunkSize"],
             chunk_overlap=parse_settings["chunkOverlap"],
@@ -931,10 +976,11 @@ async def retry_document_parse(document_id: str, current_user: dict = Depends(ge
             {"_id": document_id, "main_id": main_id, "deleted_at": None},
             {
                 "$set": {
-                    "status": "failed",
+                    "status": "indexed" if str(doc.get("status") or "") == "indexed" else "failed",
                     "parse_status": "failed",
                     "chunk_status": "failed",
                     "parse_error": message,
+                    "rebuild_error": message,
                     "parse_updated_at": now,
                     "updated_at": now,
                     "updated_by": _user_login_name(current_user),
@@ -948,15 +994,16 @@ async def retry_document_parse(document_id: str, current_user: dict = Depends(ge
         {"_id": document_id, "main_id": main_id, "deleted_at": None},
         {
             "$set": {
-                "status": "pending_parse",
+                "status": "indexed" if str(doc.get("status") or "") == "indexed" else "pending_parse",
                 "parse_status": "queued",
                 "chunk_status": "queued",
                 "index_status": "not_started",
                 "index_job_id": "",
                 "index_error": "",
-                "indexed_chunk_count": 0,
-                "indexed_at": None,
+                "indexed_chunk_count": int(doc.get("indexed_chunk_count") or 0),
+                "indexed_at": doc.get("indexed_at"),
                 "parse_job_id": parse_job_id,
+                "pending_generation_id": generation_id,
                 "parse_error": "",
                 "parse_quality": {},
                 "parse_updated_at": now,
@@ -1133,6 +1180,15 @@ async def _soft_delete_document(doc: dict[str, Any], *, main_id: str, updated_by
     )
     if not result.matched_count:
         return
+    if not is_personal_document(doc):
+        await remove_document_sources(main_id, document_id)
+        await db[COLLECTION].update_one({"_id": document_id, "main_id": main_id},
+                                        {"$set": {"graph_cleanup_status": "queued", "graph_cleanup_error": ""}})
+        try:
+            enqueue_graph_removal(main_id, document_id)
+        except Exception as exc:
+            await db[COLLECTION].update_one({"_id": document_id, "main_id": main_id},
+                                            {"$set": {"graph_cleanup_status": "pending", "graph_cleanup_error": str(exc)[:1200]}})
     await db[CHUNK_COLLECTION].update_many(
         {"document_id": document_id, "main_id": main_id},
         {
@@ -1266,6 +1322,8 @@ async def document_parse_callback(
     doc = await db[COLLECTION].find_one({"_id": document_id, "parse_job_id": payload.jobId, "deleted_at": None})
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="文档或解析任务不存在")
+    if payload.generationId != str(doc.get("pending_generation_id") or ""):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="stale_parse_generation")
 
     now = _now()
     if payload.status == "failed":
@@ -1273,7 +1331,7 @@ async def document_parse_callback(
             {"_id": document_id, "parse_job_id": payload.jobId, "deleted_at": None},
             {
                 "$set": {
-                    "status": "failed",
+                    "status": "indexed" if payload.generationId and str(doc.get("status") or "") == "indexed" else "failed",
                     "parse_status": "failed",
                     "chunk_status": "failed",
                     "parse_error": payload.error[:2000],
@@ -1282,27 +1340,38 @@ async def document_parse_callback(
                 }
             },
         )
-        await update_current_resource(
-            db, doc, {"status": "failed", "error": payload.error[:2000], "updated_at": now},
-        )
+        if not (payload.generationId and str(doc.get("status") or "") == "indexed"):
+            await update_current_resource(
+                db, doc, {"status": "failed", "error": payload.error[:2000], "updated_at": now},
+            )
         return {"success": True}
 
     default_chunks_key = payload.chunksKey
     raw_chunks_key = payload.rawChunksKey or default_chunks_key
     rag_chunks_key = payload.ragChunksKey or default_chunks_key
+    parent_chunks_key = payload.parentChunksKey
 
     raw_chunks_payload = _read_json_storage(str(doc.get("storage_type") or "local"), raw_chunks_key) if raw_chunks_key else {}
     rag_chunks_payload = _read_json_storage(str(doc.get("storage_type") or "local"), rag_chunks_key) if rag_chunks_key else {}
+    parent_chunks_payload = _read_json_storage(str(doc.get("storage_type") or "local"), parent_chunks_key) if parent_chunks_key else {}
     raw_chunks = raw_chunks_payload.get("chunks") if isinstance(raw_chunks_payload, dict) else []
     rag_chunks = rag_chunks_payload.get("chunks") if isinstance(rag_chunks_payload, dict) else []
+    parent_chunks = parent_chunks_payload.get("chunks") if isinstance(parent_chunks_payload, dict) else []
     if not isinstance(raw_chunks, list):
         raw_chunks = []
     if not isinstance(rag_chunks, list):
         rag_chunks = []
+    if not isinstance(parent_chunks, list):
+        parent_chunks = []
     if not raw_chunks and rag_chunks_key == raw_chunks_key:
         raw_chunks = rag_chunks
 
-    await db[CHUNK_COLLECTION].delete_many({"document_id": document_id, "main_id": str(doc.get("main_id") or "default")})
+    pending_generation = str(doc.get("pending_generation_id") or "")
+    generation_id = payload.generationId if payload.generationId == pending_generation else ""
+    if payload.generationId != pending_generation:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="stale_parse_generation")
+    if not generation_id:
+        await db[CHUNK_COLLECTION].delete_many({"document_id": document_id, "main_id": str(doc.get("main_id") or "default")})
     rows: list[dict[str, Any]] = []
 
     def append_rows(chunks: list[Any], stage: str) -> None:
@@ -1312,7 +1381,11 @@ async def document_parse_callback(
             text = str(chunk.get("text") or "").strip()
             if not text:
                 continue
-            chunk_id = str(chunk.get("chunkId") or f"{stage}_{index + 1:06d}")
+            base_chunk_id = str(chunk.get("chunkId") or f"{stage}_{index + 1:06d}")
+            chunk_id = f"g_{generation_id}_{base_chunk_id}" if generation_id else base_chunk_id
+            parent_id = str(chunk.get("parentChunkId") or "")
+            if generation_id and parent_id:
+                parent_id = f"g_{generation_id}_{parent_id}"
             metadata = dict(chunk.get("metadata") or {})
             raw_source_chunk_ids = chunk.get("sourceChunkIds") or metadata.get("sourceChunkIds") or []
             if isinstance(raw_source_chunk_ids, str):
@@ -1329,6 +1402,8 @@ async def document_parse_callback(
                     "document_id": document_id,
                     "chunk_id": chunk_id,
                     "chunk_stage": stage,
+                    "parent_chunk_id": parent_id,
+                    "generation_id": generation_id,
                     "ordinal": int(chunk.get("ordinal") or index),
                     "text": text,
                     "contextual_text": str(chunk.get("contextualText") or text),
@@ -1346,6 +1421,7 @@ async def document_parse_callback(
 
     append_rows(raw_chunks, "raw")
     append_rows(rag_chunks, "rag")
+    append_rows(parent_chunks, "parent")
     if rows:
         await db[CHUNK_COLLECTION].insert_many(rows, ordered=False)
     rag_count = sum(1 for row in rows if row.get("chunk_stage") == "rag")
@@ -1355,36 +1431,40 @@ async def document_parse_callback(
         {"_id": document_id, "parse_job_id": payload.jobId, "deleted_at": None},
         {
             "$set": {
-                "status": "parsed",
+                "status": "indexed" if generation_id and str(doc.get("status") or "") == "indexed" else "parsed",
                 "parse_status": "succeeded",
                 "chunk_status": "succeeded",
                 "parse_error": "",
                 "parse_updated_at": now,
                 "parsed_markdown_key": payload.markdownKey,
+                "pending_generation_id": generation_id,
                 "parsed_json_key": payload.jsonKey,
                 "parse_quality": _mongo_safe(payload.parseQuality),
                 "raw_chunks_key": raw_chunks_key,
                 "raw_chunk_count": raw_count,
                 "rag_chunks_key": rag_chunks_key,
+                "parent_chunks_key": parent_chunks_key,
                 "rag_chunk_count": rag_count,
                 "chunks_key": rag_chunks_key or payload.chunksKey,
                 "chunk_count": rag_count,
                 "index_status": "not_started",
                 "index_job_id": "",
                 "index_error": "",
-                "indexed_chunk_count": 0,
-                "indexed_at": None,
+                "indexed_chunk_count": int(doc.get("indexed_chunk_count") or 0) if generation_id else 0,
+                "indexed_at": doc.get("indexed_at") if generation_id else None,
                 "updated_at": now,
             }
         },
     )
-    await update_current_resource(
-        db, doc, {"status": "parsed", "error": "", "updated_at": now},
-    )
+    if not (generation_id and str(doc.get("status") or "") == "indexed"):
+        await update_current_resource(
+            db, doc, {"status": "parsed", "error": "", "updated_at": now},
+        )
     config = await _knowledge_settings_snapshot(str(doc.get("main_id") or "default"))
-    if bool((config.get("index") or {}).get("autoIndexAfterParse", True)) and rag_count > 0:
+    if (generation_id or bool((config.get("index") or {}).get("autoIndexAfterParse", True))) and rag_count > 0:
         index_doc = {
             **doc,
+            "pending_generation_id": generation_id,
             "rag_chunk_count": rag_count,
             "chunk_count": rag_count,
         }
@@ -1435,6 +1515,9 @@ async def document_index_callback(
     doc = await db[COLLECTION].find_one({"_id": document_id, "index_job_id": payload.jobId, "deleted_at": None})
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="文档或索引任务不存在")
+    expected_generation = str(doc.get("pending_generation_id") or doc.get("active_generation_id") or "")
+    if payload.generationId != expected_generation:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="stale_index_generation")
 
     now = _now()
     if payload.status == "failed":
@@ -1442,16 +1525,17 @@ async def document_index_callback(
             {"_id": document_id, "index_job_id": payload.jobId, "deleted_at": None},
             {
                 "$set": {
-                    "status": "parsed",
+                    "status": "indexed" if payload.generationId and str(doc.get("status") or "") == "indexed" else "parsed",
                     "index_status": "failed",
                     "index_error": payload.error[:2000],
                     "updated_at": now,
                 }
             },
         )
-        await update_current_resource(
-            db, doc, {"status": "failed", "error": payload.error[:2000], "updated_at": now},
-        )
+        if not (payload.generationId and str(doc.get("status") or "") == "indexed"):
+            await update_current_resource(
+                db, doc, {"status": "failed", "error": payload.error[:2000], "updated_at": now},
+            )
         return {"success": True}
 
     await db[COLLECTION].update_one(
@@ -1459,6 +1543,8 @@ async def document_index_callback(
         {
             "$set": {
                 "status": "indexed",
+                "active_generation_id": payload.generationId,
+                "pending_generation_id": "",
                 "index_status": "succeeded",
                 "index_error": "",
                 "indexed_chunk_count": int(payload.indexedChunkCount or 0),
@@ -1491,6 +1577,54 @@ async def document_index_callback(
                     previous, main_id=str(doc.get("main_id") or "default"),
                     updated_by=str(doc.get("owner_user_id") or ""),
                 )
+    from app.product.knowledge_lifecycle import protected_generations
+    retained = await protected_generations(str(doc.get('main_id') or 'default'), document_id)
+    if payload.generationId and payload.generationId != str(doc.get("active_generation_id") or "") and not (retained - {payload.generationId}):
+        try:
+            config = await _knowledge_settings_snapshot(str(doc.get("main_id") or "default"))
+            cleanup_remote_vectors(
+                document_id=document_id, main_id=str(doc.get("main_id") or "default"),
+                active_generation_id=payload.generationId, config=config,
+            )
+            await db[CHUNK_COLLECTION].delete_many({
+                "document_id": document_id, "main_id": str(doc.get("main_id") or "default"),
+                "generation_id": {"$ne": payload.generationId},
+            })
+            await db[COLLECTION].update_one({"_id": document_id}, {"$set": {"vector_cleanup_status": "succeeded"}})
+        except Exception:
+            await db[COLLECTION].update_one({"_id": document_id}, {"$set": {"vector_cleanup_status": "pending"}})
+    if not is_personal_document(doc):
+        tenant_id = str(doc.get("main_id") or "default")
+        indexed_document = {**doc, "status": "indexed", "active_generation_id": payload.generationId}
+        if payload.generationId != str(doc.get("active_generation_id") or "") and not retained:
+            await remove_document_sources(tenant_id, document_id)
+        config = None
+        try:
+            config = await _knowledge_settings_snapshot(tenant_id)
+        except Exception as exc:
+            await db[COLLECTION].update_one(
+                {"_id": document_id, "main_id": tenant_id},
+                {"$set": {"wiki_status": "failed", "wiki_error": str(exc)[:1200],
+                          "graph_status": "failed", "graph_error": str(exc)[:1200],
+                          "wiki_updated_at": _now(), "graph_updated_at": _now()}},
+            )
+        if config is not None:
+            try:
+                await enqueue_wiki(indexed_document, config, automatic=True)
+            except Exception as exc:
+                await db[COLLECTION].update_one(
+                    {"_id": document_id, "main_id": tenant_id},
+                    {"$set": {"wiki_status": "failed", "wiki_error": str(exc)[:1200], "wiki_updated_at": _now()}},
+                )
+            try:
+                await enqueue_graph(indexed_document, config, automatic=True)
+            except Exception as exc:
+                await db[COLLECTION].update_one(
+                    {"_id": document_id, "main_id": tenant_id},
+                    {"$set": {"graph_status": "failed", "graph_error": str(exc)[:1200],
+                              "graph_updated_at": _now()}},
+                )
+        await document_indexed(tenant_id, indexed_document)
     return {"success": True}
 
 
@@ -1540,6 +1674,30 @@ async def retry_document_index(document_id: str, current_user: dict = Depends(ge
     return await _serialize_with_account_names(updated)
 
 
+@router.post("/{document_id}/retry-vector-cleanup")
+async def retry_vector_cleanup(document_id: str, current_user: dict = Depends(get_current_admin_user)) -> dict[str, Any]:
+    main_id = str(current_user.get("main_id") or "default")
+    doc = await _find_document_or_404(document_id, main_id)
+    active_generation = str(doc.get("active_generation_id") or "")
+    if not active_generation:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No active index generation")
+    from app.product.knowledge_lifecycle import protected_generations
+    if await protected_generations(main_id, document_id) - {active_generation}:
+        raise HTTPException(status_code=409, detail='knowledge_generation_retained_for_publication')
+    config = await _knowledge_settings_snapshot(main_id)
+    cleanup_remote_vectors(
+        document_id=document_id, main_id=main_id,
+        active_generation_id=active_generation, config=config,
+    )
+    db = get_db()
+    await db[CHUNK_COLLECTION].delete_many({
+        "document_id": document_id, "main_id": main_id,
+        "generation_id": {"$ne": active_generation},
+    })
+    await db[COLLECTION].update_one({"_id": document_id}, {"$set": {"vector_cleanup_status": "succeeded"}})
+    return await _serialize_with_account_names(await _find_document_or_404(document_id, main_id))
+
+
 @router.get("/{document_id}/content")
 async def get_document_content(document_id: str, current_user: dict = Depends(get_current_admin_user)) -> StreamingResponse:
     main_id = str(current_user.get("main_id") or "default")
@@ -1565,7 +1723,7 @@ async def get_document_preview(
     storage = get_storage_service(str(doc.get("storage_type") or "local"))
     preview_status = str(doc.get("preview_status") or "not_required")
     preview_key = str(doc.get("preview_key") or "")
-    if _needs_preview_conversion(str(doc.get("file_ext") or "")) and preview_status not in {"succeeded"}:
+    if _needs_preview_conversion(str(doc.get("file_ext") or "")) and preview_status not in {"succeeded"} and not preview_key:
         detail = "预览文件正在生成，请稍后刷新。"
         if preview_status == "failed":
             detail = str(doc.get("preview_error") or "预览文件生成失败，可下载原文件查看。")
@@ -1589,6 +1747,8 @@ async def ensure_indexes() -> None:
     await db[COLLECTION].create_index([("main_id", 1), ("deleted_at", 1), ("updated_at", -1)], name="knowledge_docs_main_updated")
     await db[COLLECTION].create_index([("main_id", 1), ("file_ext", 1), ("updated_at", -1)], name="knowledge_docs_file_ext")
     await db[COLLECTION].create_index([("main_id", 1), ("status", 1), ("updated_at", -1)], name="knowledge_docs_status")
+    await db[COLLECTION].create_index([("main_id", 1), ("deleted_at", 1), ("wiki_status", 1), ("wiki_updated_at", -1)], name="knowledge_docs_wiki_tasks")
+    await db[COLLECTION].create_index([("main_id", 1), ("deleted_at", 1), ("graph_status", 1), ("graph_updated_at", -1)], name="knowledge_docs_graph_tasks")
     await db[COLLECTION].create_index([("main_id", 1), ("storage_type", 1)], name="knowledge_docs_storage_type")
     await db[COLLECTION].create_index([("main_id", 1), ("checksum", 1)], name="knowledge_docs_checksum")
     await db[COLLECTION].create_index([("preview_job_id", 1)], name="knowledge_docs_preview_job")
@@ -1601,3 +1761,6 @@ async def ensure_indexes() -> None:
     await db[CHUNK_COLLECTION].create_index([("main_id", 1), ("document_id", 1), ("chunk_stage", 1), ("ordinal", 1)], name="knowledge_chunks_doc_stage_order")
     await db[CHUNK_COLLECTION].create_index([("main_id", 1), ("knowledge_base_id", 1), ("chunk_stage", 1), ("document_id", 1)], name="knowledge_chunks_kb_stage_doc")
     await db[CHUNK_COLLECTION].create_index([("main_id", 1), ("chunk_stage", 1), ("search_identifiers", 1), ("knowledge_base_id", 1)], name="knowledge_chunks_exact_identifier")
+    await db.knowledge_wiki_pages.create_index([("main_id", 1), ("status", 1), ("kind", 1), ("title", 1)], name="wiki_tenant_kind_title")
+    await db.knowledge_wiki_pages.create_index([("main_id", 1), ("sources.documentId", 1)], name="wiki_tenant_source")
+    await db.knowledge_wiki_revisions.create_index([("main_id", 1), ("page_id", 1), ("at", -1)], name="wiki_revision_history")

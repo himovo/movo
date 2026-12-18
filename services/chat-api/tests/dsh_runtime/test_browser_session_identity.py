@@ -1,70 +1,56 @@
+"""Native browser identities must round-trip through the visible conversation.
+
+The desktop now owns CDP dispatch. Its counterpart tests are desktop-native-preset
+and desktop_native_runtime, including concurrent browser sessions.
+"""
 import asyncio
 
-from app.enterprise_capabilities.browser.service import browser_task
-from app.enterprise_capabilities.browser.session_identity import resolve_browser_session_id
-from app.enterprise_capabilities.runtime import CapabilityExecutionContext
+import pytest
+
+from app.dsh_runtime.desktop_binding import DesktopCodeBindingService, DesktopSessionIdentity
+from tests.dsh_runtime.test_desktop_native_binding import _Bindings, _Conversations, _Profiles
 
 
-def test_new_dsh_browser_mission_uses_visible_askai_conversation() -> None:
-    assert resolve_browser_session_id(
-        conversation_id="conversation-visible",
-        resume={},
-    ) == "conversation-visible"
+@pytest.fixture
+def native():
+    conversations = _Conversations()
+    service = DesktopCodeBindingService(conversations, _Bindings(), _Profiles(), kernel_version="0.3.0-rc.2")
+    identity = DesktopSessionIdentity(
+        runtime_id="rt-1", kernel_session_id="dsh-native-probe", dsh_workspace_id="",
+        profile_version="rp-a", model_instance_id="model-a", device_id="dev-1",
+        source_workspace_id="", preset_id="askai-desktop-native",
+    )
+    scope = {"tenant_id": "tenant-a", "user_id": "user-a"}
+    row = asyncio.run(service.commit(**scope, identity=identity, title="Browser"))
+    return service, conversations, identity, scope, row
 
 
-def test_browser_resume_preserves_the_checkpoint_session() -> None:
-    assert resolve_browser_session_id(
-        conversation_id="conversation-visible",
-        resume={"browser_session_id": "checkpoint-browser-session"},
-    ) == "checkpoint-browser-session"
+def test_new_browser_mission_uses_visible_conversation(native):
+    _, _, identity, _, row = native
+    assert row["conversation_id"] == "conv-native-1"
+    assert row["kernel_session_id"] == identity.kernel_session_id
+    assert row["conversation_id"] != row["kernel_session_id"]
 
 
-def test_browser_identity_never_depends_on_dsh_kernel_session() -> None:
-    # The resolver intentionally has no kernel_session_id argument.
-    assert resolve_browser_session_id(conversation_id="", resume={}) == "default"
+def test_browser_resume_preserves_bound_session(native):
+    service, _, identity, scope, row = native
+    restored = asyncio.run(service.resolve(**scope, device_id=identity.device_id, conversation_id=row["conversation_id"]))
+    assert restored["kernel_session_id"] == identity.kernel_session_id
+    assert asyncio.run(service.commit(**scope, identity=identity, title="Retry")) == row
 
 
-def test_browser_adapter_dispatches_to_the_visible_conversation_session(monkeypatch) -> None:
-    captured = {}
+def test_browser_identity_cannot_fall_back_to_another_device_or_user(native):
+    service, _, identity, scope, row = native
+    with pytest.raises(ValueError, match="another desktop device"):
+        asyncio.run(service.resolve(**scope, device_id="dev-2", conversation_id=row["conversation_id"]))
+    assert asyncio.run(service.resolve(tenant_id="tenant-a", user_id="user-b",
+                                      device_id=identity.device_id, conversation_id=row["conversation_id"])) is None
 
-    class _Checkpoint:
-        def __init__(self, **_kwargs):
-            self.checkpoint = None
-            self.subagent_id = "subagent-visible"
 
-        async def open(self):
-            pass
-
-        async def finish(self, status):
-            captured["finish"] = status
-
-    class _Executor:
-        def __init__(self, _user_id, session_id, **_kwargs):
-            captured["session_id"] = session_id
-
-        async def execute(self, **_kwargs):
-            yield {"type": "subagent_done", "content": {"status": "succeeded"}}, {
-                "browser_result": {"summary": "visible"},
-            }
-
-    async def _no_pending(**_kwargs):
-        return None
-
-    monkeypatch.setattr("app.enterprise_capabilities.browser.service.agent_registry.get", lambda _user_id: object())
-    monkeypatch.setattr("app.enterprise_capabilities.browser.service.pending_browser_result", _no_pending)
-    monkeypatch.setattr("app.enterprise_capabilities.browser.service.BrowserCheckpointSession", _Checkpoint)
-    monkeypatch.setattr("app.enterprise_capabilities.browser.service.DesktopAgentBrowserExecutor", _Executor)
-    result = asyncio.run(browser_task(
-        {"objective": "read", "operation": "read"},
-        CapabilityExecutionContext(
-            tenant_id="tenant-a",
-            user_id="user-a",
-            conversation_id="conversation-visible",
-            kernel_session_id="dsh-hidden-kernel-session",
-            profile_version="profile-a",
-            action_id="action-a",
-        ),
-    ))
-    assert captured["session_id"] == "conversation-visible"
-    assert captured["finish"] == "succeeded"
-    assert result["success"] is True
+def test_browser_turn_is_recorded_under_visible_conversation(native):
+    service, conversations, identity, scope, row = native
+    receipt = asyncio.run(service.start_turn(**scope, device_id=identity.device_id,
+        kernel_session_id=identity.kernel_session_id, text="Read page", message_id="browser-turn"))
+    assert receipt["conversation_id"] == row["conversation_id"]
+    assert conversations.active["conversation_id"] == row["conversation_id"]
+    assert {m["conversation_id"] for m in conversations.messages.values()} == {row["conversation_id"]}

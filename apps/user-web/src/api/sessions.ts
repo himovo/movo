@@ -132,6 +132,7 @@ function authHeaders(authToken?: string | null) {
 }
 
 export type DesktopProject = {
+  removed?: boolean
   workspace_id: string
   title: string
   worktree: boolean
@@ -150,6 +151,10 @@ export async function createDesktopProject(
 export async function listDesktopProjects(authToken?: string | null): Promise<DesktopProject[]> {
   const response = await client.get('/askai-api/api/projects', { headers: authHeaders(authToken) })
   return Array.isArray(response.data?.data) ? response.data.data : []
+}
+
+export async function removeDesktopProject(workspaceId: string, authToken: string): Promise<void> {
+  await client.delete(`/askai-api/api/projects/${encodeURIComponent(workspaceId)}`, { headers: authHeaders(authToken) })
 }
 
 export async function listSessions(userId: string, mainId?: string, authToken?: string | null): Promise<SessionSummary[]> {
@@ -234,10 +239,10 @@ export async function createSession(
   return response.data?.data
 }
 
-export async function getSession(sessionId: string, userId: string, mainId?: string, authToken?: string | null): Promise<SessionDetail> {
+export async function getSession(sessionId: string, userId: string, mainId?: string, authToken?: string | null, signal?: AbortSignal): Promise<SessionDetail> {
   const query = new URLSearchParams({ userId })
   if (mainId) query.set('mainId', mainId)
-  const response = await client.get(`/askai-api/api/sessions/${sessionId}?${query.toString()}`, { headers: authHeaders(authToken) })
+  const response = await client.get(`/askai-api/api/sessions/${sessionId}?${query.toString()}`, { headers: authHeaders(authToken), signal })
   return response.data?.data
 }
 
@@ -270,4 +275,15 @@ export async function appendMessages(sessionId: string, userId: string, mainId: 
     messages,
   }, { headers: authHeaders(authToken) })
   return response.data?.data
+}
+
+export type SideConversation = { id: string; title: string }
+
+export async function sideConversations(id: string, authToken: string, create: boolean): Promise<SideConversation[]> {
+  const result = await client.request({
+    method: create ? 'POST' : 'GET',
+    url: `/askai-api/api/dsh/conversations/${encodeURIComponent(id)}/sides`,
+    headers: authHeaders(authToken),
+  })
+  return create ? [result.data.data] : result.data.data
 }

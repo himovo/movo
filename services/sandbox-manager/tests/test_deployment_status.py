@@ -130,3 +130,20 @@ def test_sandbox_images_include_a_prepared_skill_image(tmp_path, monkeypatch):
     assert rows[1]["running"] is True
     assert rows[2]["imageId"] == "sha256:prepared"
     assert rows[2]["digest"] == digest
+
+
+def test_optional_analytics_inventory(monkeypatch):
+    monkeypatch.delenv("MOVO_ANALYTICS_EXPECTED", raising=False)
+    engine = EngineFake()
+    assert not any(s["name"] == "analytics-worker" for s in inventory(engine)["services"])
+    monkeypatch.setenv("MOVO_ANALYTICS_EXPECTED", "1")
+    assert inventory(engine)["services"][-1] == {"name": "analytics-worker", "status": "missing"}
+    original = engine.request
+    def request(method, path, **kwargs):
+        result = original(method, path, **kwargs)
+        if path == "/containers/json":
+            result.value[0]["Labels"]["com.docker.compose.service"] = "analytics-worker"
+        return result
+    monkeypatch.setattr(engine, "request", request)
+    row = inventory(engine)["services"][-1]
+    assert row["status"] == "running" and row["imageId"] == "sha256:image"

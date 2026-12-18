@@ -62,7 +62,7 @@ class HttpKernelHostTransport:
                 self._startup_timeout_seconds
                 if method.upper() == "POST" and path == "/v1/runtimes"
                 else self._PLUGIN_COMMAND_TIMEOUT_SECONDS
-                if method.upper() == "POST" and path.endswith("/plugin-command")
+                if method.upper() == "POST" and path.endswith(("/plugin-command", "/governed-tool"))
                 else self._client.timeout
             )
             response = await self._client.request(method, path, json=json, params=params, timeout=timeout)

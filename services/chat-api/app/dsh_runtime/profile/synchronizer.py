@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from .selected_plugin_scope import selected_plugin_scope
-
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -12,6 +10,8 @@ from app.dsh_runtime.profile.service import RuntimeProfilePublisher
 from app.dsh_runtime.runtime_coordinator import RuntimeCoordinator
 from app.dsh_runtime.errors import DshSessionMissingError, DshTransportError
 
+from .catalog import UnavailableModel
+from .selected_plugin_scope import selected_plugin_scope
 from .continuity import can_defer_profile_change
 
 
@@ -49,25 +49,28 @@ class ConversationProfileSynchronizer:
         selected_skill_id: str | None = None,
         selected_command_id: str | None = None,
     ) -> ProfileSyncResult:
+        restored = binding
         missing_session = False
-        try:
-            restored = await self._coordinator.restore(binding)
-        except DshSessionMissingError:
-            # The business conversation and messages remain durable even when
-            # the host's separate session volume was lost. A missing host
-            # session cannot seed a successor; replace only at a turn boundary.
-            restored = binding
-            missing_session = True
         previous_version = str(restored["profile_version"])
         previous_model_id = str(restored["model_instance_id"])
-        desired_model_id = model_instance_id or previous_model_id
-        desired = await self._profiles.compile_model_profile(
-            tenant_id=tenant_id,
-            user_id=user_id,
-            model_instance_id=desired_model_id,
-            conversation=True,
-            **await selected_plugin_scope(tenant_id, user_id, selected_skill_id, selected_command_id),
-        )
+        scope = await selected_plugin_scope(tenant_id, user_id, selected_skill_id, selected_command_id)
+
+        async def compile_profile(model):
+            return await self._profiles.compile_model_profile(
+                tenant_id=tenant_id, user_id=user_id, model_instance_id=model, conversation=True, **scope,
+            )
+
+        try:
+            desired = await compile_profile(model_instance_id or previous_model_id)
+        except (UnavailableModel, PermissionError):
+            if model_instance_id or scope:
+                raise
+            desired = await compile_profile(None)
+        if desired.profile_version == previous_version:
+            try:
+                restored = await self._coordinator.restore(binding)
+            except DshSessionMissingError:
+                missing_session = True
         if desired.profile_version == previous_version and not missing_session:
             return ProfileSyncResult(
                 binding=restored,
@@ -94,7 +97,7 @@ class ConversationProfileSynchronizer:
                 disposed = False
             else:
                 successor = await self._coordinator.rotate_binding(
-                    restored,
+                    {**restored, "target_placement": getattr(desired, "runtime_placement", "legacy")},
                     profile_version=desired.profile_version,
                     model_instance_id=desired.model_instance_id,
                 )

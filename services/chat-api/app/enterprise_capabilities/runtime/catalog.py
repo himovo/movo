@@ -156,12 +156,13 @@ class InternalCapabilityCatalog:
             _definition(
                 capability_ref="knowledge.search@v1", tool_name="knowledge_search", domain="knowledge",
                 display_name="企业知识检索",
-                description="Search the server-configured enterprise knowledge source for enterprise-specific facts, policies or documents. The source may be MOVO or an authorized external knowledge service. Use web_search for public information. Tenant and knowledge scope are injected by MOVO; never supply them as arguments.",
+                description="Search enterprise-specific knowledge; use web_search for external information when appropriate. Search authorized knowledge through original documents and, when enabled for answers, Wiki and graph in parallel. Returns evidence, not a generated answer. Synthesize an answer from supported original passages and cite their exact citation_link with Markdown links such as [1](#knowledge-source=document%3Achunk); cite each factual claim or table row with the passage that supports it, not a different row; do not cite every candidate. Derived Wiki/graph content is not independent corroboration. Respect branches status and truncation. Read original documents with knowledge_read_document for missing details. Continue Wiki pages with query=wiki:<page-id> and nextQuery; explore graph with query=graph:<entity name>. Disabled answer branches must not be bypassed. Tenant, identity and selected document scope are injected by MOVO.",
                 input_schema=_object({
                     "query": {"type": "string", "minLength": 1},
                     "top_n": {"type": "integer", "minimum": 1, "maximum": 20},
                     "rerank": {"type": "boolean"},
                 }, ("query",)),
+                timeout_ms=90_000,
             ),
             browse_definition(_definition, _object),
             _definition(
@@ -350,28 +351,18 @@ class InternalCapabilityCatalog:
                 }, ("artifact", "facts")), risk_level="write", timeout_ms=300_000, idempotent=False,
             ),
             _definition(
-                capability_ref="browser.task@v1", tool_name="browser_task", domain="browser",
-                display_name="浏览器任务", description="Delegate one bounded public website mission to MOVO's native-CDP Browser Agent. For a new mission on a named website, supply its grounded absolute URL in target_url; omit target_url only when the task explicitly continues the browser's current live page. Never guess a URL from target_name. Use read when page content is needed, including when target_url is supplied; use navigate only when the requested outcome is opening a page. Internal MOVO artifact URLs are not browser targets: pass their object_path to the matching document or image tool. If the tool returns entry_url_required, repair the call by supplying target_url instead of asking the user to manipulate a blank page. The Browser Agent owns navigation, interaction, recovery, human assistance and effect verification.",
-                input_schema=_object({
-                    "objective": {"type": "string", "minLength": 1},
-                    "operation": {"type": "string", "enum": ["read", "navigate", "submit", "modify", "delete", "file_transfer", "publish"], "description": "Requested outcome. A target_url does not imply navigate: choose read whenever information must be returned."},
-                    "target_name": {"type": "string", "description": "Human-readable destination or task label; never use it as evidence for inventing a domain."},
-                    "target_url": {"type": "string", "format": "uri", "description": "Grounded absolute entry URL. Required for a new named-site mission; omit only to continue the current live browser page."},
-                    "inputs": {"type": "object"},
-                }, ("objective", "operation")), risk_level="dangerous", approval_required=False,
-                timeout_ms=300_000, idempotent=False,
-            ),
-            _definition(
                 capability_ref="data.run_script@v1", tool_name="run_script", domain="data",
                 display_name="Code execution", description="Run ordinary Python or a run(inputs, context) plugin in MOVO's governed execution environment. When the task sandbox is enabled, all calls in the current turn share one writable work_dir; create intermediate files there and use output_dir for files to deliver. Current-turn attachments are available on every invocation. A manually selected packaged Skill is available in read-only skill_dir. In ordinary Python use input_files[0]['local_path'] (or input_dir) instead of searching the filesystem. UTF-8 stdout is supported directly; do not Base64-wrap text. Network access follows deployment policy; CPU, memory, files and artifact upload are governed. " + SCRIPT_ENVIRONMENT_HELP + " Set delivery_scope=final only when the user explicitly requested the generated file; use intermediate when the file only carries data into later workflow steps.",
                 input_schema=_object({
+                    "environment": {"type": "string", "minLength": 1, "maxLength": 256,
+                                    "description": "Use default for ordinary code, or skill:<exact invoked Skill name> for its package. Required on every call, including after Skill invocation. Use default for independent steps such as validation. Report only the environment confirmed by execution_environment.actual. Save intermediate files in work_dir before switching."},
                     "code": {"type": "string", "minLength": 1, "description": "Ordinary Python is accepted directly. Use work_dir for downloads and intermediate files shared across calls; output_dir is per-call for deliverables. Use input_files for attachments, skill_dir for a selected packaged Skill, and inputs for supplied data. UTF-8 print output is returned directly."},
                     "data": {"type": "object"},
                     "files": {"type": "array", "items": artifact},
                     "delivery_scope": {"type": "string", "enum": ["final", "intermediate"]},
-                }, ("code", "delivery_scope")), risk_level="dangerous",
+                }, ("code", "delivery_scope", "environment")), risk_level="dangerous",
                 approval_required=script_requires_approval(),
-                timeout_ms=90_000, idempotent=False,
+                timeout_ms=210_000, idempotent=False,
             ),
         )
 

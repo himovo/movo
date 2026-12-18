@@ -17,11 +17,18 @@ class AdminProductExtension:
     member_limit_resolver: Callable[[Mapping[str, Any] | None], int | None] | None = None
     routers: Sequence[APIRouter] = field(default_factory=tuple)
     startup: Sequence[Callable[[], Any]] = field(default_factory=tuple)
+    shutdown: Sequence[Callable[[], Any]] = field(default_factory=tuple)
     model_created: Sequence[Callable[[str, str], Any]] = field(default_factory=tuple)
     model_deleted: Sequence[Callable[[str, str], Any]] = field(default_factory=tuple)
     model_group_created: Sequence[Callable[[str, str], Any]] = field(default_factory=tuple)
     model_group_deleted: Sequence[Callable[[str, str], Any]] = field(default_factory=tuple)
+    knowledge_lifecycle: Any | None = None
+    operation_policy: Any | None = None
+    invite_access_policy: Any | None = None
+    connector_providers: Sequence[Any] = field(default_factory=tuple)
     resource_created: Sequence[Callable[[str, str, str], Any]] = field(default_factory=tuple)
+    dashboard_metrics_reader: Callable[..., Any] | None = None
+    token_report_reader: Callable[..., Any] | None = None
     resource_deleted: Sequence[Callable[[str, str, str], Any]] = field(default_factory=tuple)
 
 

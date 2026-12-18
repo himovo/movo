@@ -56,6 +56,23 @@ services:
           echo "MOVO_SANDBOX_MANAGER_TOKEN=$$(random_hex)" >> "$$temp_file"
           mv "$$temp_file" "$$secret_file"
         fi
+        if ! grep -q '^ASKAI_GRAPH_NEO4J_PASSWORD=' "$$secret_file"; then
+          temp_file="$${secret_file}.tmp"
+          cp "$$secret_file" "$$temp_file"
+          echo "ASKAI_GRAPH_NEO4J_PASSWORD=$$(random_hex)" >> "$$temp_file"
+          mv "$$temp_file" "$$secret_file"
+        fi
+        graph_password="$$(sed -n 's/^ASKAI_GRAPH_NEO4J_PASSWORD=//p' "$$secret_file" | head -n 1)"
+        if ! grep -q '^ASKAI_ADMIN_GRAPH_NEO4J_PASSWORD=' "$$secret_file"; then
+          echo "ASKAI_ADMIN_GRAPH_NEO4J_PASSWORD=$$graph_password" >> "$$secret_file"
+        fi
+        if ! grep -q '^MOVO_DOC_PROCESSING_GRAPH_NEO4J_PASSWORD=' "$$secret_file"; then
+          echo "MOVO_DOC_PROCESSING_GRAPH_NEO4J_PASSWORD=$$graph_password" >> "$$secret_file"
+        fi
+        graph_auth_file=/run/askai-secrets/neo4j-auth
+        printf 'neo4j/%s\n' "$$graph_password" > "$${graph_auth_file}.tmp"
+        chmod 0444 "$${graph_auth_file}.tmp"
+        mv "$${graph_auth_file}.tmp" "$$graph_auth_file"
         admin_backend_service_token="$$(sed -n 's/^ADMIN_BACKEND_SERVICE_TOKEN=//p' "$$secret_file" | head -n 1)"
         if [ -z "$$admin_backend_service_token" ]; then
           admin_backend_service_token="$$(sed -n 's/^ASKAI_ADMIN_BACKEND_SERVICE_TOKEN=//p' "$$secret_file" | head -n 1)"
@@ -122,6 +139,30 @@ services:
       retries: 30
       start_period: 30s
 
+  neo4j:
+    image: ${MOVO_NEO4J_IMAGE:-neo4j:5.26.33-community}
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH_FILE: /run/askai-secrets/neo4j-auth
+    volumes:
+      - neo4j-data:/data
+      - deployment-secrets:/run/askai-secrets:ro
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    networks:
+      - backend
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          graph_password="$$(sed -n 's@^neo4j/@@p' /run/askai-secrets/neo4j-auth | head -n 1)";
+          cypher-shell -u neo4j -p "$$graph_password" 'RETURN 1' >/dev/null
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
   dsh-runtime-host:
     image: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-dsh-runtime-host:${MOVO_VERSION:-latest}
     pull_policy: ${MOVO_PULL_POLICY:-missing}
@@ -160,6 +201,8 @@ services:
     pull_policy: ${MOVO_PULL_POLICY:-missing}
     restart: unless-stopped
     environment:
+      MOVO_USAGE_BALANCE: ${MOVO_USAGE_BALANCE:-off}
+      MOVO_APPLY_QUOTA_OVERRIDES: ${MOVO_APPLY_QUOTA_OVERRIDES:-0}
       OPENAI_API_KEY: ""
       MONGODB_URI: mongodb://mongo:27017
       MONGODB_DB: gragentic
@@ -176,6 +219,7 @@ services:
       AUTO_INSTALL_SYSTEM_DEPS_ON_START: "false"
       AUTO_INSTALL_PLAYWRIGHT_ON_START: "false"
       REQUEST_DEBUG_SNAPSHOT_ENABLED: "false"
+      MOVO_SANDBOX_CLEAN_SLOTS: ${MOVO_SANDBOX_CLEAN_SLOTS:-0}
       DSH_RUNTIME_HOST_URL: http://dsh-runtime-host:8101
       DSH_RUNTIME_STORAGE_ROOT: /data/dsh-runtime
       DSH_TOOL_GATEWAY_URL: http://chat-api:8000/internal/dsh/tools
@@ -281,6 +325,7 @@ services:
       MOVO_SANDBOX_MAX_CONCURRENT: ${MOVO_SANDBOX_MAX_CONCURRENT:-2}
       MOVO_SANDBOX_PLUGIN_IDLE_SECONDS: ${MOVO_SANDBOX_PLUGIN_IDLE_SECONDS:-900}
       MOVO_SANDBOX_MAX_PENDING: ${MOVO_SANDBOX_MAX_PENDING:-8}
+      MOVO_SANDBOX_CLEAN_SLOTS: ${MOVO_SANDBOX_CLEAN_SLOTS:-0}
       MOVO_SANDBOX_MAX_TASKS: ${MOVO_SANDBOX_MAX_TASKS:-10}
       MOVO_SANDBOX_RUNTIME_IMAGE: ${MOVO_IMAGE_PREFIX:-ghcr.io/himovo/movo}-dsh-runtime-host:${MOVO_VERSION:-latest}
       MOVO_SANDBOX_RUNTIME_VOLUME: ${MOVO_VOLUME_PREFIX:-movo}_dsh-runtime-data
@@ -320,10 +365,13 @@ services:
     pull_policy: ${MOVO_PULL_POLICY:-missing}
     restart: unless-stopped
     environment:
+      MOVO_APPLY_QUOTA_OVERRIDES: ${MOVO_APPLY_QUOTA_OVERRIDES:-0}
       MOVO_DEPLOYMENT_STATUS_URL: http://deployment-observer:8400
       MOVO_SANDBOX_MANAGER_URL: ${MOVO_SANDBOX_MANAGER_URL:-}
       MOVO_SANDBOX_PLUGIN_IDLE_SECONDS: ${MOVO_SANDBOX_PLUGIN_IDLE_SECONDS:-900}
       ASKAI_ADMIN_APP_ENV: production
+      MOVO_REPORT_CONCURRENCY: ${MOVO_REPORT_CONCURRENCY:-6}
+      MOVO_REPORT_POOL_SIZE: ${MOVO_REPORT_POOL_SIZE:-8}
       ASKAI_ADMIN_MONGODB_URI: mongodb://mongo:27017
       ASKAI_ADMIN_MONGODB_DB: gragentic
       ASKAI_ADMIN_BOOTSTRAP_ADMIN_ENABLED: "false"
@@ -331,6 +379,8 @@ services:
       ASKAI_ADMIN_PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       ASKAI_ADMIN_REDIS_URL: redis://redis:6379/0
       ASKAI_ADMIN_WEAVIATE_ENDPOINT: http://weaviate:8080
+      ASKAI_ADMIN_GRAPH_NEO4J_URI: bolt://neo4j:7687
+      ASKAI_ADMIN_GRAPH_NEO4J_USER: neo4j
       ASKAI_ADMIN_DOCUMENT_PROCESSING_BASE_URL: http://document-api:8200
       ASKAI_ADMIN_ADMIN_API_PUBLIC_BASE_URL: http://admin-api:8100
       ASKAI_ADMIN_USER_PORTAL_BASE_URL: http://localhost:${MOVO_PORT:-${ASKAI_PORT:-3000}}
@@ -348,6 +398,8 @@ services:
       mongo:
         condition: service_healthy
       document-api:
+        condition: service_healthy
+      neo4j:
         condition: service_healthy
     networks:
       - public
@@ -368,6 +420,8 @@ services:
       MOVO_DOC_PROCESSING_MONGODB_URI: mongodb://mongo:27017
       MOVO_DOC_PROCESSING_MONGODB_DB: gragentic
       MOVO_DOC_PROCESSING_WEAVIATE_ENDPOINT: http://weaviate:8080
+      MOVO_DOC_PROCESSING_GRAPH_NEO4J_URI: bolt://neo4j:7687
+      MOVO_DOC_PROCESSING_GRAPH_NEO4J_USER: neo4j
       MOVO_DOC_PROCESSING_WEAVIATE_COLLECTION_NAME: AskAIKnowledgeChunks
       MOVO_DOC_PROCESSING_WEAVIATE_DISTANCE_METRIC: cosine
       MOVO_VERSION: ${MOVO_VERSION:-}
@@ -388,6 +442,8 @@ services:
         condition: service_healthy
       weaviate:
         condition: service_healthy
+      neo4j:
+        condition: service_healthy
     networks:
       - public
       - backend
@@ -400,6 +456,17 @@ services:
     pull_policy: ${MOVO_PULL_POLICY:-missing}
     restart: unless-stopped
     command: ["worker"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          set -a; . "$${ASKAI_RUNTIME_SECRETS_FILE:-/run/askai-secrets/runtime.env}"; set +a;
+          exec celery -A app.workers.celery_app:celery_app inspect ping
+          --destination "celery@$$(hostname)" --timeout 5
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
     environment: *document-environment
     volumes:
       - deployment-secrets:/run/askai-secrets:ro
@@ -412,6 +479,8 @@ services:
       redis:
         condition: service_healthy
       weaviate:
+        condition: service_healthy
+      neo4j:
         condition: service_healthy
     networks:
       - public
@@ -486,6 +555,8 @@ volumes:
     name: ${MOVO_VOLUME_PREFIX:-movo}_redis-data
   weaviate-data:
     name: ${MOVO_VOLUME_PREFIX:-movo}_weaviate-data
+  neo4j-data:
+    name: ${MOVO_VOLUME_PREFIX:-movo}_neo4j-data
   dsh-runtime-data:
     name: ${MOVO_VOLUME_PREFIX:-movo}_dsh-runtime-data
   sandbox-workspaces:

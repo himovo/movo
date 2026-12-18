@@ -2,7 +2,8 @@
   <header class="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-gray-200 bg-white px-4">
     <span class="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-700" :title="headerTitle">{{ headerTitle }}</span>
     <div class="flex shrink-0 items-center gap-1">
-      <ConversationPluginViews v-if="viewerMode === 'owner' && sessionId && (!detail?.execution_location || detail.execution_location === 'server')" :session-id="sessionId" :user-id="userId" :main-id="mainId" />
+      <span :ref="mountInspectorAnchor" class="flex empty:hidden" />
+      <ConversationPluginViews v-if="detail && viewerMode === 'owner' && sessionId && (!detail?.execution_location || detail.execution_location === 'server')" :session-id="sessionId" :user-id="userId" :main-id="mainId" />
       <button
         v-if="detail && (viewerMode === 'participant' || canShare)"
         type="button"
@@ -34,14 +35,18 @@
 </template>
 
 <script setup lang="ts">
+import { mountInspectorAnchor } from '../chat/inspectorAnchor'
 import { computed, ref, watch } from 'vue'
 import SessionShareDialog from '../session/SessionShareDialog.vue'
 import ConversationPluginViews from './ConversationPluginViews.vue'
-import { getSession, type SessionDetail } from '../../api/sessions'
+import { sessionHeaderDetail, type SessionHeaderDetail } from '../../composables/sessionHeaderState'
+import { getSession } from '../../api/sessions'
 import { t } from '../../composables/i18n'
 
 const props = defineProps<{
   sessionId: string | null
+  sessionHeader?: SessionHeaderDetail | null
+  sessionRefreshing?: boolean
   /** Pre-fetch title from the parent's session list (same source as the desktop chrome title). */
   title: string
   /** Viewer identity for the detail fetch's userId query param; the server resolves the viewer from the bearer token. */
@@ -57,41 +62,49 @@ const props = defineProps<{
 // T24 wiring: left hands off to the parent (App.vue), which clears the leaved
 // session's pane and refreshes the session lists; the header unmounts with it.
 const emit = defineEmits<{ left: [sessionId: string] }>()
-// T9 runtime contract: GET /sessions/{id} carries the VIEWER's access, owner_user_id,
-// participant_count and execution_location for owner-viewed-own and participant-viewed-shared
-// sessions alike. The TS type lags (todo 25 promotes the fields into SessionSummary) —
-// read through this local widening intersection (optional fields keep SessionDetail
-// assignable, no cast).
-type SessionSharingDetail = SessionDetail & {
-  access?: 'owner' | 'shared'
-  owner_user_id?: string
-  participant_count?: number
-}
-
-const detail = ref<SessionSharingDetail | null>(null)
+const detail = ref<SessionHeaderDetail | null>(null)
 const shareDialogOpen = ref(false)
 let detailSequence = 0
+let revision: number | undefined
 
-watch(() => props.sessionId, (sessionId) => {
-  detailSequence += 1
-  detail.value = null
-  shareDialogOpen.value = false
-  if (!sessionId) return
-  void loadDetail(sessionId)
-}, { immediate: true })
+watch([() => props.sessionId, () => props.userId, () => props.mainId, () => props.authToken],
+  ([sessionId, user, tenant, token], previous) => {
+    detailSequence++
+    revision = props.refreshToken
+    detail.value = null
+    shareDialogOpen.value = false
+    if (!sessionId) return
+    const viewerChanged = previous.length && (user !== previous[1] || tenant !== previous[2] || token !== previous[3])
+    if (!viewerChanged && props.sessionHeader?.id === sessionId) {
+      detail.value = props.sessionHeader
+    } else if (viewerChanged || (props.sessionHeader === undefined && !props.sessionRefreshing)) {
+      void loadDetail(sessionId)
+    }
+  }, { immediate: true })
 
-// T7: the membersRevision edge — the store bumps refreshToken on members.changed
-// and this component owns its detail fetch, so the repaint happens here.
-watch(() => props.refreshToken, () => {
-  if (props.sessionId) void loadDetail(props.sessionId)
+watch(() => props.sessionHeader, value => {
+  if (value === null) {
+    detailSequence++
+    shareDialogOpen.value = false
+    detail.value = null
+  } else if (value?.id === props.sessionId) {
+    detail.value = value
+  }
+})
+
+watch(() => props.refreshToken, value => {
+  if (value === revision) return
+  revision = value
+  // Live panes already request the snapshot on members.changed.
+  if (props.sessionId && props.sessionHeader === undefined) void loadDetail(props.sessionId)
 })
 
 async function loadDetail(sessionId: string) {
-  const sequence = detailSequence
+  const sequence = ++detailSequence
   try {
     const loaded = await getSession(sessionId, props.userId, props.mainId || undefined, props.authToken)
     if (sequence !== detailSequence) return
-    detail.value = loaded
+    detail.value = sessionHeaderDetail(loaded)
   } catch {
     // The viewer cannot see the session (removed member, 401, network failure) —
     // the header stays title-only; the authoritative gates are server-side.

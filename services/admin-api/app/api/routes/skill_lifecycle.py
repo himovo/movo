@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from app.api.deps import get_current_admin_user
 from app.api.routes.skills import _serialize
 from app.core.db import get_db
+from app.product.operations import intercept_operation
 from app.services.organization_skill_feedback import organization_skill_feedback_service
 from app.services.skill_lifecycle import OrganizationSkillLifecycle
 from app.services.workflow_validation import validate_workflow_config
@@ -31,6 +32,9 @@ async def publish_skill(skill_id: str, payload: PublishSkillPayload, current_use
         draft = row.get("draft") or row
         if draft.get("type") == "workflow":
             validate_workflow_config(draft.get("config") or {})
+        intercepted = await intercept_operation('skill.publish', main_id, current_user, row, payload.model_dump())
+        if intercepted is not None:
+            return intercepted
         doc, release = await OrganizationSkillLifecycle().publish(
             main_id=main_id, skill_id=str(skill_id), version=payload.version, notes=payload.releaseNotes,
         )

@@ -1,4 +1,9 @@
 export const codeHistoryMessages = {
+  'code.history.accessUnavailable': { zh: '当前账号未获项目与代码能力授权，请联系企业管理员。', en: 'Project and Code access is not enabled for this account. Contact your administrator.' },
+  'code.history.relocate': { zh: '\u91cd\u65b0\u5b9a\u4f4d', en: 'Locate folder' },
+  'code.history.relocateFailed': { zh: '\u65e0\u6cd5\u7ed1\u5b9a\u8be5\u76ee\u5f55', en: 'Could not link this folder' },
+  'code.history.checking': { zh: '正在确认本机会话…', en: 'Checking local session…' },
+  'code.history.native_device': { zh: '可查看此对话的历史记录。请在创建对话的设备上登录原账号后继续。', en: 'You can read this conversation here. To continue, sign in with the original account on the device that created it.' },
   'code.history.loading': { zh: '正在加载项目会话…', en: 'Loading project tasks…' },
   'code.history.account_changed': { zh: '账号已切换，请重新选择项目。', en: 'Your account changed. Select the project again.' },
   'code.history.locations': { zh: 'Code 会话位置', en: 'Code task location' },

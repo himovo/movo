@@ -35,7 +35,11 @@ export function useAccountIdentity(options: AccountIdentityOptions) {
   }
 
   function displayAvatarText(): string {
-    return normalizedPhone() ? t('app.userInitial') : displayName().slice(0, 1)
+    const name = String(options.profile.value?.name || '').trim()
+    if (name && name !== normalizedPhone() && !/^1[3-9]\d{9}$/.test(name)) {
+      return Array.from(name)[0]
+    }
+    return normalizedPhone() ? t('app.userInitial') : Array.from(displayName())[0]
   }
 
   function handleAvatarError(event: Event): void {

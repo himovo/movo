@@ -14,7 +14,6 @@ BLOCKED_PARTS = (
 )
 BLOCKED_PREFIXES = (
     "docs/",
-    "apps/desktop-electron/",
     "apps/local-browser-agent/",
     "apps/official-website/",
     "apps/crm/",
@@ -71,7 +70,7 @@ REQUIRED_ROOT_FILES = (
     "SUPPORT.md",
     "CODE_OF_CONDUCT.md",
 )
-EXPECTED_MOVO_VOLUMES = 10
+EXPECTED_MOVO_VOLUMES = 11
 
 
 def tracked_files() -> list[str]:

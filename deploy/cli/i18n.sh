@@ -75,6 +75,12 @@ movo_msg() {
     en:timeout) printf '\nServices did not become ready in time. Run ./movo status and ./movo logs for details.\n' ;;
     zh:ready_title) printf '\nMOVO 已启动。请在浏览器中完成首次初始化：\n\n' ;;
     en:ready_title) printf '\nMOVO is running. Complete the initial setup in your browser:\n\n' ;;
+    zh:runs_wait) printf '还有 %s 个任务正在执行，等待完成（最多 5 分钟）。\n' "$1" ;;
+    en:runs_wait) printf 'Waiting for %s running task(s), up to 5 minutes.\n' "$1" ;;
+    zh:runs_timeout) printf '等待任务完成超时，已停止部署。\n' ;;
+    en:runs_timeout) printf 'Timed out waiting for tasks. Deployment stopped.\n' ;;
+    zh:runs_unavailable) printf '无法确认运行中的任务，已停止部署。请检查聊天服务和数据库。\n' ;;
+    en:runs_unavailable) printf 'Cannot verify running tasks. Deployment stopped. Check chat-api and the database.\n' ;;
     zh:starting) printf '正在启动 MOVO 服务...\n' ;;
     en:starting) printf 'Starting MOVO services...\n' ;;
     zh:building) printf '正在从源码构建 MOVO 镜像...\n' ;;

@@ -1,6 +1,7 @@
 """Bounded name lookup; no unfiltered enterprise names or totals leave the server."""
 import re
 from app.core.db import get_db
+from app.product.extensions import get_product_extension
 from .access import directory_tree, directory_path, descendants, visible_documents
 
 SCAN_SIZE = 60
@@ -9,7 +10,12 @@ SCAN_SIZE = 60
 async def prepare_lookup(*, main_id, user_id, scope):
     tree = await directory_tree(main_id=main_id, user_id=user_id, scope=scope)
     grants = await get_db().resource_grants.distinct('resource_id', {"main_id": main_id, "recipient_user_id": user_id, "resource_type": "personal_knowledge", "status": "active"}) if scope == 'personal' else []
-    return {"tree": tree, "grants": grants}
+    team_space_ids: list[str] = []
+    if scope == 'personal':
+        team_policy = get_product_extension().team_space_policy
+        if team_policy is not None:
+            team_space_ids = list(await team_policy.member_space_ids(get_db(), main_id=main_id, user_id=user_id))
+    return {"tree": tree, "grants": grants, "team_space_ids": team_space_ids}
 
 
 async def search_documents(*, main_id, user_id, scope, keyword='', directory_id='', cursor=0, lookup=None, include_descendants=False):
@@ -24,7 +30,11 @@ async def search_documents(*, main_id, user_id, scope, keyword='', directory_id=
     if scope == 'personal':
         collection, directory_field = 'knowledge_resources', 'directory_id'
         grants = lookup["grants"]
-        query.update({"$or": [{"owner_user_id": user_id}, {"_id": {"$in": grants}}]})
+        team_space_ids = list(lookup.get("team_space_ids") or [])
+        access_or: list[dict] = [{"owner_user_id": user_id}, {"_id": {"$in": grants}}]
+        if team_space_ids:
+            access_or.append({"space_id": {"$in": team_space_ids}})
+        query.update({"$or": access_or})
     else:
         query.update({"$or": [{"scope": "organization"}, {"scope": {"$exists": False}}]})
     browsing = not keyword.strip()
@@ -36,7 +46,11 @@ async def search_documents(*, main_id, user_id, scope, keyword='', directory_id=
     elif browsing:
         root_locations = [{directory_field: ''}, {directory_field: None}, {directory_field: {"$exists": False}}]
         if scope == 'personal':
-            query['$and'] = [{"$or": root_locations + [{"_id": {"$in": lookup['grants']}}]}]
+            extra = [{"_id": {"$in": lookup['grants']}}]
+            team_space_ids = list(lookup.get("team_space_ids") or [])
+            if team_space_ids:
+                extra.append({"space_id": {"$in": team_space_ids}})
+            query['$and'] = [{"$or": root_locations + extra}]
         else:
             query['$and'] = [{"$or": root_locations}]
     if keyword.strip():

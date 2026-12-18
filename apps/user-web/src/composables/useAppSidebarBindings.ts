@@ -9,9 +9,14 @@ type Account = AppSidebarBindings['account']
 
 export interface AppSidebarSources {
   desktopSecondaryNavigationVisible: Ref<boolean>
+  isMobile?: Ref<boolean>
+  mobileDrawerOpen?: Ref<boolean>
+  hideMobileLogout?: Ref<boolean>
+  closeMobileDrawer?: () => void
   sidebarItems: Ref<Layout['items']>
   sessionSearchOpen: Ref<boolean>
   isLoggedIn: Ref<boolean>
+  requireLogin: () => boolean
   displayAvatar: () => string
   displayAvatarText: () => string
   displayName: () => string
@@ -26,6 +31,8 @@ export interface AppSidebarSources {
   editingSessionTitle: Ref<string>
   pinnedSessions: Ref<History['pinnedSessions']>
   historyItems: Ref<History['historyItems']>
+  conversationGroups: Ref<NonNullable<History['conversationGroups']>>
+  ungroupedHistoryItems: Ref<NonNullable<History['ungroupedHistoryItems']>>
   sharedSessions: Ref<History['sharedSessions']>
   projectHistoryGroups: Ref<History['projectHistoryGroups']>
   projectWorkspacesLoading: Ref<boolean>
@@ -63,12 +70,24 @@ export interface AppSidebarSources {
   projectHistoryExpanded: History['projectHistoryExpanded']
   toggleProjectHistory: History['toggleProjectHistory']
   createProject: History['createProject']
+  createProjectSession: NonNullable<History['createProjectSession']>
+  relocateProject: (workspaceId: string) => Promise<void>
+  removeProject: (workspaceId: string) => Promise<void>
+  createConversationGroup: NonNullable<History['createConversationGroup']>
+  renameConversationGroup: NonNullable<History['renameConversationGroup']>
+  setConversationGroupColor: NonNullable<History['setConversationGroupColor']>
+  deleteConversationGroup: NonNullable<History['deleteConversationGroup']>
+  assignSessionToGroup: NonNullable<History['assignSessionToGroup']>
+  sessionGroupId: NonNullable<History['sessionGroupId']>
+  conversationGroupExpanded: NonNullable<History['conversationGroupExpanded']>
+  toggleConversationGroup: NonNullable<History['toggleConversationGroup']>
+  createGroupSession: NonNullable<History['createGroupSession']>
   canUseSkills: Ref<boolean>
   canUseTools: Ref<boolean>
   pendingSkillShareCount: Ref<number>
   personalKnowledgeUnreadCount: Ref<number>
   openSkillsPage: NonNullable<Features['onSkills']>
-  navigateTo: (view: 'plugins') => unknown
+  navigateTo: (view: 'plugins' | 'inbox' | 'team-spaces') => unknown
   openToolsPage: NonNullable<Features['onTools']>
   openKnowledgePage: NonNullable<Features['onKnowledge']>
   userMenuOpen: Ref<boolean>
@@ -105,11 +124,12 @@ export interface AppSidebarSources {
 
 export function useAppSidebarBindings(sources: AppSidebarSources) {
   const {
-    desktopSecondaryNavigationVisible, sidebarItems, sessionSearchOpen, isLoggedIn,
+    desktopSecondaryNavigationVisible, isMobile, mobileDrawerOpen, hideMobileLogout, closeMobileDrawer,
+    sidebarItems, sessionSearchOpen, isLoggedIn,
     displayAvatar, displayAvatarText, displayName, accountTierLabel,
     handleSidebarAction, toggleUserMenu, openLogin, handleAvatarError,
     pinnedHistoryExpanded, normalHistoryExpanded, sharedHistoryExpanded,
-    editingSessionTitle, pinnedSessions, historyItems, sharedSessions,
+    editingSessionTitle, pinnedSessions, historyItems, conversationGroups, ungroupedHistoryItems, sharedSessions,
     projectHistoryGroups, projectWorkspacesLoading, currentSessionId, currentView, sessionsLoading,
     sessionsLoadingMore, sessionsHasMore, sharedSessionsLoading,
     sharedSessionsLoadingMore, sharedSessionsHasMore, sessionPageSize,
@@ -120,7 +140,9 @@ export function useAppSidebarBindings(sources: AppSidebarSources) {
     displaySessionTitle, compactSessionTitle, selectSession, toggleSessionPin,
     startEditSessionTitle, commitSessionTitleEdit, cancelSessionTitleEdit,
     handleDeleteSession, loadSessions, loadSharedSessions,
-    projectHistoryExpanded, toggleProjectHistory, createProject,
+    projectHistoryExpanded, toggleProjectHistory, createProject, createProjectSession, removeProject, relocateProject,
+    createConversationGroup, renameConversationGroup, setConversationGroupColor, deleteConversationGroup,
+    assignSessionToGroup, sessionGroupId, conversationGroupExpanded, toggleConversationGroup, createGroupSession,
     canUseSkills, canUseTools, pendingSkillShareCount, personalKnowledgeUnreadCount,
     openSkillsPage, navigateTo, openToolsPage, openKnowledgePage,
     userMenuOpen, maskedPhone, billingSummary, billingSummaryLoading,
@@ -132,23 +154,49 @@ export function useAppSidebarBindings(sources: AppSidebarSources) {
     openAdminConsole, openCreateOrganization, openBilling,
     openPersonalization, openSettingsPanel, logout,
   } = sources
-  const sidebarBindings = computed<AppSidebarBindings>(() => ({
+  const sidebarBindings = computed<AppSidebarBindings>(() => {
+    const mobile = Boolean(isMobile?.value)
+    const filteredItems = mobile
+      ? sidebarItems.value.filter(item => item.icon !== 'clock')
+      : sidebarItems.value
+    const onMobileAwareAction: NonNullable<Layout['onAction']> = (icon) => {
+      if (mobile) closeMobileDrawer?.()
+      handleSidebarAction(icon)
+    }
+    const onMobileAwareSelectSession: History['selectSession'] = (id) => {
+      if (mobile) closeMobileDrawer?.()
+      return selectSession(id)
+    }
+    return {
   visible: !capabilities.isDesktop || desktopSecondaryNavigationVisible.value,
   layout: {
     desktop: capabilities.isDesktop,
-    items: sidebarItems.value,
+    mobile,
+    mobileDrawerOpen: Boolean(mobileDrawerOpen?.value),
+    hideMobileLogout: Boolean(hideMobileLogout?.value),
+    items: filteredItems,
     searchOpen: sessionSearchOpen.value,
     loggedIn: isLoggedIn.value,
     avatarUrl: displayAvatar(),
     avatarText: displayAvatarText(),
     displayName: displayName(),
     accountTierLabel: accountTierLabel.value,
-    onAction: handleSidebarAction,
+    onAction: onMobileAwareAction,
     onAccount: toggleUserMenu,
-    onLogin: openLogin,
+    onLogin: () => {
+      if (mobile) closeMobileDrawer?.()
+      openLogin()
+    },
+    onLogout: () => {
+      if (mobile) closeMobileDrawer?.()
+      logout()
+    },
+    onCloseMobileDrawer: () => closeMobileDrawer?.(),
     onAvatarError: handleAvatarError,
   },
   history: {
+    requireLogin: sources.requireLogin,
+    loggedIn: isLoggedIn.value,
     desktop: capabilities.isDesktop,
     pinnedExpanded: pinnedHistoryExpanded.value,
     normalExpanded: normalHistoryExpanded.value,
@@ -160,6 +208,8 @@ export function useAppSidebarBindings(sources: AppSidebarSources) {
     'onUpdate:editingTitle': value => { editingSessionTitle.value = value },
     pinnedSessions: pinnedSessions.value,
     historyItems: historyItems.value,
+    conversationGroups: conversationGroups.value,
+    ungroupedHistoryItems: ungroupedHistoryItems.value,
     sharedSessions: sharedSessions.value,
     projectHistoryGroups: projectHistoryGroups.value,
     projectWorkspacesLoading: projectWorkspacesLoading.value,
@@ -187,7 +237,7 @@ export function useAppSidebarBindings(sources: AppSidebarSources) {
     sessionIsUnread,
     displaySessionTitle,
     compactSessionTitle,
-    selectSession,
+    selectSession: onMobileAwareSelectSession,
     toggleSessionPin,
     startEditSessionTitle,
     commitSessionTitleEdit,
@@ -198,14 +248,26 @@ export function useAppSidebarBindings(sources: AppSidebarSources) {
     projectHistoryExpanded,
     toggleProjectHistory,
     createProject,
+    createProjectSession,
+    removeProject, relocateProject,
+    createConversationGroup,
+    renameConversationGroup,
+    setConversationGroupColor,
+    deleteConversationGroup,
+    assignSessionToGroup,
+    sessionGroupId,
+    conversationGroupExpanded,
+    toggleConversationGroup,
+    createGroupSession,
   },
-  showFeatures: !capabilities.isDesktop && (canUseSkills.value || canUseTools.value),
+  showFeatures: !mobile && !capabilities.isDesktop && (canUseSkills.value || canUseTools.value),
   pluginShortcuts: {
     mainId: getMainId(),
     userId: getUserId() || '',
     loggedIn: isLoggedIn.value,
     currentView: currentView.value,
   },
+  openInbox: () => navigateTo('inbox'),
   features: {
     currentView: currentView.value,
     canUseSkills: canUseSkills.value,
@@ -216,6 +278,7 @@ export function useAppSidebarBindings(sources: AppSidebarSources) {
     onPlugins: () => navigateTo('plugins'),
     onTools: openToolsPage,
     onKnowledge: openKnowledgePage,
+    onTeamSpaces: () => navigateTo('team-spaces'),
   },
   account: {
     open: userMenuOpen.value,
@@ -255,6 +318,7 @@ export function useAppSidebarBindings(sources: AppSidebarSources) {
     onSettings: openSettingsPanel,
     onLogout: logout,
   },
-}))
+  }
+  })
   return sidebarBindings
 }

@@ -17,3 +17,20 @@ export async function refreshAfterRun(
   }
   if (refreshes.length) await Promise.allSettled(refreshes)
 }
+
+// Desktop history is persisted on a separate stream. Recheck the specific
+// server turn without blocking delivery of its local terminal event.
+export async function reconcileFinishedTurn(
+  currentRun: () => string | undefined,
+  refresh: () => Promise<void>,
+  wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)),
+) {
+  const id = currentRun()
+  if (!id) return
+  for (const ms of [250, 600, 1200]) {
+    await wait(ms)
+    if (currentRun() !== id) return
+    await refresh()
+    if (currentRun() !== id) return
+  }
+}

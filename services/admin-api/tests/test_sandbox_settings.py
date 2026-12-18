@@ -41,3 +41,12 @@ def test_status_preserves_combined_scheduler_counts(monkeypatch):
     status = client().get('/status').json()
     assert (status['running'], status['pending'], status['capacity']) == (3, 2, 4)
     assert status['task_capacity'] == 10
+
+
+def test_resident_limit_independent_of_execution_and_queue(monkeypatch):
+    calls = []
+    monkeypatch.setattr(route, '_manager_request', lambda method, path, body: calls.append(body) or {})
+    limits = {'resident_capacity': 120, 'capacity': 20, 'max_pending': 0}
+    assert client().put('/settings', json=limits).status_code == 200
+    assert client().put('/settings', json={'resident_capacity': 0}).status_code == 422
+    assert calls == [limits]

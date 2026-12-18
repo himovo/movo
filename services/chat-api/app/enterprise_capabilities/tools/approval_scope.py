@@ -21,6 +21,8 @@ def approval_scope(tool: ToolProfileDefinition, arguments: dict[str, Any]) -> Ap
     argument_name = str(tool.approval_argument or "").strip()
     if argument_name:
         dimensions[argument_name] = str(arguments.get(argument_name) or "")
+    if tool.name == "run_script":
+        dimensions["environment"] = str(arguments.get("environment") or "inherit")
     canonical = {
         "tool_version": tool.version,
         "tool_name": tool.name,

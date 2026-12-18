@@ -9,6 +9,14 @@ export interface SandboxStatus {
   pending?: number
   capacity?: number
   task_capacity?: number
+  clean_limit?: number
+  clean_ready?: number
+  clean_hits?: number
+  clean_misses?: number
+  clean_failures?: number
+  skill_builds?: number
+  skill_preparing?: number
+  skill_failed?: number
   resident_containers?: number
   max_pending?: number
   plugin_runtimes?: number
@@ -23,6 +31,7 @@ export async function fetchSandboxStatus(): Promise<SandboxStatus> {
 
 export async function saveSandboxSettings(settings: {
   capacity: number
+  resident_capacity: number
   max_pending: number
   plugin_idle_seconds: number
   runtime_mode: SandboxRuntimeMode

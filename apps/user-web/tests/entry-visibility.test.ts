@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { effectScope, nextTick, ref } from 'vue'
 import extension from './fixtures/entry-visibility-extension'
-import { entryVisible, viewEntryVisible } from '../src/composables/useEntryVisibility'
+import { useAppFeatureActions } from '../src/composables/useAppFeatureActions'
+import { entryForView, entryVisible, viewEntryVisible } from '../src/composables/useEntryVisibility'
 import { useAppNavigation, type AppView } from '../src/composables/useAppNavigation'
 
 const paths: string[] = []
@@ -35,5 +36,21 @@ assert.equal(current.value, 'chat', 'Policy change closes an open page')
 nav.handlePopState()
 await nextTick()
 assert.equal(current.value, 'chat', 'Back navigation cannot reopen a hidden page')
+
+const desktop = useAppFeatureActions({ navigateTo: nav.navigateTo } as Parameters<typeof useAppFeatureActions>[0])
+assert.equal(entryVisible('teamSpaces'), false, 'No entry without a product page')
+desktop.openDesktopPrimarySection('teamSpaces')
+assert.equal(current.value, 'chat')
+extension.teamSpacesPage = {}
+assert.equal(entryVisible('teamSpaces'), true)
+desktop.openDesktopPrimarySection('teamSpaces')
+assert.equal(paths.at(-1), '/team-spaces')
+assert.equal(current.value, 'team-spaces')
+assert.equal(entryForView(current.value), 'teamSpaces')
+extension.entryVisibility.value = { ready: true, entries: { teamSpaces: false } }
+await nextTick()
+assert.equal(entryVisible('teamSpaces'), false)
+assert.equal(current.value, 'chat')
+assert.equal(paths.at(-1), '/')
 scope.stop()
 console.log('Entry visibility navigation checks passed')

@@ -30,12 +30,14 @@ async function withProjectLoadTimeout<T>(operation: Promise<T>, timeoutMs: numbe
 export function createUserBoundProjects(options: UserBoundProjectOptions, sources: {
   bindings: (token: string) => Promise<DesktopProject[]>
   workspaces: () => Promise<DshWorkspace[]>
+  snapshot?: (identity: string, token: string) => Promise<{ bindings: DesktopProject[]; workspaces: DshWorkspace[] }> | undefined
   timeoutMs?: number
 }) {
   const bindings = ref<DesktopProject[]>([])
   const workspaces = ref<DshWorkspace[]>([])
   const titles = ref<Record<string, string>>({})
   const loading = ref(false)
+  let localWorkspaces: DshWorkspace[] = []
   const loadedIdentity = ref('')
   let refreshEpoch = 0
   let inFlightIdentity = ''
@@ -44,6 +46,7 @@ export function createUserBoundProjects(options: UserBoundProjectOptions, source
     refreshEpoch += 1
     inFlightIdentity = ''
     loadedIdentity.value = ''
+    localWorkspaces = []
     bindings.value = []
     workspaces.value = []
     titles.value = {}
@@ -51,6 +54,10 @@ export function createUserBoundProjects(options: UserBoundProjectOptions, source
   }
 
   function add(binding: DesktopProject, workspace: DshWorkspace): void {
+    refreshEpoch++
+    loading.value = false
+    inFlightIdentity = ''
+    localWorkspaces = [workspace, ...localWorkspaces.filter(item => item.workspace_id !== workspace.workspace_id)]
     bindings.value = [binding, ...bindings.value.filter(item => item.workspace_id !== binding.workspace_id)]
     workspaces.value = [workspace, ...workspaces.value.filter(item => item.workspace_id !== workspace.workspace_id)]
     titles.value = { ...titles.value, [workspace.workspace_id]: workspace.title }
@@ -70,24 +77,21 @@ export function createUserBoundProjects(options: UserBoundProjectOptions, source
     const activeEpoch = ++refreshEpoch
     inFlightIdentity = requestIdentity
     loading.value = true
-    let localWorkspaces = workspaces.value.filter(workspace => Boolean(workspace.path))
     const current = () => activeEpoch === refreshEpoch && identity === options.identity()
       && token === options.authToken.value
     const publish = () => {
       if (!current()) return
-      workspaces.value = reconcileUserBoundProjects(
-        bindings.value, localWorkspaces, options.sessions.value, options.fallbackTitle,
-      )
-      titles.value = Object.fromEntries(workspaces.value.map(workspace => [workspace.workspace_id, workspace.title]))
+      reconcileSessions()
     }
-    // Both sources start together. A slow Runtime must not discard its eventual
-    // result; the epoch and account checks still reject obsolete responses.
-    const bindingRead = Promise.resolve().then(() => sources.bindings(token)).then(value => {
+    // The desktop catalog validates ownership and resolves folders in one request.
+    // Older shells still expose two independent reads.
+    const snapshot = sources.snapshot?.(identity, token)
+    const bindingRead = (snapshot ? snapshot.then(data => data.bindings) : Promise.resolve().then(() => sources.bindings(token))).then(value => {
       if (!current()) return
       bindings.value = value
       publish()
     })
-    const workspaceRead = Promise.resolve().then(() => sources.workspaces()).then(value => {
+    const workspaceRead = (snapshot ? snapshot.then(data => data.workspaces) : Promise.resolve().then(() => sources.workspaces())).then(value => {
       if (!current()) return
       localWorkspaces = value
       publish()
@@ -103,5 +107,26 @@ export function createUserBoundProjects(options: UserBoundProjectOptions, source
     }
   }
 
-  return { bindings, workspaces, titles, loading, identity: options.identity, clear, add, refresh }
+  function markRemoved(workspaceId: string): void {
+    refreshEpoch += 1
+    inFlightIdentity = ''
+    loading.value = false
+    const previous = bindings.value.find(item => item.workspace_id === workspaceId)
+    bindings.value = [...bindings.value.filter(item => item.workspace_id !== workspaceId), {
+      workspace_id: workspaceId, title: previous?.title || titles.value[workspaceId] || '', worktree: previous?.worktree || false,
+      created_at: previous?.created_at || '', updated_at: new Date().toISOString(), removed: true,
+    }]
+    workspaces.value = workspaces.value.filter(item => item.workspace_id !== workspaceId)
+  }
+  function reconcileSessions() {
+    if (loadedIdentity.value !== options.identity() || !options.canUseCode.value || !options.authToken.value) return
+    workspaces.value = reconcileUserBoundProjects(
+      bindings.value, localWorkspaces, options.sessions.value, options.fallbackTitle,
+    )
+    titles.value = Object.fromEntries([
+      ...bindings.value.filter(binding => binding.title).map(binding => [binding.workspace_id, binding.title]),
+      ...workspaces.value.map(workspace => [workspace.workspace_id, workspace.title]),
+    ])
+  }
+  return { bindings, workspaces, titles, loading, reconcileSessions, identity: options.identity, clear, add, refresh, markRemoved }
 }

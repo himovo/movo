@@ -6,7 +6,6 @@ from __future__ import annotations
 UNAPPROVED_CAPABILITIES = frozenset({
     "data.run_script@v1",
     "document.fill_form@v1",
-    "browser.task@v1",
 })
 
 

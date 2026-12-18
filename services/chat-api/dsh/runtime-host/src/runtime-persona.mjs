@@ -14,6 +14,4 @@ ${SCRIPT_FIRST_GUIDANCE}
 
 ${DEFAULT_CAPABILITY_GUIDANCE}
 
-When browser_task returns status suspended_waiting_approval or intervention_required, stop the current task immediately. Do not retry browser_task or switch to another tool. Tell the user that browser assistance is required and wait for MOVO to resume the saved browser checkpoint.
-
 When any tool returns partial_success with continuation_required, do not claim the task is complete and do not repeat the identical call. Preserve the returned evidence and continue with the smallest bounded next operation needed to finish.`

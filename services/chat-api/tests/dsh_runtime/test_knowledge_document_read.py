@@ -44,7 +44,7 @@ class _Collection:
     def _matching(self, query):
         return [row for row in self.rows if all(
             any(all(row.get(field) == expected for field, expected in clause.items()) for clause in value)
-            if key == "$or" else row.get(key) == value
+            if key == "$or" else row.get(key) in value['$in'] if isinstance(value, dict) and '$in' in value else row.get(key) == value
             for key, value in query.items()
         )]
 

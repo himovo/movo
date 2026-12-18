@@ -65,3 +65,64 @@ def test_delegation_is_transport_metadata_and_not_script_input(tmp_path, monkeyp
     )
     assert captured[0]['execution_permit'] == 'private-delegation'
     assert 'private-delegation' not in stdin.read_text()
+
+
+def test_dependency_wait_does_not_submit_or_retry_a_failed_job(monkeypatch):
+    import httpx
+    import pytest
+    from app.execution_isolation import environment_prepare
+    states = iter(["preparing", "ready", "failed"])
+    monkeypatch.setattr(environment_prepare.time, "sleep", lambda _: None)
+
+    def respond(request):
+        assert request.method == "GET"
+        assert request.headers["authorization"] == "Bearer test"
+        return httpx.Response(200, json={"status": next(states)})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        environment_prepare.await_environment(client, "http://manager", "test", "a" * 64)
+        with pytest.raises(RuntimeError, match="failed"):
+            environment_prepare.await_environment(client, "http://manager", "test", "a" * 64)
+        with pytest.raises(RuntimeError, match="still preparing"):
+            environment_prepare.await_environment(client, "http://manager", "test", "a" * 64, timeout=0)
+
+
+def test_cancelled_preparation_never_dispatches(monkeypatch):
+    import httpx
+    import pytest
+    from threading import Event
+    from app.execution_isolation.environment_prepare import await_environment
+
+    cancelled = Event()
+
+    def respond(request):
+        assert request.method == "GET"
+        cancelled.set()
+        return httpx.Response(200, json={"status": "preparing"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        with pytest.raises(RuntimeError, match="cancelled"):
+            await_environment(client, "http://manager", "token", "a" * 64, cancelled=cancelled)
+
+
+def test_task_timeout_is_actionable_and_never_replayed(tmp_path, monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("MOVO_SANDBOX_MANAGER_URL", "http://sandbox-manager:8300")
+    monkeypatch.setenv("MOVO_SANDBOX_MANAGER_TOKEN", "x" * 64)
+    calls = []
+
+    def post(client, url, **kwargs):
+        calls.append(url)
+        return httpx.Response(504, json={"detail": {
+            "code": "SCRIPT_EXECUTION_TIMEOUT", "timeout_seconds": 70,
+        }})
+
+    monkeypatch.setattr(httpx.Client, "post", post)
+    with pytest.raises(TimeoutError, match="SCRIPT_EXECUTION_TIMEOUT: Script timed out after 70 seconds"):
+        script_backend.run_script_job(
+            work_dir=tmp_path, runner_path=tmp_path / "runner.py", plugin_path=tmp_path / "plugin.py",
+            stdin_path=tmp_path / "stdin.json", env={}, timeout_seconds=60, limit_child_process=None,
+            task_id="test", call_id="a" * 32,
+        )
+    assert len(calls) == 1

@@ -16,5 +16,6 @@ const capacityK = computed({
     <n-input-number v-model:value="capacityK" :min="0" :max="5000" :precision="3" :show-button="false" style="width: 100%">
       <template #suffix>K tokens</template>
     </n-input-number>
+    <template v-if="!modelValue" #feedback>{{ t('models.contextAutoHint') }}</template>
   </n-form-item>
 </template>

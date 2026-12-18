@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Dict, List
 
 from app.llm.factory import get_llm_client
@@ -11,7 +11,6 @@ from app.llm.types import Message, Role
 @dataclass
 class CompactionResult:
     summary: str
-    memories: List[Dict[str, Any]] = field(default_factory=list)
     source: str = "heuristic"
 
 
@@ -24,7 +23,7 @@ class ContextCompactor:
     ) -> CompactionResult:
         heuristic = self.heuristic_summary(rows)
         if not rows:
-            return CompactionResult(summary=heuristic, memories=[], source="heuristic")
+            return CompactionResult(summary=heuristic, source="heuristic")
         try:
             llm = get_llm_client(streaming=False, stage="context_compaction", intent="chat", output_spec=output_spec or {})
             resp = await llm.ainvoke(
@@ -35,12 +34,11 @@ class ContextCompactor:
             )
             data = self._parse_json(str(getattr(resp, "content", "") or ""))
             summary = str(data.get("summary") or "").strip()
-            memories = [m for m in list(data.get("memories") or []) if isinstance(m, dict)]
             if summary:
-                return CompactionResult(summary=summary[:6000], memories=memories[:12], source="llm")
+                return CompactionResult(summary=summary[:6000], source="llm")
         except Exception:
             pass
-        return CompactionResult(summary=heuristic, memories=self.heuristic_memories(rows), source="heuristic")
+        return CompactionResult(summary=heuristic, source="heuristic")
 
     def heuristic_summary(self, rows: List[Dict[str, Any]]) -> str:
         user_goals: List[str] = []
@@ -84,28 +82,10 @@ class ContextCompactor:
         self._section(lines, "open_issues", open_issues[-6:])
         return "\n".join(lines).strip()[:6000]
 
-    def heuristic_memories(self, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        memories: List[Dict[str, Any]] = []
-        for msg in list(rows or []):
-            role = str(msg.get("role") or "").lower()
-            if role != "user":
-                continue
-            content = self._one_line(str(msg.get("content") or ""))
-            low = content.lower()
-            if any(k in low for k in ["以后", "后续", "长期", "必须", "不要", "偏好", "架构", "兼容", "should", "must", "never"]):
-                memories.append(
-                    {
-                        "memory_type": "preference_or_constraint",
-                        "content": content[:500],
-                        "scope": "project",
-                    }
-                )
-        return memories[-8:]
-
     def _system_prompt(self) -> str:
         return (
             "You are a context compaction engine. Return strict JSON only.\n"
-            "Schema: {\"summary\":\"context_summary_v2...\", \"memories\":[{\"memory_type\":\"preference|constraint|decision|project_fact\", \"content\":\"...\", \"scope\":\"project|global\", \"key\":\"optional\"}]}.\n"
+            'Schema: {"summary":"context_summary_v2..."}.' "\n"
             "The summary must preserve user goals, decisions, constraints, deliverables, rejected approaches, open issues, and next actions.\n"
             "Do not invent facts. Prefer concise, stable facts over narration."
         )

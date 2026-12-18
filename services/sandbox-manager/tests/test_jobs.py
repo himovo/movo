@@ -58,6 +58,8 @@ def test_job_is_scoped_to_one_volume_subpath_and_cleaned(tmp_path: Path, monkeyp
     result = ScriptJobs(engine).execute(job_id)
     assert result == {"exit_code": 0, "stdout": "ok\n", "stderr": ""}
     assert engine.created["HostConfig"]["Mounts"][0]["VolumeOptions"]["Subpath"] == job_id
+    assert engine.created["HostConfig"]["PidsLimit"] == 128
+    assert engine.created["HostConfig"]["Init"] is True
     assert engine.created["HostConfig"]["ReadonlyRootfs"] is True
     assert engine.created["HostConfig"]["NetworkMode"] == "network-id"
     assert any(item.startswith("NODE_PATH=/opt/movo-skill-node-modules") for item in engine.created["Env"])

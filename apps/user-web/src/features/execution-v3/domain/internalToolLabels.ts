@@ -6,3 +6,9 @@ export function localizedInternalToolLabel(name: unknown, fallback: unknown): st
   if (key in internalToolMessages) return t(key)
   return String(fallback || name || '').trim()
 }
+
+export function localizedKnownInternalToolLabel(name: unknown, displayName: unknown): string {
+  const key = `internalTool.${String(name || '')}`
+  if (key in internalToolMessages) return t(key)
+  return String(displayName || '').trim()
+}

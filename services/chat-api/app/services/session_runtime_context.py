@@ -37,9 +37,11 @@ async def attach_session_runtime_contexts(
         target["execution_location"] = str(binding.get("execution_location") or "server")
         target["runtime_preset_id"] = str(binding.get("preset_id") or "askai-enterprise")
         target["model_instance_id"] = str(binding.get("model_instance_id") or "") or None
-        if target["execution_location"] in {"desktop", "remote_sandbox"}:
+        if (target["runtime_preset_id"] == "code" or binding.get("source_workspace_id")):
             target["code_project"] = {
                 "workspace_id": str(binding.get("source_workspace_id") or ""),
                 "git_branch": str(binding.get("git_branch") or ""),
                 "worktree": bool(binding.get("worktree")),
             }
+        else:
+            target.pop("code_project", None)

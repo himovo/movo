@@ -16,6 +16,9 @@
         <div><strong>{{ status.pending }}</strong><span>{{ t('sandbox.pending') }}</span></div>
         <div><strong>{{ status.plugin_runtimes }}</strong><span>{{ t('sandbox.plugins') }}</span></div>
         <div><strong>{{ status.resident_containers ?? 0 }}/{{ status.task_capacity ?? 10 }}</strong><span>{{ t('sandbox.resident') }}</span></div>
+        <div><strong>{{ status.skill_preparing ?? 0 }} / {{ status.skill_failed ?? 0 }}</strong><span>{{ t('sandbox.skillBuilds') }}</span></div>
+        <div v-if="status.clean_limit"><strong>{{ status.clean_ready }}/{{ status.clean_limit }}</strong><span>{{ t('sandbox.cleanSlots') }}</span></div>
+        <div v-if="status.clean_limit"><strong>{{ status.clean_hits }} / {{ status.clean_misses }} / {{ status.clean_failures }}</strong><span>{{ t('sandbox.cleanStats') }}</span></div>
       </div>
       <n-form :disabled="saving || loading" label-placement="top" :show-feedback="false" class="settings-grid">
         <n-form-item :label="t('sandbox.runtimeMode')" class="mode-setting">
@@ -23,6 +26,9 @@
             <n-radio-button value="on_demand">{{ t('sandbox.onDemand') }}</n-radio-button>
             <n-radio-button value="forced">{{ t('sandbox.forced') }}</n-radio-button>
           </n-radio-group>
+        </n-form-item>
+        <n-form-item :label="t('sandbox.residentLimit')">
+          <n-input-number v-model:value="residentLimit" :min="1" :precision="0" />
         </n-form-item>
         <n-form-item :label="t('sandbox.capacity')">
           <n-input-number v-model:value="capacity" :min="1" :max="100" :precision="0" />
@@ -39,7 +45,13 @@
           </div>
         </n-form-item>
       </n-form>
+      <div class="limit-notes">
+        <p>{{ t('sandbox.residentHelp') }}</p>
+        <p>{{ t('sandbox.executionHelp') }}</p>
+        <p>{{ t('sandbox.queueHelp') }}</p>
+      </div>
       <details><summary>{{ t('sandbox.details') }}</summary>
+        <p>{{ t('sandbox.residentPolicy') }}</p>
         <p>{{ t('sandbox.modeHint') }}</p>
         <p>{{ t('sandbox.configure') }} {{ t('sandbox.capacityHint') }}</p>
       </details>
@@ -61,6 +73,7 @@ const access = ref<{ load(): Promise<void>; validate(): boolean; save(): Promise
 const status = ref<SandboxStatus | null>(null)
 const loading = ref(false)
 const saving = ref(false)
+const residentLimit = ref<number | null>(null)
 const capacity = ref<number | null>(null)
 const maxPending = ref<number | null>(null)
 const mode = ref<SandboxRuntimeMode>('on_demand')
@@ -73,7 +86,7 @@ let baseLoaded = false
 const canSave = computed(() => {
   if (error.value || !status.value || (status.value.enabled && !status.value.healthy)) return false
   if (!status.value.enabled) return Boolean(access.value)
-  return capacity.value !== null && maxPending.value !== null && (!reclaim.value || idleSeconds.value !== null)
+  return residentLimit.value !== null && capacity.value !== null && maxPending.value !== null && (!reclaim.value || idleSeconds.value !== null)
 })
 
 async function loadStatus(reset: boolean) {
@@ -85,6 +98,7 @@ async function loadStatus(reset: boolean) {
     error.value = false
     if (next.enabled && next.healthy && (reset || !baseLoaded)) {
       baseLoaded = true
+      residentLimit.value = next.task_capacity ?? null
       capacity.value = next.capacity ?? null
       maxPending.value = next.max_pending ?? null
       mode.value = next.runtime_mode ?? 'on_demand'
@@ -103,8 +117,9 @@ async function save() {
   saving.value = true
   let baseSaved = false
   try {
-    if (status.value?.enabled && capacity.value !== null && maxPending.value !== null) {
+    if (status.value?.enabled && residentLimit.value !== null && capacity.value !== null && maxPending.value !== null) {
       await saveSandboxSettings({
+        resident_capacity: residentLimit.value,
         capacity: capacity.value, max_pending: maxPending.value,
         runtime_mode: mode.value, plugin_idle_seconds: reclaim.value ? idleSeconds.value! : 0,
       })
@@ -136,14 +151,14 @@ h2 { margin: 0; font-size: 20px; }
 p { margin: 4px 0; color: #64748b; }
 .stats, .settings-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .stats > div { display: grid; gap: 4px; padding: 10px 14px; border: 1px solid #e2e8f0; border-radius: 8px; }
-.settings-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.settings-grid { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
 .mode-setting { grid-column: 1 / -1; }
 .idle-setting { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .idle-setting :deep(.n-input-number) { max-width: 136px; }
 strong { font-size: 22px; }
 span, summary { color: #64748b; }
 summary { cursor: pointer; }
-details { font-size: 13px; }
+details, .limit-notes { font-size: 13px; line-height: 1.6; }
 @media (max-width: 800px) { .stats, .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .settings-grid { grid-template-columns: 1fr; } }
 </style>

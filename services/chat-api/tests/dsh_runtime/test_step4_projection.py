@@ -428,3 +428,14 @@ def test_browser_result_projects_resumable_human_intervention() -> None:
         "suspension_id": "susp-1", "run_id": "run-1", "node_id": "node-1",
         "reason": "请完成登录", "category": "login", "url": "https://example.test", "status": "pending",
     }
+
+
+def test_connection_failures_hide_internal_addresses_without_changing_other_errors():
+    projector = KernelEventProjector()
+    for kind in ("runtime.failed", "model.request.failed"):
+        event = _event(kind, {"message": "connect ECONNREFUSED 172.20.0.9:8000"})
+        row = projector.project(event, message_id="message")
+        assert row["payload"]["message"] == "SERVICE_CONNECTION_FAILED"
+        assert "172.20.0.9" not in str(row)
+    other = _event("runtime.failed", {"message": "invalid document"})
+    assert projector.project(other, message_id="message")["payload"]["message"] == "invalid document"

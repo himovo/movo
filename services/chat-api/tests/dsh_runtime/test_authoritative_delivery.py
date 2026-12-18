@@ -120,3 +120,21 @@ def test_persisted_content_profile_is_migrated_without_affecting_other_tools() -
     )
     assert content.delivery_mode == "authoritative_markdown"
     assert knowledge.delivery_mode == "model_synthesized"
+
+
+def test_environment_survives_truncated_summary_and_failure_is_safe():
+    projector = KernelEventProjector()
+    projector.project(_started(1, "script", "run_script"), message_id="m")
+    completed = _completed(2, "script")
+    receipt = {"actual": "default", "requested": "default", "transition": "switched"}
+    completed.payload["message"]["content"][0]["content"][0]["text"] = json.dumps({
+        "data": "x" * 2000, "execution_environment": receipt,
+    })
+    projected = projector.project(completed, message_id="m")
+    assert projected["payload"]["execution_environment"] == receipt
+    failed = _event(3, "turn.completed", {"reason": {
+        "kind": "error", "error": {"code": "MODEL_SWITCH_COMPACTION_FAILED", "message": "private"},
+    }})
+    result = projector.project(failed, message_id="m")
+    assert result["payload"]["code"] == "MODEL_SWITCH_COMPACTION_FAILED"
+    assert "private" not in str(result)

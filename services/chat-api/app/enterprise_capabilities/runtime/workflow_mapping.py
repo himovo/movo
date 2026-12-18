@@ -24,7 +24,7 @@ WORKFLOW_CAPABILITY_BINDINGS = (
     WorkflowCapabilityBinding("extract_info", "agent_preset", "dsh.extract_structured@v1"),
     WorkflowCapabilityBinding("compute_metric", "tool", "data.compute_metrics@v1"),
     WorkflowCapabilityBinding("data_collect", "tool", "research.collect_url@v1"),
-    WorkflowCapabilityBinding("browser_automation", "tool", "browser.task@v1"),
+    WorkflowCapabilityBinding("browser_automation", "agent_preset", "dsh.browser_use@v1"),
     WorkflowCapabilityBinding("internal_search", "tool", "knowledge.search@v1"),
     WorkflowCapabilityBinding("external_search", "tool", "research.progressive@v1"),
     WorkflowCapabilityBinding("call_tool", "external_tool", "external.http_mcp@v1"),
@@ -50,5 +50,9 @@ def workflow_capability_for_node(node: dict) -> WorkflowCapabilityBinding:
     if node_type == "read_material" and config.get("sourceType") == "knowledge_document":
         return WorkflowCapabilityBinding(
             "read_material", "tool", "knowledge.read_document@v1",
+        )
+    if node_type == "computer_use":
+        return WorkflowCapabilityBinding(
+            "computer_use", "agent_preset", "dsh.computer_use@v1",
         )
     return workflow_capability(node_type)

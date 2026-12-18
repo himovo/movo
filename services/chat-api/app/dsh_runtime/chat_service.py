@@ -32,6 +32,7 @@ from app.dsh_runtime.profile.service import RuntimeProfilePublisher
 from app.dsh_runtime.plugin_management.invocation import PluginInvocationRecorder
 from app.dsh_runtime.profile.synchronizer import ConversationProfileSynchronizer
 from app.dsh_runtime.runtime_coordinator import RuntimeCoordinator
+from app.dsh_runtime.side_conversations import SideConversations, deferred_side_options
 from app.dsh_runtime.session_access import (
     AccessLease,
     SessionReadAuthorizer,
@@ -106,6 +107,7 @@ class DshChatService:
         self._bindings = bindings
         self._events = events
         self._profiles = profiles
+        self.sides = SideConversations(conversations, bindings, coordinator, profiles)
         self._topic_admission = topic_admission
         self._profile_sync = ConversationProfileSynchronizer(profiles, coordinator)
         self._turn_events = turn_events
@@ -167,6 +169,7 @@ class DshChatService:
         selected_writing_skill_id: str | None = None,
         selected_skill_id: str | None = None,
         selected_command_id: str | None = None,
+        reasoning_level: str | None = None,
     ) -> PreparedTurn:
         if self._topic_admission is None:
             raise RuntimeError("topic admission is not configured")
@@ -204,6 +207,7 @@ class DshChatService:
         # claimed turn (claim_turn) for the approval stamp and the
         # initiator-only cancel. Absent means "unknown" and fails closed.
         turn_metadata = {
+            **({"reasoning_level": reasoning_level} if reasoning_level else {}),
             "language": "zh" if locale.startswith("zh") else "en",
             "locale": locale,
             "initiator_user_id": user_id,
@@ -212,6 +216,9 @@ class DshChatService:
         # This argument is only supplied by internal authenticated endpoints
         # (for example browser resume). It is never copied from ChatRequest.
         if trusted_turn_context:
+            from app.product.operations import accepts_runtime_execution_context
+            if accepts_runtime_execution_context() and isinstance(trusted_turn_context.get('product_execution'), dict):
+                turn_context['product_execution'] = dict(trusted_turn_context['product_execution'])
             browser_resume = trusted_turn_context.get("browser_resume")
             if isinstance(browser_resume, dict):
                 turn_context["browser_resume"] = dict(browser_resume)
@@ -235,6 +242,7 @@ class DshChatService:
                 other_member = True
             binding = await self._bindings.current(conversation_id, tenant_id=tenant_id, user_id=user_id)
             if binding is None:
+                recovery = initial_lease.session.get("side_recovery") or {}
                 # Conversations created before the DSH cut-over (and empty
                 # scheduled-task targets) are ASKAI business records without
                 # a Kernel Binding. Continue them by creating the first DSH
@@ -243,7 +251,7 @@ class DshChatService:
                     tenant_id=tenant_id,
                     actor_id=user_id,
                     user_id=user_id,
-                    model_instance_id=model_instance_id,
+                    model_instance_id=model_instance_id or recovery.get("model_instance_id"),
                     activate=False,
                     conversation=True,
                     **await selected_plugin_scope(tenant_id, user_id, selected_skill_id, selected_command_id),
@@ -255,6 +263,7 @@ class DshChatService:
                         conversation_id=conversation_id,
                         profile_version=profile.profile_version,
                         model_instance_id=profile.model_instance_id,
+                        **deferred_side_options(initial_lease.session),
                     )
                 except DuplicateKeyError:
                     # Two concurrent first turns on a never-bound conversation
@@ -439,18 +448,22 @@ class DshChatService:
                 user_message_id=user_message_id or recovered_user_message_id,
             )
         try:
-            await self._conversations.append_message(
-                conversation_id=conversation_id,
-                tenant_id=tenant_id,
-                user_id=user_id,
-                role="user",
-                content=text,
-                message_id=effective_user_message_id,
-                images=images,
-                documents=documents,
-                knowledge_references=admitted_references,
-                client_supplied_id=user_message_id is not None,
-            )
+            from app.product.operations import accepts_runtime_execution_context
+            continuation = bool(accepts_runtime_execution_context() and
+                (trusted_turn_context or {}).get('continuation_of'))
+            if not continuation:
+                await self._conversations.append_message(
+                    conversation_id=conversation_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    role="user",
+                    content=text,
+                    message_id=effective_user_message_id,
+                    images=images,
+                    documents=documents,
+                    knowledge_references=admitted_references,
+                    client_supplied_id=user_message_id is not None,
+                )
             await self._conversations.append_message(
                 conversation_id=conversation_id,
                 tenant_id=tenant_id,
@@ -619,9 +632,9 @@ class DshChatService:
         if message is None:
             raise LookupError("message_not_found")
         binding = await self._bindings.by_message(message_id, tenant_id=tenant_id)
-        if binding and str((binding.get("active_turn") or {}).get("status")) == "running":
+        if (binding and str((binding.get("active_turn") or {}).get("status")) == "running"
+                and self._gateway.is_attached(str(binding["kernel_session_id"]))):
             try:
-                binding = await self._coordinator.restore(binding)
                 await self._terminal_recovery.ingest_once(
                     binding=binding, message_id=message_id
                 )
@@ -678,14 +691,15 @@ class DshChatService:
         bindings = await self._bindings.list_for_conversation(conversation_id, tenant_id=tenant_id)
         for binding in bindings:
             try:
-                binding = await self._coordinator.restore(binding)
                 if str((binding.get("active_turn") or {}).get("status")) == "running":
+                    binding = await self._coordinator.restore(binding)
                     await self._gateway.cancel(
                         CancelSessionRequest(
                             session_id=str(binding["kernel_session_id"]), cause="conversation_deleted"
                         )
                     )
-                await self._gateway.dispose_session(str(binding["kernel_session_id"]))
+                if self._gateway.is_attached(str(binding["kernel_session_id"])):
+                    await self._gateway.dispose_session(str(binding["kernel_session_id"]))
             except Exception:
                 await self._bindings.mark_disposed(str(binding["binding_id"]), pending=True)
                 continue

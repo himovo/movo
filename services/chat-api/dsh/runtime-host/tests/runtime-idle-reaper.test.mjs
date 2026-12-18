@@ -57,3 +57,40 @@ test('live policy can disable both idle and capacity-pressure reclaim and enable
     assert.deepEqual(removed, ['resident'])
   } finally { reaper.stop() }
 })
+
+test('reads do not renew leases, busy agents and concurrent writes block reclamation', async () => {
+  const removed = []
+  const entry = {}
+  let probe = async () => false
+  const reaper = new RuntimeIdleReaper({ idleMs: 5, canRetire: () => probe(), onIdle: e => removed.push(e) })
+  try {
+    reaper.add(entry)
+    entry.lastUsedAt = 1
+    await reaper.use(entry, async () => {}, false)
+    assert.equal(entry.lastUsedAt, 1)
+    assert.equal(await reaper.reclaimOne(), false)
+    probe = async () => { await reaper.use(entry, async () => {}); return true }
+    await reaper.sweep()
+    assert.equal(removed.length, 0)
+    probe = async () => true
+    await reaper.sweep(Date.now() + 100)
+    assert.deepEqual(removed, [entry])
+  } finally { reaper.stop() }
+})
+
+test('an idle event stream does not reserve a container', async () => {
+  let release
+  const entry = {}
+  const reaper = new RuntimeIdleReaper({ idleMs: 100, onIdle: async () => {} })
+  reaper.add(entry)
+  const pending = reaper.forward(entry, { method: 'GET', url: '/sessions/1/event-stream?after=2' },
+    () => new Promise(resolve => { release = resolve }))
+  try {
+    await reaper.sweep(Date.now() + 101)
+    assert.equal(entry.retiring, true)
+  } finally {
+    release()
+    await pending
+    reaper.stop()
+  }
+})

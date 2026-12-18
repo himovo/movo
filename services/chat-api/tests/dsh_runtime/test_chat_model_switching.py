@@ -42,6 +42,7 @@ def test_completed_conversation_turn_uses_the_newly_selected_model_binding(monke
 
             async def claim_turn_authorized(self, binding_id, **_kwargs):
                 assert binding_id == "binding-b"
+                assert _kwargs["turn_metadata"]["reasoning_level"] == "medium"
                 return {**current, "binding_id": binding_id, "model_instance_id": "model-b"}
 
             async def finish_turn(self, *_args, **_kwargs):
@@ -121,6 +122,7 @@ def test_completed_conversation_turn_uses_the_newly_selected_model_binding(monke
             user_id="user-a",
             conversation_id=conversation_id,
             text="continue with model B",
+            reasoning_level="medium",
             model_instance_id="model-b",
             timezone_name="Asia/Shanghai",
             images=[],

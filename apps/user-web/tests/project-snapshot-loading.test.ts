@@ -13,9 +13,10 @@ const token = ref('a')
 let identity = 'a'
 let bindings = deferred<typeof project[]>()
 let local = deferred<typeof workspace[]>()
+const sessions = ref<import('../src/api/sessions').SessionSummary[]>([])
 let calls = 0
 const state = createUserBoundProjects({ authToken: token, canUseCode: ref(true), localWorkspacePicker: true,
-  identity: () => identity, sessions: ref([]), fallbackTitle: id => id,
+  identity: () => identity, sessions, fallbackTitle: id => id,
 }, { bindings: () => { calls++; return bindings.promise }, workspaces: () => local.promise, timeoutMs: 10 })
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() }
 const first = state.refresh()
@@ -52,6 +53,12 @@ assert.equal(state.workspaces.value.length, 0, 'old account results are ignored'
 bindings.resolve([]); local.resolve([workspace])
 await next
 assert.equal(state.workspaces.value.length, 0, 'local presence is not authorization')
+sessions.value = [{ code_project: { workspace_id: 'one' }, updated_at: '2' } as import('../src/api/sessions').SessionSummary]
+state.reconcileSessions()
+assert.equal(state.workspaces.value[0]?.path, '/project', 'late session uses the existing local snapshot')
+sessions.value = []
+state.reconcileSessions()
+assert.equal(state.workspaces.value.length, 0)
 console.log('Project loading timeout, concurrency, retention and account isolation checks passed')
 
 bindings = deferred(); local = deferred()
@@ -79,3 +86,19 @@ assert.equal(state.bindings.value.length, 1, 'late control-plane success also pu
 state.clear()
 assert.equal(state.workspaces.value.length, 0)
 console.log('Timeout retry ordering and late cloud recovery checks passed')
+
+const pendingBindings = deferred<typeof project[]>()
+const pendingLocal = deferred<typeof workspace[]>()
+let removalReads = 0
+const removalState = createUserBoundProjects({ authToken: ref('a'), canUseCode: ref(true), localWorkspacePicker: true,
+  identity: () => 'a', sessions: ref([]), fallbackTitle: id => id,
+}, { bindings: () => ++removalReads === 1 ? Promise.resolve([project]) : pendingBindings.promise, workspaces: () => removalReads === 1 ? Promise.resolve([workspace]) : pendingLocal.promise })
+await removalState.refresh()
+const beforeRemoval = removalState.refresh()
+await flush()
+removalState.markRemoved('one')
+pendingBindings.resolve([project]); pendingLocal.resolve([workspace])
+await beforeRemoval
+assert.equal(removalState.workspaces.value.length, 0, 'late list responses cannot resurrect a removed project')
+assert.equal(removalState.bindings.value[0].removed, true)
+assert.equal(removalState.titles.value.one, 'Project', 'archived conversations retain their project title')

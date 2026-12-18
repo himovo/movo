@@ -15,7 +15,7 @@ from .sandbox_image_inventory import inventory as sandbox_images
 SERVICES = (
     "gateway", "admin-web", "user-web", "admin-api", "chat-api",
     "dsh-runtime-host", "document-api", "document-worker", "mongo",
-    "redis", "weaviate", "sandbox-manager", "sandbox-egress", "deployment-observer",
+    "redis", "weaviate", "neo4j", "sandbox-manager", "sandbox-egress", "deployment-observer",
 )
 SANDBOX_SERVICES = frozenset({"sandbox-manager", "sandbox-egress"})
 
@@ -38,7 +38,7 @@ def recorded_images() -> dict[str, str]:
     except OSError:
         return {}
     pairs = (line.split(" ", 1) for line in lines if " " in line)
-    return {name: image_id for name, image_id in pairs if name in SERVICES and image_id.startswith("sha256:")}
+    return {name: image_id for name, image_id in pairs if name in (*SERVICES, "analytics-worker") and image_id.startswith("sha256:")}
 
 
 def inventory(engine: DockerEngine) -> dict:
@@ -52,7 +52,10 @@ def inventory(engine: DockerEngine) -> dict:
     sandbox_enabled = "sandbox-manager" in rows or "sandbox-egress" in rows
     services = []
     image_revisions: dict[str, str] = {}
-    for name in SERVICES:
+    names = SERVICES
+    if "analytics-worker" in rows or os.getenv("MOVO_ANALYTICS_EXPECTED") == "1" or "analytics-worker" in expected_images:
+        names += ("analytics-worker",)
+    for name in names:
         row = rows.get(name)
         if row is None:
             services.append({"name": name, "status": "disabled" if name in SANDBOX_SERVICES and not sandbox_enabled else "missing"})
@@ -85,7 +88,7 @@ def inventory(engine: DockerEngine) -> dict:
             "startedAt": state.get("StartedAt"),
             "restarts": int(details.get("RestartCount") or 0),
         })
-    revisions = sorted({service["revision"] for service in services if service.get("revision") and service["name"] not in {"mongo", "redis", "weaviate"}})
+    revisions = sorted({service["revision"] for service in services if service.get("revision") and service["name"] not in {"mongo", "redis", "weaviate", "neo4j"}})
     record["revisions"] = revisions
     record["commit"] = revisions[0] if len(revisions) == 1 else ""
     record["dshVersion"] = running_dsh_version(engine, str((rows.get("dsh-runtime-host") or {}).get("Id") or ""))

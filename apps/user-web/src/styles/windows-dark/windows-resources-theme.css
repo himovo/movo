@@ -1,4 +1,4 @@
-/* Windows resource-page adjustments; Mac keeps its existing presentation. */
+/* Windows light adjustments and shared desktop/non-Windows web dark resources. */
 html.platform-windows:not(.theme-dark) .skills-page .empty-shell,
 html.platform-windows:not(.theme-dark) .tools-page .empty-shell {
   background: #f8fbff !important;
@@ -17,28 +17,28 @@ html.platform-windows:not(.theme-dark) .tools-page .metric-note {
   color: #52677f !important;
 }
 
-html.platform-desktop.theme-dark .skills-page,
-html.platform-desktop.theme-dark .tools-page,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page,
 html.theme-dark .plugin-workspace {
   background: #0f172a !important;
   color: #e2e8f0 !important;
 }
 
-html.platform-desktop.theme-dark .skills-page .shell-card,
-html.platform-desktop.theme-dark .skills-page .metric-card,
-html.platform-desktop.theme-dark .skills-page .skill-card,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .shell-card,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .metric-card,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .skill-card,
 html.theme-dark .plugin-workspace :is(.metric-card, .list-card, .plugin-card),
-html.platform-desktop.theme-dark .tools-page .shell-card,
-html.platform-desktop.theme-dark .tools-page .metric-card,
-html.platform-desktop.theme-dark .tools-page .tool-card,
-html.platform-desktop.theme-dark .tools-page .editor-card,
-html.platform-desktop.theme-dark .tools-page .tools-header {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .shell-card,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .metric-card,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .tool-card,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .editor-card,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .tools-header {
   background: #182131 !important;
   border-color: #334155 !important;
   color: #e2e8f0 !important;
 }
 
-html.platform-desktop.theme-dark .skills-page .skill-card-disabled {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .skill-card-disabled {
   background: #141d2b !important;
 }
 
@@ -74,158 +74,158 @@ html.theme-dark .plugin-workspace .card-switch {
   color: #b5c9e1 !important;
 }
 
-html.platform-desktop.theme-dark .skills-page .metric-value,
-html.platform-desktop.theme-dark .skills-page .card-title,
-html.platform-desktop.theme-dark .skills-page .empty-title,
-html.platform-desktop.theme-dark .tools-page .metric-value,
-html.platform-desktop.theme-dark .tools-page .card-title,
-html.platform-desktop.theme-dark .tools-page .empty-title,
-html.platform-desktop.theme-dark .tools-page .tools-header h1 {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .metric-value,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .card-title,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .empty-title,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .metric-value,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .card-title,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .empty-title,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .tools-header h1 {
   color: #f1f5f9 !important;
 }
 
-html.platform-desktop.theme-dark :is(.skills-page, .tools-page) .metric-icon {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) :is(.skills-page, .tools-page) .metric-icon {
   box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.16) !important;
 }
 
-html.platform-desktop.theme-dark :is(.skills-page, .tools-page) .metric-icon-total {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) :is(.skills-page, .tools-page) .metric-icon-total {
   color: #8bb8ff !important;
   background: #1d3556 !important;
 }
 
-html.platform-desktop.theme-dark .skills-page .metric-icon-writing,
-html.platform-desktop.theme-dark .tools-page .metric-icon-enabled {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .metric-icon-writing,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .metric-icon-enabled {
   color: #79ddb5 !important;
   background: #173c35 !important;
 }
 
-html.platform-desktop.theme-dark .skills-page .metric-icon-workflow,
-html.platform-desktop.theme-dark .tools-page .metric-icon-pass {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .metric-icon-workflow,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .metric-icon-pass {
   color: #f3bc66 !important;
   background: #44331f !important;
 }
 
-html.platform-desktop.theme-dark .skills-page .metric-icon-config,
-html.platform-desktop.theme-dark .tools-page .metric-icon-mcp {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .metric-icon-config,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .metric-icon-mcp {
   color: #b9a7ff !important;
   background: #322951 !important;
 }
 
-html.platform-desktop.theme-dark .skills-page .metric-label,
-html.platform-desktop.theme-dark .skills-page .metric-note,
-html.platform-desktop.theme-dark .skills-page .card-desc,
-html.platform-desktop.theme-dark .skills-page .card-time,
-html.platform-desktop.theme-dark .skills-page .empty-desc,
-html.platform-desktop.theme-dark .tools-page .metric-label,
-html.platform-desktop.theme-dark .tools-page .metric-note,
-html.platform-desktop.theme-dark .tools-page .card-desc,
-html.platform-desktop.theme-dark .tools-page .card-footnote,
-html.platform-desktop.theme-dark .tools-page .empty-desc,
-html.platform-desktop.theme-dark .tools-page .muted {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .metric-label,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .metric-note,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .card-desc,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .card-time,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .empty-desc,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .metric-label,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .metric-note,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .card-desc,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .card-footnote,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .empty-desc,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .muted {
   color: #a8b7ca !important;
 }
 
-html.platform-desktop.theme-dark .skills-page .empty-shell,
-html.platform-desktop.theme-dark .tools-page .empty-shell {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .empty-shell,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .empty-shell {
   background: #111827 !important;
   border-color: #334155 !important;
 }
 
-html.platform-desktop.theme-dark .skills-page :is(.view-tabs, .list-filter-row),
-html.platform-desktop.theme-dark .tools-page .list-filter-row {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page :is(.view-tabs, .list-filter-row),
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .list-filter-row {
   border-color: #2c3b4f !important;
 }
 
-html.platform-desktop.theme-dark .skills-page .view-tabs button {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .view-tabs button {
   color: #9eacc0 !important;
 }
 
-html.platform-desktop.theme-dark .skills-page .view-tabs button:hover {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .view-tabs button:hover {
   color: #e5edf8 !important;
   background: #233149 !important;
 }
 
-html.platform-desktop.theme-dark .skills-page .view-tabs button.active {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .view-tabs button.active {
   color: #eaf2ff !important;
   background: #294a78 !important;
 }
 
-html.platform-desktop.theme-dark .tasks-page {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tasks-page {
   color: #e2e8f0 !important;
   background: #0f172a !important;
 }
 
-html.platform-desktop.theme-dark .tasks-page :is(.tasks-header, .shell-card, .task-card) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tasks-page :is(.tasks-header, .shell-card, .task-card) {
   border-color: #334155 !important;
   color: #e2e8f0 !important;
   background: #182131 !important;
   box-shadow: none !important;
 }
 
-html.platform-desktop.theme-dark .tasks-page .list-filter-row {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tasks-page .list-filter-row {
   border-color: #2c3b4f !important;
 }
 
-html.platform-desktop.theme-dark .tasks-page :is(.tasks-header h1, .card-title, .empty-title) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tasks-page :is(.tasks-header h1, .card-title, .empty-title) {
   color: #f1f5f9 !important;
 }
 
-html.platform-desktop.theme-dark .tasks-page :is(.card-desc, .card-time, .card-meta, .meta-item, .empty-desc) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tasks-page :is(.card-desc, .card-time, .card-meta, .meta-item, .empty-desc) {
   color: #a8b7ca !important;
 }
 
-html.platform-desktop.theme-dark .tasks-page .empty-shell {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tasks-page .empty-shell {
   border-color: #334155 !important;
   background: #111827 !important;
 }
 
-html.platform-desktop.theme-dark .tasks-page .empty-visual span {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tasks-page .empty-visual span {
   color: #bfdbfe !important;
   background: #223b5c !important;
 }
 
-html.platform-desktop.theme-dark .tasks-page .card-switch {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tasks-page .card-switch {
   border-color: #435d7f !important;
   background: #223750 !important;
 }
 
-html.platform-desktop.theme-dark .skills-page :is(.card-switch, .feedback-btn-unread),
-html.platform-desktop.theme-dark .tools-page :is(.test-summary, .result-panel, .schema-grid, .schema-head) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page :is(.card-switch, .feedback-btn-unread),
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page :is(.test-summary, .result-panel, .schema-grid, .schema-head) {
   background: #223750 !important;
   border-color: #435d7f !important;
 }
 
-html.platform-desktop.theme-dark .skills-page :is(.card-switch-label, .feedback-btn, .edit-type-value),
-html.platform-desktop.theme-dark .tools-page :is(.status-switch-label, .response-summary, .test-metrics-row span, .schema-head) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page :is(.card-switch-label, .feedback-btn, .edit-type-value),
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page :is(.status-switch-label, .response-summary, .test-metrics-row span, .schema-head) {
   color: #b5c9e1 !important;
 }
 
-html.platform-desktop.theme-dark .tools-page :is(.debug-overview strong, .result-title, .json-pre-panel) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page :is(.debug-overview strong, .result-title, .json-pre-panel) {
   color: #eaf2ff !important;
 }
 
-html.platform-desktop.theme-dark .tools-page .json-pre-panel {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .json-pre-panel {
   background: #132238 !important;
   border-color: #3d5574 !important;
 }
 
-html.platform-desktop.theme-dark .tools-page :is(.success-text, .metric-icon-enabled) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page :is(.success-text, .metric-icon-enabled) {
   color: #82dfba !important;
 }
 
-html.platform-desktop.theme-dark .tools-page .error-text {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .error-text {
   color: #ff9fab !important;
 }
 
-html.platform-desktop.theme-dark .skills-page .empty-visual span,
-html.platform-desktop.theme-dark .tools-page .empty-visual span {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page .empty-visual span,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page .empty-visual span {
   background: #1e3a5f !important;
   border-color: #3b82f6 !important;
   color: #bfdbfe !important;
 }
 
-html.platform-desktop.theme-dark .skills-page :is(.n-button--default-type, .n-button--secondary-type),
-html.platform-desktop.theme-dark .tools-page :is(.n-button--default-type, .n-button--secondary-type) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skills-page :is(.n-button--default-type, .n-button--secondary-type),
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tools-page :is(.n-button--default-type, .n-button--secondary-type) {
   --n-color: #263a58 !important;
   --n-color-hover: #315078 !important;
   --n-color-pressed: #20334f !important;

@@ -101,3 +101,33 @@ def test_save_failure_keeps_live_limits_and_legacy_settings(tmp_path, monkeypatc
     for value in (0, 101, True):
         with pytest.raises(ValueError):
             s.configure(capacity=value)
+
+
+def test_resident_resize_wakes_and_drains(tmp_path):
+    from app.resident_capacity import ResidentCapacity
+    residents = ResidentCapacity(1)
+    residents.claim("existing")
+    store = SettingsStore(tmp_path)
+    s = ExecutionScheduler(2, 4, store, residents=residents)
+
+    def admit():
+        with s.slot("new", timeout=3, ready=lambda _: residents.available("new"),
+                    reserve=lambda: residents.claim("new")):
+            pass
+
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(admit)
+        wait_for(lambda: s.status()["pending"] == 1)
+        s.configure(resident_capacity=2)
+        future.result()
+    s.configure(max_pending=5)
+    restored = ResidentCapacity(10)
+    ExecutionScheduler(1, 1, store, residents=restored)
+    assert restored.limit == 2
+    s.configure(resident_capacity=1)
+    assert residents.available("existing") and not residents.available("third")
+    assert residents.status()["resident_containers"] == 2
+    residents.release("new")
+    assert not residents.available("third")
+    residents.release("existing")
+    assert residents.available("third")

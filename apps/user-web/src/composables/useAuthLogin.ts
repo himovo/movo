@@ -75,8 +75,8 @@ export function useAuthLogin(options: {
       options.loadSessions().catch(() => {})
       void options.loadSharedSessions().catch(() => {})
       void options.joinPendingSharedSession().catch(() => {})
-      void syncDesktopAgentIdentity(payload.token, payload.profile.userId).then(() => {
-        if (options.canUseCode.value) void options.refreshWorkspaceTitles()
+      void syncDesktopAgentIdentity(payload.token, payload.profile.userId).then(ready => {
+        if (ready && options.token.value === payload.token && options.canUseCode.value) void options.refreshWorkspaceTitles()
       })
     } else {
       void options.refreshUserProfile(payload.token, true)

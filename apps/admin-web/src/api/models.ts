@@ -39,6 +39,17 @@ export interface ModelProviderItem {
   updatedAt: string;
 }
 
+export interface ReasoningRow {
+  id: string; label: string; field: string; kind: 'string' | 'boolean' | 'number'; value: string
+}
+export interface ReasoningChoice { rows?: ReasoningRow[]; preset: string; level: string; allowOverride?: boolean }
+export interface ReasoningPreset { rows: ReasoningRow[]; preset: string; pattern: string; levels: string[]; balanced: string }
+let presets: Promise<ReasoningPreset[]> | undefined;
+export function fetchReasoningPresets() {
+  return presets ??= apiClient.get<ReasoningPreset[]>('/api/models/reasoning-presets')
+    .then(response => response.data).catch(error => { presets = undefined; throw error; });
+}
+
 export interface ModelInstanceItem {
   id: string;
   groupId: string;
@@ -57,6 +68,7 @@ export interface ModelInstanceItem {
   capabilities: string[];
   runtimeKind: ImageRuntimeKind | '';
   imageSettings: ImageModelSettings;
+  reasoning?: ReasoningChoice | null;
   maxContextTokens: number;
   status: ModelStatus;
   healthStatus: HealthStatus;
@@ -80,6 +92,7 @@ export interface ModelInstancePayload {
   capabilities: string[];
   runtimeKind?: ImageRuntimeKind | '';
   imageSettings?: ImageModelSettings;
+  reasoning?: ReasoningChoice | null;
   maxContextTokens?: number;
   status: ModelStatus;
   isDefault: boolean;
@@ -150,8 +163,8 @@ export async function deleteModelInstance(id: string) {
   return data;
 }
 
-export async function setDefaultModelInstance(id: string) {
-  const { data } = await apiClient.post<{ success: boolean }>(`/api/models/instances/${id}/default`);
+export async function setDefaultModelInstance(id: string, reasoning?: ReasoningChoice | null) {
+  const { data } = await apiClient.post<{ success: boolean }>(`/api/models/instances/${id}/default`, { reasoning });
   return data;
 }
 
@@ -198,6 +211,7 @@ export async function streamModelInstanceTest(
   id: string,
   prompt: string,
   onEvent: (event: { type: string; content?: string; message?: string }) => void,
+  reasoning?: ReasoningChoice | null,
 ) {
   const authStore = useAuthStore();
   const baseURL = import.meta.env.VITE_ADMIN_API_BASE_URL || '/admin-api';
@@ -208,7 +222,7 @@ export async function streamModelInstanceTest(
       'Content-Type': 'application/json',
       'Accept-Language': useLocale().locale.value,
     },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ prompt, reasoning }),
   });
   if (response.status === 401) {
     expireAdminSession();

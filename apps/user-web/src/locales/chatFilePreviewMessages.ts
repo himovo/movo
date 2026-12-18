@@ -1,5 +1,11 @@
 export const chatFilePreviewMessages = {
   'chat.filePreview.title': { zh: '文件预览', en: 'File preview' },
+  'chat.filePreview.fullscreen': { zh: '全屏预览', en: 'Fullscreen preview' },
+  'chat.filePreview.exitFullscreen': { zh: '退出全屏', en: 'Exit fullscreen' },
+  'chat.filePreview.zoomIn': { zh: '放大', en: 'Zoom in' },
+  'chat.filePreview.zoomOut': { zh: '缩小', en: 'Zoom out' },
+  'chat.filePreview.resetZoom': { zh: '重置缩放', en: 'Reset zoom' },
+  'chat.filePreview.loading': { zh: '正在加载预览…', en: 'Loading preview…' },
   'chat.filePreview.converting': { zh: '正在转换为 PDF…', en: 'Converting to PDF…' },
   'chat.filePreview.uploading': { zh: '正在上传文件…', en: 'Uploading file…' },
   'chat.filePreview.unsupported': { zh: '暂不支持预览此文件', en: 'Preview is unavailable for this file' },

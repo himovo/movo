@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from app.core.db import get_db
@@ -8,8 +9,10 @@ from app.integrations.callbacks.admin_api_client import post_callback
 from app.repositories.job_repository import mark_job_succeeded, update_job_progress
 from app.services.embedding_provider import embed_texts
 from app.services.vector_store import get_vector_store
+from app.services.question_index import index_questions
 
 CHUNK_COLLECTION = "knowledge_document_chunks"
+logger = logging.getLogger(__name__)
 
 
 def run_document_index(job_id: str, request: IndexDocumentJobRequest) -> None:
@@ -19,6 +22,7 @@ def run_document_index(job_id: str, request: IndexDocumentJobRequest) -> None:
         "document_id": request.documentId,
         "chunk_stage": request.chunkStage,
     }
+    query["generation_id"] = request.generationId if request.generationId else {"$in": ["", None]}
     chunks = list(db[CHUNK_COLLECTION].find(query).sort("ordinal", 1))
     if not chunks:
         raise RuntimeError("没有可索引的 RAG 分段")
@@ -53,8 +57,16 @@ def run_document_index(job_id: str, request: IndexDocumentJobRequest) -> None:
         indexed += len(batch)
         update_job_progress(job_id, 20 + int(indexed / total * 70))
 
+    try:
+        generated_question_count = index_questions(chunks, config, vector_store)
+    except Exception as exc:
+        logger.warning("Question indexing failed for document %s: %s", request.documentId, type(exc).__name__)
+        generated_question_count = 0
+
     result = {
+        "generationId": request.generationId,
         "indexedChunkCount": indexed,
+        "generatedQuestionCount": generated_question_count,
         "vectorStoreType": "weaviate",
         "collectionName": vector_store.collection,
     }
@@ -79,6 +91,7 @@ def post_index_failure_callback(job_id: str, request: IndexDocumentJobRequest, m
             {
                 "jobId": job_id,
                 "status": "failed",
+                "generationId": request.generationId,
                 "indexedChunkCount": 0,
                 "vectorStoreType": str((request.config.get("vectorStore") or {}).get("type") or "weaviate"),
                 "collectionName": str((request.config.get("vectorStore") or {}).get("collectionName") or ""),

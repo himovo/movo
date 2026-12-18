@@ -31,7 +31,7 @@ export function useLocale() {
 
 export function t(key: string, params?: Record<string, string | number>): string {
   if (!key) return '';
-  const entry = messages[key as MessageKey] as LabelMap | undefined;
+  const entry = extensionMessages[key] || messages[key as MessageKey] as LabelMap | undefined;
   const interpolate = (template: string) => {
     if (!params) return template;
     return template.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? `{${name}}`));
@@ -45,7 +45,17 @@ export function t(key: string, params?: Record<string, string | number>): string
 
 // Server responses can still contain human-readable labels from older releases.
 // Resolve those labels by their translated value; catalog identifiers stay language-neutral.
-const sourceTextKeys = new Map<string, MessageKey>();
+const sourceTextKeys = new Map<string, string>();
+const extensionMessages: Record<string, LabelMap> = {};
+
+export function registerProductMessages(entries: Record<string, LabelMap> = {}) {
+  Object.assign(extensionMessages, entries);
+  for (const [key, labels] of Object.entries(entries)) {
+    sourceTextKeys.set(labels['zh-CN'], key);
+    sourceTextKeys.set(labels['en-US'], key);
+  }
+}
+
 for (const [key, value] of Object.entries(messages)) {
   const label = (value as LabelMap)['zh-CN'];
   if (label && !sourceTextKeys.has(label)) sourceTextKeys.set(label, key as MessageKey);

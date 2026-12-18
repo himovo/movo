@@ -1,3 +1,4 @@
+import { toRaw } from 'vue'
 import type { ArtifactItem, EvidenceBundleItem } from '../domain/delivery'
 import { isExecutionEventV3, type ExecutionEventV3 } from '../domain/protocol'
 import { createExecutionStoreV3, type ExecutionStoreV3 } from './executionStore'
@@ -38,8 +39,7 @@ function completedItem(
 export function ensureMessageExecutionV3(message: ExecutionMessageV3): ExecutionStoreV3 {
   if (message._execV3) return message._execV3
 
-  const store = createExecutionStoreV3()
-  store.loadHistory(message.execution_events)
+  const store = createExecutionStoreV3(toRaw(message.execution_events))
   seedDocuments(store, message.documents)
 
   if (!store.state.evidenceBundles.length) {

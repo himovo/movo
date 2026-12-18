@@ -10,7 +10,6 @@ from uuid import uuid4
 from bson import ObjectId
 
 from app.context_engine.compactor import context_compactor
-from app.context_engine.project_memory import project_memory_service
 from app.core.db import get_db
 from app.core.tenant import add_main_scope, resolve_main_id
 from app.llm.factory import get_llm_client
@@ -308,14 +307,6 @@ async def maybe_compact_session_messages(db: Any, *, session_id: ObjectId, user_
         output_spec={"user_id": str(user_id), "main_id": resolve_main_id(main_id), "session_id": str(session_id)},
     )
     summary_text = compaction.summary or _build_context_summary_from_messages(to_compact)
-    if compaction.memories:
-        await project_memory_service.upsert_memories(
-            user_id=str(user_id),
-            main_id=resolve_main_id(main_id),
-            project_id="default",
-            memories=compaction.memories,
-            source=f"session_compaction:{compaction_id}",
-        )
     ids = [r.get("_id") for r in to_compact if r.get("_id")]
     if ids:
         await db.chat_messages.update_many(

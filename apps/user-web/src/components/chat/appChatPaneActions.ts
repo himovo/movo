@@ -12,7 +12,6 @@ export interface AppChatPaneActions {
   openTools(): unknown
   openKnowledge(): unknown
   scheduleMessage(payload: { prompt: string; sessionId?: string }): unknown
-  clearIntervention(key: string): unknown
   approvalDecided(): unknown
   chooseCodeWorkspace(key: string): unknown
   selectCodeWorkspace(key: string, workspace: DshWorkspace): unknown
@@ -29,7 +28,9 @@ export interface AppChatPaneActions {
   openDesktopTool(kind: DesktopToolLauncherKind): unknown
   openDesktopFileTab(path: string): unknown
   openDesktopDiffTab(path: string, changes?: DshTaskChangeSet): unknown
-  openDesktopPreviewTab(document: DocumentInfo): unknown
+  loadSide(id: string): Promise<unknown>
+  openSideTab(child: { id: string; title: string }): unknown
+  openDesktopPreviewTab(document: DocumentInfo, sessionId?: string): unknown
   codeWorkspaceChange(): unknown
   reviewCodeChanges(changes: DshTaskChangeSet, path?: string): unknown
   openCodeFile(path: string): unknown

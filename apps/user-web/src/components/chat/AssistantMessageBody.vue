@@ -6,7 +6,7 @@ import ArtifactList from '../execution/ArtifactList.vue'
 import AssistantMarkdown from './AssistantMarkdown.vue'
 import AssistantMessageActions from './AssistantMessageActions.vue'
 import CodeTaskChangeCard from '../code/CodeTaskChangeCard.vue'
-import LocalBrowserInterventionPrompt from '../execution/LocalBrowserInterventionPrompt.vue'
+import { streamingAnswer } from '../../features/execution-v3/domain/streamingAnswer'
 import { ensureMessageExecutionV3 } from '../../features/execution-v3/stores/messageExecution'
 import { visibleAnswerArtifacts } from '../../features/execution-v3/domain/artifactVisibility'
 import { withoutCodeChangeArtifacts } from './codeChangeArtifacts'
@@ -16,7 +16,6 @@ import type { DshCodeSession, DshTaskChangeSet } from '../../platform/types'
 import type { Locale } from '../../locales/messages'
 import type { ChatMessage } from './chatMessage'
 import type { QuotaNotice } from '../../composables/useQuotaNotice'
-import type { BrowserAssistanceHandoff } from '../../composables/browser/useBrowserWorkspace'
 
 const props = defineProps<{
   message: ChatMessage
@@ -28,12 +27,6 @@ const props = defineProps<{
   quotaNotice?: QuotaNotice
   evidenceVisible: boolean
   evidenceLabel: string
-  intervention?: {
-    reason: string
-    category: string
-    domain?: string
-    handoff?: BrowserAssistanceHandoff
-  } | null
 }>()
 const emit = defineEmits<{
   (e: 'resolve-permission', requestId: string, decision: 'allow' | 'deny' | 'always_allow'): void
@@ -48,15 +41,15 @@ const emit = defineEmits<{
   (e: 'artifact-preview', artifact: ArtifactItem): void
   (e: 'artifact-download', artifact: ArtifactItem): void
   (e: 'open-evidence'): void
-  (e: 'complete-intervention'): void
-  (e: 'show-browser'): void
+  (e: 'open-citation', reference: string): void
 }>()
 
 const store = computed(() => ensureMessageExecutionV3(props.message))
+const answer = computed(() => streamingAnswer(store.value.state, props.message.content, props.live))
 provide(imageEditingKey, computed(() => imageEditingContext(props.sessionId, props.message)))
 const artifactPaths = computed(() => {
   const state = store.value.state
-  const artifacts = withoutCodeChangeArtifacts(visibleAnswerArtifacts(state.artifacts, state.runStatus), props.codeSession ? props.message._codeChanges : undefined)
+  const artifacts = withoutCodeChangeArtifacts(visibleAnswerArtifacts(state.artifacts, state.runStatus), props.message._codeChanges)
   return artifactReferences(artifacts)
 })
 
@@ -67,36 +60,29 @@ const artifactPaths = computed(() => {
     <ExecutionViewV3
       :store="store"
       :live="live"
+      :answer-visible="Boolean(answer.text)"
+      :provisional-id="answer.provisionalId"
       :connection-lost-at="connectionLostAt"
       :quota-notice="quotaNotice"
       @resolve-permission="(requestId, decision) => emit('resolve-permission', requestId, decision)"
     />
   </div>
-  <LocalBrowserInterventionPrompt
-    v-if="intervention"
-    class="mt-2"
-    :category="intervention.category"
-    :domain="intervention.domain || intervention.reason"
-    :reason="intervention.reason"
-    :handoff="intervention.handoff"
-    @confirm="emit('complete-intervention')"
-    @skip="emit('complete-intervention')"
-    @show-browser="emit('show-browser')"
-  />
   <AssistantMarkdown
-    v-if="message.content"
+    v-if="answer.text"
     class="assistant-content"
-    :content="message.content"
+    :content="answer.text"
+    :streaming="live"
     :artifact-paths="artifactPaths"
     :file-references="Boolean(codeSession)"
     @download-artifact="emit('download-artifact-path', $event)"
     @open-file="emit('open-file', $event)"
     @image-preview="emit('image-preview', $event)"
+    @open-citation="emit('open-citation', $event)"
   />
   <CodeTaskChangeCard
-    v-if="message._codeChanges && codeSession"
+    v-if="message._codeChanges"
     class="mt-3"
-    :session-id="codeSession.kernel_session_id"
+    :session-id="message._codeChanges.session_id"
     :changes="message._codeChanges"
     :locale="locale === 'en' ? 'en' : 'zh'"
     @review="(changes, path) => emit('review-code-changes', changes, path)"
@@ -106,7 +92,7 @@ const artifactPaths = computed(() => {
     <ArtifactList
       :store="store"
       :content="message.content"
-      :code-changes="codeSession ? message._codeChanges : undefined"
+      :code-changes="message._codeChanges"
       @open="emit('artifact-open', $event)"
       @edit="emit('artifact-edit', $event)"
       @export="emit('artifact-export', $event)"

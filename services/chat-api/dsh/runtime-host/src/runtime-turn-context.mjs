@@ -19,24 +19,14 @@ function attachments(value) {
 export function normalizeTurnContext(value) {
   if (value === undefined || value === null) value = {}
   if (typeof value !== 'object' || Array.isArray(value)) throw new TypeError('turnContext must be an object')
-  const allowed = new Set(['knowledge_qa_enabled', 'knowledge_base_ids', 'images', 'documents', 'browser_resume', 'writing_style'])
+  const allowed = new Set(['knowledge_qa_enabled', 'knowledge_base_ids', 'images', 'documents', 'writing_style'])
   const unknown = Object.keys(value).filter(key => !allowed.has(key))
   if (unknown.length > 0) throw new TypeError(`turnContext has unknown fields: ${unknown.join(', ')}`)
-  const browserResume = value.browser_resume && typeof value.browser_resume === 'object' && !Array.isArray(value.browser_resume)
-    ? value.browser_resume : undefined
-  const mission = browserResume?.mission && typeof browserResume.mission === 'object' && !Array.isArray(browserResume.mission)
-    ? browserResume.mission : {}
   return Object.freeze({
     strictKnowledgeMode: value.knowledge_qa_enabled === true,
     knowledgeBaseCount: Array.isArray(value.knowledge_base_ids) ? value.knowledge_base_ids.length : 0,
     images: Object.freeze(attachments(value.images)),
     documents: Object.freeze(attachments(value.documents)),
-    browserResume: browserResume ? Object.freeze({
-      objective: String(mission.objective || ''),
-      operation: String(mission.operation || 'read'),
-      target_name: String(mission.target_name || ''),
-      target_url: String(mission.target_url || ''),
-    }) : undefined,
     writingStyle: value.writing_style && typeof value.writing_style === 'object'
       ? Object.freeze({
           name: String(value.writing_style.name || ''),
@@ -68,9 +58,6 @@ export function renderTurnContext(value, visionEnabled = false) {
       ? `MOVO supplied this turn's images directly to the selected vision-capable model. Image references: ${JSON.stringify(value.images)}. Images with local_path are also staged in this server conversation's workspace for workspace tools. Use the actual image content when answering; do not invent unseen details.`
       : `MOVO image references for this turn:\n${JSON.stringify(value.images)}\nImages with local_path are staged in this server conversation's workspace and can be read by available workspace tools. Use image_extract_facts when image facts are needed. Do not invent unseen image details.`)
   }
-  if (value.browserResume) {
-    sections.push(`A server-authorized browser checkpoint is ready to resume. Call browser_task exactly once with these mission arguments: ${JSON.stringify(value.browserResume)}. Do not start a different browser mission.`)
-  }
   if (value.writingStyle?.instructions) {
     sections.push(`MOVO writing standard selected for this turn: ${value.writingStyle.name}. Apply the following standard only when authoring or rewriting prose or a user-facing content deliverable. It must not change retrieval choices, search queries, tool arguments, calculations, extracted facts, browser actions, approvals, or ordinary factual answers. If the task is not writing, ignore this standard completely.\n\n${value.writingStyle.instructions}`)
   }
@@ -85,7 +72,11 @@ export class RuntimeTurnContext {
     this.#dispose = ctx.systemPrompt.context({
       name: CONTEXT_NAME,
       order: 30,
-      text: context => renderTurnContext(this.#bySession.get(context.agent?.id), visionEnabled),
+      text: ({ agent }) => {
+        const text = renderTurnContext(this.#bySession.get(agent?.id), visionEnabled)
+        if (!agent || agent.session?.header?.agentPreset !== 'askai-desktop-native') return text
+        return [text, 'For Office conversion, rendering or spreadsheet recalculation, load the office skill when available. Output from document_convert and document_recalculate is temporary. Copy each requested final file to a new name in this session workspace, verify it, and call present with the workspace copy. Never present the temporary path.'].filter(Boolean).join('\n')
+      },
     })
   }
 

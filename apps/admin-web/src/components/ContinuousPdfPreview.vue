@@ -33,6 +33,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '@/composables/i18n';
 import { loadPdfjs } from '@/utils/pdfjs';
 
+import { createLatestCanvasRenderer } from '../utils/latestCanvasRender';
+
 const props = defineProps<{
   url: string;
   title: string;
@@ -54,7 +56,7 @@ const zoom = ref(1);
 const firstLoadedPage = computed(() => loadedPages.value[0] || 0);
 const lastLoadedPage = computed(() => loadedPages.value.at(-1) || 0);
 const canvases = new Map<number, HTMLCanvasElement>();
-const renderTasks = new Map<number, any>();
+const canvasRenderer = createLatestCanvasRenderer<number>();
 let loadingTask: any = null;
 let pdfDocument: any = null;
 let observer: IntersectionObserver | null = null;
@@ -73,6 +75,7 @@ function batchForPage(value: number) {
 async function loadDocument() {
   const sequence = ++loadSequence;
   await destroyDocument();
+  if (sequence !== loadSequence) return;
   loadedPages.value = [];
   canvases.clear();
   pageCount.value = 0;
@@ -140,24 +143,30 @@ function setCanvasRef(page: number, element: any) {
 }
 
 async function renderPage(pageNumber: number) {
+  const document = pdfDocument;
   const canvas = canvases.get(pageNumber);
-  if (!pdfDocument || !canvas || !viewportRef.value) return;
-  try { renderTasks.get(pageNumber)?.cancel?.(); } catch {}
-  const page = await pdfDocument.getPage(pageNumber);
-  const base = page.getViewport({ scale: 1 });
-  const fit = Math.min(1, Math.max(.5, (viewportRef.value.clientWidth - 56) / base.width));
-  const viewport = page.getViewport({ scale: fit * zoom.value });
-  const outputScale = Math.max(1, window.devicePixelRatio || 1);
-  const context = canvas.getContext('2d');
-  if (!context) return;
-  canvas.width = Math.floor(viewport.width * outputScale);
-  canvas.height = Math.floor(viewport.height * outputScale);
-  canvas.style.width = `${Math.floor(viewport.width)}px`;
-  canvas.style.height = `${Math.floor(viewport.height)}px`;
-  const task = page.render({ canvas, canvasContext: context, viewport, transform: outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0] });
-  renderTasks.set(pageNumber, task);
-  try { await task.promise; } catch (error: any) { if (error?.name !== 'RenderingCancelledException') throw error; }
-  finally { if (renderTasks.get(pageNumber) === task) renderTasks.delete(pageNumber); }
+  if (!document || !canvas || !viewportRef.value) return;
+  try { await canvasRenderer.render(pageNumber, async () => {
+    const page = await document.getPage(pageNumber);
+    return () => {
+      const host = viewportRef.value;
+      if (pdfDocument !== document || canvases.get(pageNumber) !== canvas || !host) return;
+      const base = page.getViewport({ scale: 1 });
+      const fit = Math.min(1, Math.max(.5, (host.clientWidth - 56) / base.width));
+      const viewport = page.getViewport({ scale: fit * zoom.value });
+      const outputScale = Math.max(1, window.devicePixelRatio || 1);
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      canvas.width = Math.floor(viewport.width * outputScale);
+      canvas.height = Math.floor(viewport.height * outputScale);
+      canvas.style.width = `${Math.floor(viewport.width)}px`;
+      canvas.style.height = `${Math.floor(viewport.height)}px`;
+      return page.render({ canvas, canvasContext: context, viewport,
+        transform: outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0] });
+    };
+  }); } catch (error) {
+    if (pdfDocument === document) errorText.value = readError(error);
+  }
 }
 
 function setZoom(value: number) {
@@ -208,12 +217,11 @@ function readError(error: any) {
 }
 
 async function destroyDocument() {
-  for (const task of renderTasks.values()) { try { task?.cancel?.(); } catch {} }
-  renderTasks.clear();
   const task = loadingTask;
   const document = pdfDocument;
   loadingTask = null;
   pdfDocument = null;
+  await canvasRenderer.cancelAll();
   try { await task?.destroy?.(); } catch {}
   try { await document?.destroy?.(); } catch {}
 }

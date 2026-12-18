@@ -46,7 +46,8 @@ class Bindings:
         if self.fail: raise RuntimeError("insert failed")
         return {"binding_id": "binding-a", **kwargs}
     async def claim_turn(self, binding_id, **kwargs):
-        self.existing["active_turn"] = {"message_id": kwargs["message_id"]}
+        self.existing["active_turn"] = {"message_id": kwargs["message_id"], "status": "running",
+                                        "turn_metadata": kwargs["turn_metadata"]}
         return self.existing
     async def finish_turn(self, binding_id, **kwargs):
         self.finished = kwargs
@@ -105,7 +106,11 @@ def test_desktop_binding_compensates_empty_conversation_when_insert_fails() -> N
     asyncio.run(run())
 
 
-def test_desktop_turn_projection_persists_ordered_v3_history_and_terminal_state() -> None:
+def test_desktop_turn_projection_persists_ordered_v3_history_and_terminal_state(monkeypatch) -> None:
+    from unittest.mock import AsyncMock
+    prepare, finish = AsyncMock(), AsyncMock()
+    monkeypatch.setattr("app.dsh_runtime.desktop_binding.prepare_memory", prepare)
+    monkeypatch.setattr("app.dsh_runtime.desktop_binding.finish_memory", finish)
     async def run():
         existing = {
             "binding_id": "binding-a", "conversation_id": "conversation-a",
@@ -116,8 +121,9 @@ def test_desktop_turn_projection_persists_ordered_v3_history_and_terminal_state(
         service = DesktopCodeBindingService(conversations, bindings, Profiles(), kernel_version="v")
         await service.start_turn(
             tenant_id="tenant-a", user_id="user-a", device_id="device-a",
-            kernel_session_id="session-a", text="fix it", message_id="desktop-msg-a",
+            kernel_session_id="session-a", text="fix it", message_id="desktop-msg-a", reasoning_level="low",
         )
+        assert existing["active_turn"]["turn_metadata"]["reasoning_level"] == "low"
         await service.project_events(
             tenant_id="tenant-a", user_id="user-a", device_id="device-a",
             kernel_session_id="session-a", message_id="desktop-msg-a", events=[
@@ -125,6 +131,8 @@ def test_desktop_turn_projection_persists_ordered_v3_history_and_terminal_state(
             ],
         )
         assert conversations.pending_count == 1
+        prepare.assert_awaited_once_with(existing, "user-a", "fix it", "desktop-msg-a")
+        finish.assert_not_awaited()
         events = [
             {"v": 3, "event_id": "e2", "id": "e2", "ts": 2, "type": "item.completed", "item_kind": "final_answer", "item_id": "a", "revision": 2, "stream_seq": 2, "stream_seq_end": 2, "payload": {"text": "done"}},
             {"v": 3, "event_id": "e1", "id": "e1", "ts": 1, "type": "run.started", "revision": 1, "stream_seq": 1, "stream_seq_end": 1, "payload": {}},
@@ -136,6 +144,7 @@ def test_desktop_turn_projection_persists_ordered_v3_history_and_terminal_state(
             kernel_session_id="session-a", message_id="desktop-msg-a", events=events,
         )
         assert result == {"cursor": 3, "terminal": True}
+        finish.assert_awaited_once_with(existing, "completed")
         assert conversations.projection["content"] == "done"
         assert [event["event_id"] for event in conversations.projection["execution_events"]] == ["approval", "e1", "approval-done", "e2", "e3"]
         assert bindings.finished["status"] == "completed"

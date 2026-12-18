@@ -2,8 +2,7 @@ import { LlmAdapter, LlmError } from '@deepseek-ai/dsh-llm'
 
 import { stableModelRequest } from './official-host/model-request-compat.mjs'
 import { compatibleModelToolCall } from './official-host/model-tool-call-compat.mjs'
-import { materializeModelImages } from './official-host/model-image-compat.mjs'
-import { postGatewayNdjson } from './model-gateway-http-client.mjs'
+import { GatewayImages } from './gateway-images.mjs'
 
 async function *readNdjson(response) {
   if (response.body === null) throw new Error('MOVO Model Gateway returned an empty stream')
@@ -23,6 +22,7 @@ async function *readNdjson(response) {
 }
 
 export class AskaiModelGatewayAdapter extends LlmAdapter {
+  #images = new GatewayImages()
   #knowledgeModeBySession = new Map()
 
   constructor(config, attachments) {
@@ -41,6 +41,7 @@ export class AskaiModelGatewayAdapter extends LlmAdapter {
   }
 
   clearKnowledgeMode(sessionId) {
+    this.#images.clear(sessionId)
     this.#knowledgeModeBySession.delete(sessionId)
   }
 
@@ -68,24 +69,18 @@ export class AskaiModelGatewayAdapter extends LlmAdapter {
 
   async *stream(options) {
     const request = stableModelRequest(options)
-    const messages = await materializeModelImages(request.messages, this.attachments, this.config.visionEnabled === true)
-    const response = await postGatewayNdjson(this.config.gatewayUrl, {
+    const response = await this.#images.send(this.config, this.attachments, {
       profileVersion: this.config.profileVersion,
       modelInstanceId: this.config.modelInstanceId,
       provider: options.provider,
       model: options.model,
       system: request.system,
-      messages,
+      messages: request.messages,
       tools: options.tools,
       maxTokens: options.maxTokens,
       sessionId: options.sessionId,
       knowledgeQaEnabled: this.#knowledgeModeBySession.get(options.sessionId) === true,
-    }, {
-      headers: {
-        authorization: `Bearer ${this.config.accessToken}`,
-      },
-      signal: options.signal,
-    })
+    }, options.signal)
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}))
       const code = payload?.error?.code ?? 'askai_model_gateway_error'

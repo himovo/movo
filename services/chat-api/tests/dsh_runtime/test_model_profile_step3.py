@@ -509,3 +509,19 @@ def test_all_plugin_combinations_are_deferred_without_package_declarations(monke
         assert forced.runtime_placement == "legacy"
 
     asyncio.run(run())
+
+
+def test_server_and_desktop_resolve_missing_context_window():
+    async def run():
+        compiler = ModelProfileCompiler(FakeCatalog())
+        options = dict(tenant_id="tenant-a", user_id="member")
+        explicit = await compiler.compile(**options, model_instance_id="model-a", local_workspace=True)
+        legacy = await compiler.compile(**options, model_instance_id="model-b", local_workspace=True)
+        server = await compiler.compile(**options, model_instance_id="model-b")
+        assert explicit.context_window == 64_000
+        assert legacy.context_window > 0
+        assert server.context_window == legacy.context_window
+        restored = server.model_copy(update={"context_window": 0})
+        assert restored.host_payload(gateway_url="test", access_token="test")["contextWindow"] == server.context_window
+
+    asyncio.run(run())

@@ -15,7 +15,6 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Q
 from pydantic import AliasChoices, BaseModel, Field
 
 from app.api.time_utils import utc_iso
-from app.services.skill_assets.trajectory_distiller import distill_trajectory, refine_steps
 from app.services.skills import user_skill_service
 from app.services.skill_packages.readiness import attach_environment_status, environment_status
 from app.services.org_skill_adapter import _workflow_markdown, _workflow_nodes, organization_skill_adapter
@@ -37,14 +36,11 @@ import yaml as _yaml
 from .skill_support.models import (
     AdminShapeSkillPayload,
     ApiResponse,
-    RecordingEditModel,
-    RecordingEventModel,
     ScriptPluginCheckRequest,
     ScriptPluginFixRequest,
     ScriptPluginGenerateRequest,
     SkillEnabledPayload,
     SkillEnrichRequest,
-    SkillFromRecordingRequest,
     SkillGenerateRequest,
     SkillListRequest,
     SkillUpdateRequest,
@@ -245,70 +241,6 @@ async def generate_skill(payload: SkillGenerateRequest) -> ApiResponse:
             "resources": payload.resources or {},
             "advanced": payload.advanced or {},
             "notes": payload.notes,
-            "is_active": bool(payload.is_active),
-        },
-    )
-    return ApiResponse(code=0, message="success", data=created)
-
-
-@router.post("/skills/from_recording", response_model=ApiResponse)
-async def skill_from_recording(payload: SkillFromRecordingRequest) -> ApiResponse:
-    """Persist a recorded browser trajectory as a composite_task skill.
-
-    The agent's recorder emits semantic events while the user walks
-    through the real flow; this endpoint converts them into the same
-    CompositeStep YAML shape the manual editor produces, so downstream
-    consumers (parser, runtime, UI) stay on a single code path."""
-    if not payload.name.strip():
-        raise HTTPException(status_code=400, detail="Skill name is required")
-    raw_events = [e.model_dump() for e in payload.events]
-    steps = distill_trajectory(
-        raw_events,
-        site_profile_id=str(payload.site_profile_id or ""),
-        variables=dict(payload.variables or {}),
-    )
-    if payload.edits:
-        steps = refine_steps(steps, edits=[e.model_dump() for e in payload.edits])
-    if not steps:
-        raise HTTPException(status_code=400, detail="No usable events in recording")
-
-    skill_markdown = _encode_composite_yaml(
-        name=payload.name.strip(),
-        description=str(payload.description or "").strip(),
-        triggers=list(payload.triggers or []),
-        steps=steps,
-    )
-
-    skill_object_path = ""
-    try:
-        _, skill_object_path = await user_skill_service.persist_skill_markdown(
-            payload.user_id, payload.name, skill_markdown,
-        )
-    except Exception as exc:
-        log_print(f"[skills] persist_skill_markdown failed: {exc}", flush=True)
-
-    skill_id = uuid.uuid4().hex
-    created = await user_skill_service.create_skill(
-        payload.user_id,
-        {
-            "id": skill_id,
-            "main_id": payload.main_id,
-            "name": payload.name,
-            "description": payload.description or "",
-            "summary": payload.description or "",
-            "category": "Browser Automation",
-            "skill_type": "composite_task",
-            "tags": ["composite_task", "recorded"],
-            "visibility": payload.visibility or "private",
-            "formats": ["markdown"],
-            "input_profile": {},
-            "contract_json": {},
-            "skill_markdown": skill_markdown,
-            "skill_object_path": skill_object_path,
-            "sources": [],
-            "resources": {},
-            "advanced": {},
-            "notes": "",
             "is_active": bool(payload.is_active),
         },
     )

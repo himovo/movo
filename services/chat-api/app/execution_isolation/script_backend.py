@@ -14,6 +14,8 @@ from uuid import uuid4
 
 import httpx
 
+from .environment_prepare import await_environment, reserve_clean_task
+
 
 def container_backend_enabled() -> bool:
     return bool(os.environ.get("MOVO_SANDBOX_MANAGER_URL", "").strip())
@@ -28,7 +30,7 @@ def task_workspace(message_id: str) -> Path:
 
 
 @contextmanager
-def script_workspace(task_id: str = "") -> Iterator[Path]:
+def script_workspace(task_id: str = "", *, digest: str = "") -> Iterator[Path]:
     if not container_backend_enabled():
         with tempfile.TemporaryDirectory(prefix="askai_script_plugin_") as path:
             yield Path(path)
@@ -37,6 +39,8 @@ def script_workspace(task_id: str = "") -> Iterator[Path]:
     root.mkdir(parents=True, exist_ok=True)
     if task_id:
         task_root = task_workspace(task_id)
+        if not task_root.exists():
+            reserve_clean_task(task_root, digest)
         work = task_root / "work"
         work.mkdir(parents=True, exist_ok=True)
         temporary = work / "tmp"
@@ -66,7 +70,7 @@ def child_path(path: Path, work_dir: Path) -> str:
 def run_script_job(
     *, work_dir: Path, runner_path: Path, plugin_path: Path, stdin_path: Path,
     env: dict[str, str], timeout_seconds: int, limit_child_process, skill_digest: str = "",
-    task_id: str = "", call_id: str = "", execution_permit: str = "",
+    task_id: str = "", call_id: str = "", execution_permit: str = "", cancelled=None,
 ) -> subprocess.CompletedProcess[str]:
     if not container_backend_enabled():
         return subprocess.run(
@@ -78,20 +82,31 @@ def run_script_job(
     token = os.environ.get("MOVO_SANDBOX_MANAGER_TOKEN", "")
     if len(token) < 32:
         raise RuntimeError("Sandbox manager token is missing")
-    if skill_digest:
-        ((work_dir.parent if task_id else work_dir) / "skill-digest").write_text(skill_digest, encoding="ascii")
+    if skill_digest and not task_id:
+        (work_dir / "skill-digest").write_text(skill_digest, encoding="ascii")
     with httpx.Client(timeout=timeout_seconds + 30, trust_env=False) as client:
+        if skill_digest:
+            await_environment(client, url, token, skill_digest, cancelled=cancelled)
+        if cancelled and cancelled.is_set():
+            raise RuntimeError("Script cancelled before dispatch")
         response = client.post(
-            f"{url}/v1/script-task-calls" if task_id else f"{url}/v1/script-jobs",
-            json={"task_id": task_key(task_id), "call_id": call_id, **({"execution_permit": execution_permit} if execution_permit else {})} if task_id else {"job_id": work_dir.name},
+            f"{url}/v2/script-task-calls" if task_id else f"{url}/v1/script-jobs",
+            json={"task_id": task_key(task_id), "call_id": call_id, "digest": skill_digest, **({"execution_permit": execution_permit} if execution_permit else {})} if task_id else {"job_id": work_dir.name},
             headers={"Authorization": f"Bearer {token}"},
         )
         if response.is_error:
             try:
-                detail = str(response.json().get("detail") or "Sandbox job was rejected")
+                detail = response.json().get("detail") or "Sandbox job was rejected"
+                if isinstance(detail, dict) and detail.get("code") == "SCRIPT_EXECUTION_TIMEOUT":
+                    seconds = detail.get("timeout_seconds")
+                    limit = f" after {seconds:g} seconds" if isinstance(seconds, (float, int)) else ""
+                    raise TimeoutError(
+                        f"SCRIPT_EXECUTION_TIMEOUT: Script timed out{limit}. "
+                        "Check saved progress before continuing. Do not repeat completed writes."
+                    )
             except ValueError:
                 detail = "Sandbox job was rejected"
-            raise RuntimeError(detail)
+            raise RuntimeError(str(detail))
         payload = response.json()
     completed = subprocess.CompletedProcess(
         args=["sandbox-script-job", work_dir.name],
@@ -99,5 +114,6 @@ def run_script_job(
         stdout=str(payload.get("stdout") or ""),
         stderr=str(payload.get("stderr") or ""),
     )
+    completed.environment_receipt = payload.get("environment_receipt")
     completed.image_ref = str(payload.get("image_ref") or "")
     return completed

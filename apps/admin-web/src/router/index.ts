@@ -21,7 +21,7 @@ router.beforeEach(async (to) => {
         return '/login';
       }
     } catch {
-      if (to.path !== '/setup') return '/setup';
+      if (!setupStore.completed && to.path !== '/setup') return '/setup';
     }
   }
   const authStore = useAuthStore(pinia);

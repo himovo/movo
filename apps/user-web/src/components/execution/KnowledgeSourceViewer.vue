@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import EvidenceSourceBadges from './EvidenceSourceBadges.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { EvidenceBundleItem, EvidenceSourceItem } from '../../features/execution-v3/domain/delivery'
 import { t } from '../../composables/i18n'
 import { tableTargetNumberPattern } from '../../locales/legacyRecognitionValues'
 import { loadPdfjs } from '../../utils/pdfjs'
 import NativeSourcePreview from './NativeSourcePreview.vue'
+import { sourceProvenancePages } from './sourcePages'
 import productUiExtension from '@movo-product-extension'
 import {
   fetchKnowledgeSourceChunk,
@@ -55,6 +57,8 @@ const pageNo = computed(() => {
   return Number.isFinite(value) && value > 0 ? value : null
 })
 const displayPageNo = computed(() => locatedPageNo.value || pageNo.value)
+const provenancePages = computed(() => sourceProvenancePages(chunk.value?.metadata))
+const spansMultiplePages = computed(() => provenancePages.value.length > 1)
 const titleText = computed(() => (
   documentMeta.value ? documentDisplayName(documentMeta.value) : activeSource.value?.title || t('additional.document_evidence')
 ))
@@ -162,7 +166,7 @@ async function loadActiveSource() {
     const token = localStorage.getItem('auth_token')
     const [doc, currentChunk] = await Promise.all([
       fetchKnowledgeSourceDocument(source.document_id, token),
-      fetchKnowledgeSourceChunk(source.document_id, source.chunk_id, token),
+      fetchKnowledgeSourceChunk(source.document_id, source.chunk_id, token, source.source_anchor?.generationId),
     ])
     if (currentLoadSeq !== loadSeq) return
     documentMeta.value = doc
@@ -188,7 +192,7 @@ async function loadActiveSource() {
     }
   } catch (error: any) {
     if (currentLoadSeq !== loadSeq) return
-    errorText.value = String(error?.message || error || t('evidence.load_failed'))
+    errorText.value = String(error?.message || '').includes('409') ? t('evidence.source_version_changed') : String(error?.message || error || t('evidence.load_failed'))
     documentMeta.value = null
     chunk.value = null
     nativeContent.value = ''
@@ -942,7 +946,7 @@ async function renderPdf(blob: Blob) {
           transform: outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : undefined,
         }).promise
       }
-      if (allowHighlight && shouldCheckPageForHighlight(pageNumber)) {
+      if (allowHighlight && !spansMultiplePages.value && shouldCheckPageForHighlight(pageNumber)) {
         if (tableHighlightMode) {
           const textContent = await page.getTextContent()
           tableCandidates.push(...collectTableRowCandidates(wrapper, viewport, textContent, tableTargets))
@@ -1020,7 +1024,7 @@ async function renderPdf(blob: Blob) {
       }
     })()
   } catch (error: any) {
-    errorText.value = String(error?.message || error || t('evidence.load_failed'))
+    errorText.value = String(error?.message || '').includes('409') ? t('evidence.source_version_changed') : String(error?.message || error || t('evidence.load_failed'))
   } finally {
     if (currentSeq === renderSeq) {
       pdfRendering.value = false
@@ -1078,7 +1082,8 @@ onBeforeUnmount(() => {
             <div class="text-base font-semibold text-slate-950">{{ t('evidence.drawer_title') }}</div>
             <div class="mt-1 truncate text-sm text-slate-500">
               {{ titleText }}
-              <span v-if="displayPageNo"> · {{ t('evidence.page_no', { page: displayPageNo }) }}</span>
+              <span v-if="spansMultiplePages"> · {{ t('evidence.page_span', { first: provenancePages[0], last: provenancePages[provenancePages.length - 1] }) }}</span>
+              <span v-else-if="displayPageNo"> · {{ t('evidence.page_no', { page: displayPageNo }) }}</span>
             </div>
           </div>
           <div class="flex items-center gap-2">
@@ -1176,6 +1181,7 @@ onBeforeUnmount(() => {
                 >
                   {{ sourceExcerptPreview(source) }}
                 </p>
+                <EvidenceSourceBadges class="mt-2" :source="source" />
               </button>
             </div>
 

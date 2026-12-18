@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { viewEntryVisible } from '../composables/useEntryVisibility'
 import { defineAsyncComponent } from 'vue'
+import productUiExtension from '@movo-product-extension'
 import type { SessionSummary } from '../api/sessions'
 import type { AppView } from '../composables/useAppNavigation'
 import TokenUsagePage from './TokenUsagePage.vue'
@@ -69,6 +70,13 @@ const emit = defineEmits<{
       @viewed="emit('knowledgeViewed')"
     />
   </div>
+  <div v-else-if="currentView === 'team-spaces' && productUiExtension.teamSpacesPage" class="flex-1 min-w-0 min-h-0 overflow-hidden">
+    <component
+      :is="productUiExtension.teamSpacesPage"
+      :user-id="userId || ''"
+      :main-id="mainId"
+    />
+  </div>
   <div v-else-if="currentView === 'skill-config'" class="flex-1 min-w-0 min-h-0 overflow-hidden">
     <SkillConfigPage
       :skill="selectedSkill" :userId="userId" :mainId="mainId"
@@ -95,6 +103,15 @@ const emit = defineEmits<{
     <TokenUsagePage
       :user-id="userId" :main-id="mainId" :token="authToken"
       @back="emit('usageBack')"
+    />
+  </div>
+  <div v-else-if="currentView === 'inbox' && productUiExtension.inboxPage" class="flex-1 min-w-0 min-h-0 overflow-hidden">
+    <component
+      :is="productUiExtension.inboxPage"
+      :user-id="userId || ''"
+      :main-id="mainId"
+      :logged-in="Boolean(userId)"
+      :open-conversation="(id: string) => emit('openSession', id)"
     />
   </div>
   </template>

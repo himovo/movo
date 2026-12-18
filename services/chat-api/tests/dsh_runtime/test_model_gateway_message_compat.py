@@ -117,3 +117,29 @@ def test_unanswered_tool_call_is_removed_before_the_next_user_message() -> None:
     assert messages[0].content == "starting"
     assert messages[0].tool_calls is None
     assert messages[1].content == "resume"
+
+
+def test_parallel_tool_images_follow_all_results_before_next_turn() -> None:
+    images = [{"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}} for data in ("AQID", "BAUG")]
+    messages = ModelGatewayService._messages(_request([
+        {"role": "assistant", "content": [
+            {"type": "tool-call", "id": key, "name": "run_code", "arguments": "{}"} for key in ("a", "b")
+        ]},
+        {"role": "tool", "source": {"callId": "a"}, "content": [{"type": "text", "text": "notice"}, *images]},
+        {"role": "tool", "toolCallId": "b", "content": "done"},
+        {"role": "assistant", "content": "finished"},
+    ]))
+    assert [m.role for m in messages] == [Role.ASSISTANT, Role.TOOL, Role.TOOL, Role.USER, Role.ASSISTANT]
+    assert [(m.tool_call_id, m.content) for m in messages[1:3]] == [("a", "notice"), ("b", "done")]
+    assert messages[3].content[1:] == images
+
+
+def test_legacy_image_only_result_at_end_of_history() -> None:
+    image = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AQID"}}
+    messages = ModelGatewayService._messages(_request([
+        {"role": "assistant", "content": [{"type": "tool-call", "id": "shot", "name": "run_code", "arguments": "{}"}]},
+        {"role": "user", "content": [{"type": "tool-result", "content": [image]}]},
+    ]))
+    assert messages[1].tool_call_id == "shot"
+    assert messages[2].role == Role.USER
+    assert messages[2].content[1] == image

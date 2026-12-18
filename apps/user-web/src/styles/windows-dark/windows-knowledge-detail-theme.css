@@ -1,67 +1,67 @@
-/* Windows-only dark user-web styles. */
+/* Shared desktop and non-Windows web dark styles. */
 /* Naive modal plus hand-styled knowledge and Skill detail content. */
-html.platform-desktop.theme-dark .skill-details-modal .summary-card {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skill-details-modal .summary-card {
   color: #e8f1ff !important;
   background: #1c2b42 !important;
   border-color: #40536f !important;
 }
 
-html.platform-desktop.theme-dark .skill-details-modal,
-html.platform-desktop.theme-dark .detail-modal {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skill-details-modal,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .detail-modal {
   color: #e8f1ff !important;
   background: #172338 !important;
   border: 1px solid #40536f !important;
 }
 
-html.platform-desktop.theme-dark .skill-details-modal .n-card__content,
-html.platform-desktop.theme-dark .detail-modal .n-card__content {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skill-details-modal .n-card__content,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .detail-modal .n-card__content {
   background: transparent !important;
 }
 
-html.platform-desktop.theme-dark .skill-details-modal :is(.summary-row, .summary-row strong, .children-section h3, .child-head strong) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skill-details-modal :is(.summary-row, .summary-row strong, .children-section h3, .child-head strong) {
   color: #f0f5ff !important;
 }
 
-html.platform-desktop.theme-dark .skill-details-modal :is(.summary-label, .summary-row-block p, .child-card p, .child-card > span) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skill-details-modal :is(.summary-label, .summary-row-block p, .child-card p, .child-card > span) {
   color: #b7c9df !important;
 }
 
-html.platform-desktop.theme-dark .skill-details-modal .child-card {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .skill-details-modal .child-card {
   background: #1c2b42 !important;
   border-color: #40536f !important;
 }
 
-html.platform-desktop.theme-dark .detail-modal .detail-tabs .n-tabs-nav {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .detail-modal .detail-tabs .n-tabs-nav {
   background: #1c2b42 !important;
   border-color: #40536f !important;
 }
 
-html.platform-desktop.theme-dark .detail-modal .detail-tabs .n-tabs-tab {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .detail-modal .detail-tabs .n-tabs-tab {
   color: #b8c8dd !important;
 }
 
-html.platform-desktop.theme-dark .detail-modal .detail-tabs .n-tabs-tab--active,
-html.platform-desktop.theme-dark .detail-modal .detail-tabs .n-tabs-tab:hover {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .detail-modal .detail-tabs .n-tabs-tab--active,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .detail-modal .detail-tabs .n-tabs-tab:hover {
   color: #c5ddff !important;
   background: #294367 !important;
 }
 
-html.platform-desktop.theme-dark .detail-modal :is(.knowledge-state-row, .permission-head, .grant-actions, .metadata-readonly span, .file-actions p, .grants small) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .detail-modal :is(.knowledge-state-row, .permission-head, .grant-actions, .metadata-readonly span, .file-actions p, .grants small) {
   color: #adbed5 !important;
   border-color: #40536f !important;
 }
 
-html.platform-desktop.theme-dark .detail-modal .grants > div,
-html.platform-desktop.theme-dark .detail-modal .file-actions {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .detail-modal .grants > div,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .detail-modal .file-actions {
   border-color: #40536f !important;
 }
 
-html.platform-desktop.theme-dark .detail-modal .metadata-readonly strong {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .detail-modal .metadata-readonly strong {
   color: #f0f5ff !important;
 }
 
-html.platform-desktop.theme-dark .detail-modal .feedback .replies,
-html.platform-desktop.theme-dark .detail-modal .feedback .composer {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .detail-modal .feedback .replies,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .detail-modal .feedback .composer {
   background: #1c2b42 !important;
   border-color: #40536f !important;
 }

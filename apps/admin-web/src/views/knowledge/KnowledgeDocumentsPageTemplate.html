@@ -128,6 +128,10 @@
                 />
               </div>
               <div class="filter-right">
+                <n-button :disabled="!selectedDocumentKeys.length" :loading="rebuildSubmitting" @click="rebuildSelectedDocuments">
+                  <template #icon><SchoolOutline class="relearn-button-icon" /></template>
+                  {{ t('knowledgeRag.rebuildSelected') }}
+                </n-button>
                 <n-button
                   type="error"
                   ghost

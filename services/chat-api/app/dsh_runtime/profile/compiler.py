@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 from typing import Any
 
+from app.context_engine.model_capacity import resolve_capacity
 from app.execution_isolation.runtime_policy import uses_on_demand_runtime
+from app.dsh_runtime.presentation_prompt import PRESENTATION_VERSION
 
-from .catalog import ModelCatalog
+from .catalog import ModelCatalog, UnavailableModel
 from .models import RuntimeProfileSnapshot
 from .tools import ToolProfileCompiler
 from .skills import SkillProfileCompiler
@@ -56,11 +59,18 @@ class ModelProfileCompiler:
         if isinstance(raw_capabilities, str):
             raw_capabilities = [raw_capabilities]
         capabilities = tuple(sorted({str(value) for value in raw_capabilities if str(value)}))
-        tools = await self._tool_compiler.compile(tenant_id=tenant_id, user_id=user_id) if self._tool_compiler else ()
-        skill_profile = await self._skill_compiler.compile(
-            tenant_id=tenant_id, user_id=user_id, tools=tools,
-        ) if self._skill_compiler else None
-        plugins = await self._plugin_catalog.list_enabled(tenant_id, user_id) if self._plugin_catalog else ()
+
+        async def compile_tools_and_skills():
+            tools = await self._tool_compiler.compile(tenant_id=tenant_id, user_id=user_id) if self._tool_compiler else ()
+            skills = await self._skill_compiler.compile(
+                tenant_id=tenant_id, user_id=user_id, tools=tools,
+            ) if self._skill_compiler else None
+            return tools, skills
+
+        async def load_plugins():
+            return await self._plugin_catalog.list_enabled(tenant_id, user_id) if self._plugin_catalog else ()
+
+        (tools, skill_profile), plugins = await asyncio.gather(compile_tools_and_skills(), load_plugins())
         on_demand = bool(user_id) and await uses_on_demand_runtime()
         selected_plugin = None
         if selected_plugin_id:
@@ -76,8 +86,11 @@ class ModelProfileCompiler:
                          if key not in {"standalone_ui_candidate", "deferred_tool_contracts"}}
                         for plugin in plugins)
         presentation = await self._agent_presentation_resolver(tenant_id) if self._agent_presentation_resolver else None
+        output_limit = int((instance.get("settings") or {}).get("max_output_tokens") or 0)
+        capacity = resolve_capacity(instance["model_name"], instance.get("max_context_tokens"), output_limit)
         payload: dict[str, Any] = {
             "schema_version": "askai.runtime-profile.v1",
+            "presentation_version": PRESENTATION_VERSION,
             "tenant_id": tenant_id,
             "subject_user_id": user_id,
             "model_source_tenant_id": str(instance.get("main_id")),
@@ -88,8 +101,8 @@ class ModelProfileCompiler:
             "model_name": str(instance.get("model_name") or "").strip(),
             "display_name": str(instance.get("display_name") or instance.get("model_name") or "").strip(),
             "capabilities": capabilities,
-            "context_window": int(instance.get("max_context_tokens") or 0),
-            "max_output_tokens": int((instance.get("settings") or {}).get("max_output_tokens") or 0),
+            "context_window": capacity.tokens,
+            "max_output_tokens": output_limit,
             "tool_versions": tuple(item.version for item in tools),
             "tools": tuple(item.model_dump(mode="json") for item in tools),
             "skills": tuple(item.model_dump(mode="json") for item in (skill_profile.skills if skill_profile else ())),
@@ -128,14 +141,14 @@ class ModelProfileCompiler:
         if str(instance.get("main_id")) != tenant_id:
             raise ValueError("cross-tenant model access is forbidden")
         if instance.get("status") != "active":
-            raise ValueError("model instance is disabled")
+            raise UnavailableModel("model instance is disabled")
         if provider.get("status", "active") != "active":
-            raise ValueError("model provider is disabled")
+            raise UnavailableModel("model provider is disabled")
         raw_capabilities = instance.get("capabilities", [])
         if isinstance(raw_capabilities, str):
             raw_capabilities = [raw_capabilities]
         capabilities = {str(value) for value in raw_capabilities}
         if not capabilities.intersection({"chat", "text"}):
-            raise ValueError("model instance has no chat capability")
+            raise UnavailableModel("model instance has no chat capability")
         if not str(instance.get("model_name") or "").strip():
-            raise ValueError("model name is empty")
+            raise UnavailableModel("model name is empty")

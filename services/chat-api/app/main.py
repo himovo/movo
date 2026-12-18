@@ -162,12 +162,11 @@ from app.api.endpoints import (
     sandbox_audit_internal,
     resource_feedback,
     personal_knowledge,
-    tasks,
+    sso_connectors,
     token_usage,
 )
 from app.scheduled_tasks import scheduled_task_scheduler
 from app.governance.suspensions import suspension_service
-from app.browser import ws_endpoint as browser_ws_endpoint
 
 app.include_router(dsh_chat.router, prefix="/api")
 app.include_router(chat_file_preview.router, prefix="/api")
@@ -175,10 +174,12 @@ app.include_router(desktop_release.router, prefix="/api")
 app.include_router(user_questions.router, prefix="/api")
 app.include_router(desktop_question_answers.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
+app.include_router(sso_connectors.router, prefix="/api")
 app.include_router(debug.router, prefix="/api")
 app.include_router(documents.router, prefix="/api")
-from app.api.endpoints import knowledge_references
+from app.api.endpoints import conversation_groups, knowledge_references
 app.include_router(knowledge_references.router, prefix="/api")
+app.include_router(conversation_groups.router, prefix="/api")
 app.include_router(knowledge_sources.router, prefix="/api")
 app.include_router(knowledge_source_config.router, prefix="/api")
 app.include_router(external_tools.router, prefix="/api")
@@ -186,7 +187,6 @@ app.include_router(models.router, prefix="/api")
 app.include_router(projects.router, prefix="/api")
 app.include_router(product.router, prefix="/api")
 app.include_router(sessions.router, prefix="/api")
-app.include_router(tasks.router, prefix="/api")
 app.include_router(skills.router, prefix="/api")
 app.include_router(skill_package_install.router, prefix="/api")
 app.include_router(dsh_plugins.router, prefix="/api")
@@ -208,7 +208,6 @@ app.include_router(token_usage.router, prefix="/api")
 app.include_router(quota.router, prefix="/api")
 app.include_router(scheduled_tasks.router, prefix="/api")
 app.include_router(shortcuts.router, prefix="/api")
-app.include_router(browser_ws_endpoint.router, prefix="/api")
 app.include_router(dsh_model_gateway.router)
 app.include_router(dsh_tool_gateway.internal_router)
 app.include_router(sandbox_audit_internal.router)
@@ -216,6 +215,10 @@ app.include_router(dsh_skill_bundles.router)
 app.include_router(dsh_tool_gateway.public_router, prefix="/api")
 
 from app.product.extensions import get_product_extension
+
+from app.memory.routes import router as memory_router
+from app.memory import jobs as memory_jobs
+app.include_router(memory_router, prefix="/api")
 
 product_extension = get_product_extension()
 for extension_router in product_extension.routers:
@@ -365,12 +368,16 @@ async def startup_event() -> None:
     await db.token_usage_logs.create_index([("trace_id", 1), ("created_at", -1)])
     await db.token_usage_logs.create_index([("user_request_id", 1), ("created_at", -1)])
     await db.token_usage_logs.create_index("request_id", unique=True)
+    await db.token_usage_logs.create_index("settlement_due", sparse=True)
     await _ensure_end_user_login_name_index(db)
     await db.end_user_sessions.create_index([("token_id", 1)], unique=True)
     await db.end_user_sessions.create_index([("main_id", 1), ("user_id", 1), ("status", 1), ("expires_at", -1)])
     await db.end_user_sessions.create_index([("expires_at", 1)], expireAfterSeconds=0)
     await db.end_user_login_challenges.create_index([("challenge_token", 1)], unique=True)
     await db.end_user_login_challenges.create_index([("expires_at", 1)], expireAfterSeconds=0)
+    from app.connectors.store import ensure_runtime_connector_indexes
+    from app.connectors.bot_supervisor import connector_bot_supervisor
+    await ensure_runtime_connector_indexes()
     from app.dsh_runtime.application import dsh_runtime_application
     await dsh_runtime_application.start()
     await action_receipt_store.ensure_indexes()
@@ -379,10 +386,12 @@ async def startup_event() -> None:
     await action_receipt_store.reconcile_abandoned()
     await token_usage_dispatcher.start()
     await scheduled_task_scheduler.start()
+    connector_bot_supervisor.start()
     for callback in product_extension.startup:
         result = callback()
         if asyncio.iscoroutine(result):
             await result
+    await memory_jobs.start(db)
     async def _receipt_gc_loop() -> None:
         while True:
             try:
@@ -414,6 +423,7 @@ async def startup_event() -> None:
 @app.on_event("shutdown")
 async def shutdown_event() -> None:
     from app.services.mcp_session_pool import close_mcp_pool
+    await memory_jobs.stop()
     await close_mcp_pool()
     global _receipt_gc_task, _skill_environment_task, _plugin_compatibility_task, _task_cleanup_task
     for callback in reversed(product_extension.shutdown):
@@ -433,6 +443,8 @@ async def shutdown_event() -> None:
         _task_cleanup_task.cancel()
         _task_cleanup_task = None
     await scheduled_task_scheduler.stop()
+    from app.connectors.bot_supervisor import connector_bot_supervisor
+    await connector_bot_supervisor.stop()
     await token_usage_dispatcher.stop()
     from app.dsh_runtime.application import dsh_runtime_application
     await dsh_runtime_application.stop()

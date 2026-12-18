@@ -1,10 +1,11 @@
+import type { DesktopPrimarySection } from '../components/desktop/DesktopPrimaryNavigation.vue'
 import type { Ref } from 'vue'
 import type { AppView } from './useAppNavigation'
 
 type ScheduledTaskOptions = { prompt?: string; sessionId?: string | null; create?: boolean }
 
 type FeatureActionOptions = {
-  isLoggedIn: Ref<boolean>
+  requireLogin: () => boolean
   currentSessionId: Ref<string | null>
   scheduledTaskInitialPrompt: Ref<string>
   scheduledTaskInitialSessionId: Ref<string | null>
@@ -12,7 +13,6 @@ type FeatureActionOptions = {
   selectedSkill: Ref<any>
   sessionSearchOpen: Ref<boolean>
   navigateTo: (view: AppView) => void
-  openLogin: () => void
   closeUserMenu: () => void
   closeSessionSearch: () => void
   startLocalSession: (options: { inheritCurrentProject: true }) => void
@@ -24,9 +24,9 @@ type FeatureActionOptions = {
 /** Navigation and editor actions shared by the sidebar, chat, and feature pages. */
 export function useAppFeatureActions(options: FeatureActionOptions) {
   const {
-    isLoggedIn, currentSessionId, scheduledTaskInitialPrompt,
+    requireLogin, currentSessionId, scheduledTaskInitialPrompt,
     scheduledTaskInitialSessionId, scheduledTaskCreateRequestKey, selectedSkill,
-    sessionSearchOpen, navigateTo, openLogin, closeUserMenu, closeSessionSearch,
+    sessionSearchOpen, navigateTo, closeUserMenu, closeSessionSearch,
     startLocalSession, loadSkills, refreshSkillShareCount, refreshPersonalKnowledgeCount,
   } = options
 
@@ -40,10 +40,7 @@ export function useAppFeatureActions(options: FeatureActionOptions) {
   }
 
   function openScheduledTasks(task: ScheduledTaskOptions = {}) {
-    if (!isLoggedIn.value) {
-      openLogin()
-      return
-    }
+    if (!requireLogin()) return
     scheduledTaskInitialPrompt.value = task.prompt || ''
     scheduledTaskInitialSessionId.value = task.sessionId ?? currentSessionId.value
     if (task.create) scheduledTaskCreateRequestKey.value += 1
@@ -52,16 +49,14 @@ export function useAppFeatureActions(options: FeatureActionOptions) {
   }
 
   function handleSidebarAction(icon: string) {
-    if (icon === 'plus') startLocalSession({ inheritCurrentProject: true })
-    else if (icon === 'clock') openScheduledTasks()
+    if (icon === 'plus') {
+      if (requireLogin()) startLocalSession({ inheritCurrentProject: true })
+    } else if (icon === 'clock') openScheduledTasks()
     else openSessionSearch()
   }
 
   function openSessionSearch() {
-    if (!isLoggedIn.value) {
-      openLogin()
-      return
-    }
+    if (!requireLogin()) return
     navigateTo('chat')
     sessionSearchOpen.value = true
   }
@@ -85,13 +80,14 @@ export function useAppFeatureActions(options: FeatureActionOptions) {
     void refreshPersonalKnowledgeCount()
   }
 
-  function openDesktopPrimarySection(section: 'home' | 'scheduled' | 'skills' | 'plugins' | 'tools' | 'knowledge') {
+  function openDesktopPrimarySection(section: DesktopPrimarySection) {
     if (section === 'home') navigateTo('chat')
     else if (section === 'scheduled') openScheduledTasks()
     else if (section === 'skills') openSkillsPage()
     else if (section === 'plugins') navigateTo('plugins')
     else if (section === 'tools') openToolsPage()
-    else openKnowledgePage()
+    else if (section === 'teamSpaces') navigateTo('team-spaces')
+    else if (section === 'knowledge') openKnowledgePage()
   }
 
   function openSkillConfig(skill: any) {

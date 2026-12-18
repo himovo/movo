@@ -3,22 +3,11 @@ from __future__ import annotations
 
 import os
 import httpx
-from app.browser.registry import agent_registry
 from app.core.config import get_settings
 from app.llm.configured_models import get_default_model_config_by_capability, get_model_config_by_capability
 from app.product.extensions import get_product_extension
 from app.dsh_runtime.profile.search_availability import search_available
 from app.services.presentation.availability import presentation_available
-
-
-async def browser(tenant_id: str, user_id: str) -> bool:
-    return agent_registry.get(user_id) is not None
-
-
-async def profile_browser(tenant_id: str, user_id: str) -> bool:
-    # A desktop socket is transient. Its absence must not rotate a durable
-    # conversation profile; execution still checks the live connection.
-    return True
 
 
 async def images(tenant_id: str, user_id: str) -> bool:

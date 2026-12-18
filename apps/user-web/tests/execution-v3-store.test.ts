@@ -1,8 +1,9 @@
+import './streaming-answer.test'
 import assert from 'node:assert/strict'
 import { createExecutionStoreV3 } from '../src/features/execution-v3/stores/executionStore'
 import { ensureMessageExecutionV3 } from '../src/features/execution-v3/stores/messageExecution'
 import type { ExecutionEventV3 } from '../src/features/execution-v3/domain/protocol'
-import { isRef, reactive } from 'vue'
+import { isRef, reactive, watch } from 'vue'
 import { useAuthoritativeMessages } from '../src/components/chat/useAuthoritativeMessages'
 import { refreshAfterRun } from '../src/composables/chatRuntimeRefresh'
 import { activityOutcome, activityStateMessageKey, hasActiveRunningLeaf, hasVisibleActiveRunningLeaf, runningContainerIds } from '../src/features/execution-v3/domain/activityPresentation'
@@ -10,10 +11,6 @@ import { collapseRepeatedToolCalls, groupToolCapability, toolActionLabelKey, too
 import { elapsedRunMs, formatRunDuration } from '../src/features/execution-v3/domain/runTiming'
 import { applyAssistantContentEvent } from '../src/features/execution-v3/domain/assistantContent'
 import { decideToolApproval, listPendingToolApprovals } from '../src/api/toolApprovals'
-import {
-  browserInterventionTransition,
-  normalizeBrowserIntervention,
-} from '../src/composables/browser/browserInterventionProjection'
 import { renderAssistantMarkdown, workspaceFileReference } from '../src/utils/assistantMarkdown'
 import { resolveArtifactKind } from '../src/features/execution-v3/domain/artifactKind'
 
@@ -31,6 +28,23 @@ function event(overrides: Partial<ExecutionEventV3>): ExecutionEventV3 {
     ...overrides,
   }
 }
+{
+  const start = event({ type: 'run.started' })
+  const tool = event({ item_kind: 'tool', item_id: 'seed' })
+  const history = [start, tool, tool, null, { v: 1 }]
+  const original = createExecutionStoreV3()
+  original.loadHistory(history)
+  const seeded = ensureMessageExecutionV3(reactive({ execution_events: history }))
+  assert.deepEqual(seeded.state, original.state)
+  const transitions: string[] = []
+  const stop = watch(() => seeded.state.runStatus, status => transitions.push(status), { flush: 'sync' })
+  seeded.resumeLive()
+  seeded.applyEvent(event({ type: 'run.completed' }))
+  assert.deepEqual(transitions, ['running', 'completed'])
+  assert.equal(seeded.state.rawEvents.length, 3)
+  stop()
+}
+
 
 {
   const items = [
@@ -318,35 +332,6 @@ const completedHtml = renderAssistantMarkdown(streamed)
   }] as any
   assert.equal(hasActiveRunningLeaf(invisibleActivity), true)
   assert.equal(hasVisibleActiveRunningLeaf(invisibleActivity), false)
-}
-
-{
-  const nested = event({
-    type: 'item.completed', item_kind: 'tool', item_id: 'browser_tool',
-    payload: {
-      browser_intervention: {
-        suspension_id: 'susp-1', run_id: 'run-1', node_id: 'node-1',
-        browser_session_id: 'browser-1', resumable: true, reason: 'manual step',
-      },
-    },
-  })
-  const nestedTransition = browserInterventionTransition(nested)
-  assert.equal(nestedTransition.kind, 'activated')
-  if (nestedTransition.kind === 'activated') {
-    assert.equal(nestedTransition.intervention.category, 'browser')
-    assert.equal(nestedTransition.intervention.suspension_id, 'susp-1')
-  }
-  assert.equal(normalizeBrowserIntervention(nested.payload.browser_intervention)?.resumable, true)
-
-  const canonical = browserInterventionTransition(event({
-    type: 'item.started', item_kind: 'browser_handoff', item_id: 'handoff',
-    payload: { suspension_id: 'susp-2', category: 'browser' },
-  }))
-  assert.equal(canonical.kind, 'activated')
-  assert.equal(browserInterventionTransition(event({
-    type: 'item.completed', item_kind: 'browser_handoff', item_id: 'handoff',
-    payload: { suspension_id: 'susp-2', cleared: true },
-  })).kind, 'cleared')
 }
 
 {

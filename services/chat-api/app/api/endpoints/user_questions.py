@@ -35,7 +35,9 @@ class QuestionReply(BaseModel):
     answers: list[QuestionAnswer] = Field(min_length=1)
 
 
-async def _owning_binding(conversation_id: str, authorization: str | None) -> dict[str, Any]:
+async def _owning_binding(
+    conversation_id: str, authorization: str | None, *, allow_idle: bool = False,
+) -> dict[str, Any] | None:
     resolved = await resolve_session_user(authorization)
     tenant_id = resolve_main_id(resolved["main_id"])
     user_id = str(resolved["user"]["_id"])
@@ -50,6 +52,8 @@ async def _owning_binding(conversation_id: str, authorization: str | None) -> di
     except CancelNotAllowedError as exc:
         raise HTTPException(status_code=403, detail="question_owner_required") from exc
     if not conversation.get("active_run"):
+        if allow_idle:
+            return None
         raise HTTPException(status_code=404, detail="question_run_not_found")
     try:
         assert_run_initiator(conversation, conversation_id=conversation_id, user_id=user_id)
@@ -76,7 +80,9 @@ async def pending_questions(
     conversation_id: str,
     authorization: str | None = Header(default=None),
 ) -> dict[str, Any]:
-    binding = await _owning_binding(conversation_id, authorization)
+    binding = await _owning_binding(conversation_id, authorization, allow_idle=True)
+    if binding is None:
+        return {"questions": []}
     try:
         return await dsh_runtime_application.require_transport().request("GET", _question_path(binding))
     except DshRuntimeError as exc:

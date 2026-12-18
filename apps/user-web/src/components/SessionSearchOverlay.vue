@@ -43,10 +43,10 @@ const emit = defineEmits<{
 <template>
             <div
               v-if="open"
-              class="absolute inset-0 z-20 flex items-start justify-center bg-white/45 backdrop-blur-[2px] px-6 pt-20"
+              class="session-search-overlay absolute inset-0 z-20 flex items-start justify-center bg-white/45 backdrop-blur-[2px] px-6 pt-20"
               @click.self="emit('close')"
             >
-              <div class="w-full max-w-[720px] overflow-hidden rounded-[28px] border border-gray-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)]">
+              <div class="session-search-panel w-full max-w-[720px] overflow-hidden rounded-[28px] border border-gray-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.12)]">
                 <div class="flex items-center gap-3 border-b border-gray-100 px-6 py-5">
                   <n-input
                     :value="query" @update:value="value => emit('update:query', value)"

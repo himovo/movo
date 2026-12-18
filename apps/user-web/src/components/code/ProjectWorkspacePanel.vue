@@ -13,7 +13,7 @@ import { useDesktopToolPanelSize } from '../../composables/desktop/useDesktopToo
 import { taskReviewMessages } from '../../locales/codeWorkspaceMessages'
 
 export type ProjectPanelMode = 'changes' | 'files' | 'terminal' | 'file' | 'diff'
-const props = defineProps<{ session: DshCodeSession; activeId: string; tabs: DesktopToolTab[]; availableTabs: DesktopToolLauncherKind[]; locale?: 'zh' | 'en'; running?: boolean; reviewPath?: string; reviewChanges?: DshTaskChangeSet | null; filePath?: string }>()
+const props = defineProps<{ session?: DshCodeSession | null; activeId: string; tabs: DesktopToolTab[]; availableTabs: DesktopToolLauncherKind[]; locale?: 'zh' | 'en'; running?: boolean; reviewPath?: string; reviewChanges?: DshTaskChangeSet | null; filePath?: string }>()
 const emit = defineEmits<{ (event: 'close'): void; (event: 'workspace-change'): void; (event: 'select-tab', id: string): void; (event: 'close-tab', id: string): void; (event: 'open-tab', kind: DesktopToolLauncherKind): void; (event: 'open-file', path: string): void; (event: 'open-diff', path: string, changes?: DshTaskChangeSet): void }>()
 const panel = useDesktopToolPanelSize()
 </script>
@@ -24,12 +24,16 @@ const panel = useDesktopToolPanelSize()
     <DesktopToolTabBar :tabs="tabs" :active="activeId" :available="availableTabs" :locale="locale" @select="emit('select-tab', $event)" @close="emit('close-tab', $event)" @open="emit('open-tab', $event)" @close-panel="emit('close')" />
     <div class="panel-body">
       <template v-for="tab in tabs" :key="tab.id">
-        <TaskChangeReview v-if="tab.kind === 'changes' && reviewChanges" v-show="activeId === tab.id" :session-id="session.kernel_session_id" :changes="reviewChanges" :locale="locale" :requested-path="reviewPath" @open-diff="emit('open-diff', $event, reviewChanges)" />
-        <WorkspaceChanges v-else-if="tab.kind === 'changes'" v-show="activeId === tab.id" :session-id="session.kernel_session_id" :locale="locale" :running="running" :requested-path="reviewPath" @committed="emit('workspace-change')" @open-diff="emit('open-diff', $event)" />
-        <WorkspaceFileBrowser v-else-if="tab.kind === 'files'" v-show="activeId === tab.id" :session-id="session.kernel_session_id" :locale="locale" :requested-path="filePath" @open-file="emit('open-file', $event)" />
-        <ProjectTerminal v-else-if="tab.kind === 'terminal'" v-show="activeId === tab.id" :session-id="session.kernel_session_id" />
-        <WorkspaceFilePreview v-else-if="tab.kind === 'file' && tab.resource?.path" v-show="activeId === tab.id" :session-id="session.kernel_session_id" :path="tab.resource.path" :locale="locale" />
-        <WorkspaceDiffPreview v-else-if="tab.kind === 'diff' && tab.resource?.path" v-show="activeId === tab.id" :session-id="session.kernel_session_id" :path="tab.resource.path" :task-changes="tab.resource.taskChanges" :locale="locale" />
+        <TaskChangeReview v-if="tab.kind === 'changes' && tab.resource?.taskChanges" v-show="activeId === tab.id" :session-id="tab.resource.taskChanges.session_id" :changes="tab.resource.taskChanges" :locale="locale" @open-diff="emit('open-diff', $event, tab.resource.taskChanges)" />
+        <WorkspaceDiffPreview v-else-if="tab.kind === 'diff' && tab.resource?.taskChanges && tab.resource.path" v-show="activeId === tab.id" :session-id="tab.resource.taskChanges.session_id" :path="tab.resource.path" :task-changes="tab.resource.taskChanges" :locale="locale" />
+        <template v-else-if="session">
+          <TaskChangeReview v-if="tab.kind === 'changes' && reviewChanges" v-show="activeId === tab.id" :session-id="session.kernel_session_id" :changes="reviewChanges" :locale="locale" :requested-path="reviewPath" @open-diff="emit('open-diff', $event, reviewChanges)" />
+          <WorkspaceChanges v-else-if="tab.kind === 'changes'" v-show="activeId === tab.id" :session-id="session.kernel_session_id" :locale="locale" :running="running" :requested-path="reviewPath" @committed="emit('workspace-change')" @open-diff="emit('open-diff', $event)" />
+          <WorkspaceFileBrowser v-else-if="tab.kind === 'files'" v-show="activeId === tab.id" :session-id="session.kernel_session_id" :locale="locale" :requested-path="filePath" @open-file="emit('open-file', $event)" />
+          <ProjectTerminal v-else-if="tab.kind === 'terminal'" v-show="activeId === tab.id" :session-id="session.kernel_session_id" />
+          <WorkspaceFilePreview v-else-if="tab.kind === 'file' && tab.resource?.path" v-show="activeId === tab.id" :session-id="session.kernel_session_id" :path="tab.resource.path" :locale="locale" />
+          <WorkspaceDiffPreview v-else-if="tab.kind === 'diff' && tab.resource?.path" v-show="activeId === tab.id" :session-id="session.kernel_session_id" :path="tab.resource.path" :task-changes="tab.resource.taskChanges" :locale="locale" />
+        </template>
       </template>
     </div>
   </aside>

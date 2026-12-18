@@ -25,6 +25,7 @@ done
 source "${ROOT_DIR}/deploy/cli/env.sh"
 # shellcheck source=deploy/cli/i18n.sh
 source "${ROOT_DIR}/deploy/cli/i18n.sh"
+source "${ROOT_DIR}/deploy/cli/active-runs.sh"
 movo_detect_locale
 # shellcheck source=deploy/cli/compose.sh
 source "${ROOT_DIR}/deploy/cli/compose.sh"
@@ -195,7 +196,13 @@ command_up() {
       movo_compose build chat-api
       movo_run_database_upgrade || return 1
     fi
+    # Complete a full source build before checking for running tasks.
+    if [[ $# == 1 && "${1:-}" == --build ]]; then
+      movo_compose build || return 1
+      set -- --no-build
+    fi
     movo_sandbox_start --build || return 1
+    movo_wait_for_active_runs movo_compose || return 1
     if ! movo_compose up -d "$@"; then
       movo_msg start_failed >&2
       movo_compose ps >&2 || true
@@ -209,6 +216,7 @@ command_up() {
     movo_upgrade_database_if_running || return 1
     movo_msg starting
     movo_sandbox_start --pull never || return 1
+    movo_wait_for_active_runs movo_compose || return 1
     if ! movo_compose up -d --pull never "$@"; then
       movo_msg start_failed >&2
       movo_compose ps >&2 || true
@@ -271,6 +279,7 @@ command_update() {
     fi
   fi
   movo_sandbox_start --pull never || return 1
+  movo_wait_for_active_runs movo_compose || return 1
   movo_compose up -d --pull never
   refresh_gateway_resolution
   wait_until_ready
@@ -331,6 +340,7 @@ case "${command}" in
     print_logo
     require_docker
     deployment_urls
+    movo_wait_for_active_runs movo_compose || exit 1
     movo_compose restart
     wait_until_ready
     show_ready_message

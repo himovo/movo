@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 
 from app.dsh_runtime.model_gateway.service import ModelGatewayRequest, ModelGatewayService
@@ -41,12 +42,17 @@ async def _events(client: SequenceClient) -> list[dict]:
     return [event async for event in stream]
 
 
-def test_empty_attempt_retries_then_delivers_text():
+def test_empty_attempt_retries_then_delivers_text(caplog):
+    caplog.set_level(logging.INFO, logger="app.llm.stream_metrics")
     client = SequenceClient([[], [_chunk("answer")]])
     events = asyncio.run(_events(client))
     assert client.calls == 2
     assert [event["type"] for event in events] == ["text-delta", "finish"]
     assert events[0]["text"] == "answer"
+    log, = [line for line in caplog.messages if line.startswith("model_gateway_perf ")]
+    summary = json.loads(log.split(" ", 1)[1])
+    assert summary["attempts"] == 2 and summary["status"] == "ok"
+    assert "answer" not in log and "reasoning_tokens" not in summary
 
 
 def test_repeated_empty_attempt_is_an_error_not_a_success():
@@ -88,7 +94,8 @@ def test_missing_tool_call_id_is_visible_in_diagnostics(caplog):
     assert "missing_id_count=1" in caplog.text
 
 
-def test_provider_error_after_text_does_not_retry():
+def test_provider_error_after_text_does_not_retry(caplog):
+    caplog.set_level(logging.INFO, logger="app.llm.stream_metrics")
     class InterruptedClient(SequenceClient):
         async def astream(self, _messages, **_kwargs):
             self.calls += 1

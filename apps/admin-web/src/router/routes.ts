@@ -12,7 +12,7 @@ import { DshPluginsIcon } from '@/icons/DshPluginsIcon';
 import { SettingsIcon } from '@/icons/SettingsIcon';
 import { PositionRolesIcon } from '@/icons/PositionRolesIcon';
 import { SystemAuditIcon } from '@/icons/SystemAuditIcon';
-import { ArchiveOutline, PulseOutline } from '@vicons/ionicons5';
+import { ArchiveOutline, BookOutline, GitNetworkOutline, LinkOutline, PulseOutline } from '@vicons/ionicons5';
 import adminProductUiExtension from '@movo-admin-product-extension';
 
 const productRoutes = adminProductUiExtension.routes ?? [];
@@ -113,7 +113,19 @@ export const appRoutes: RouteRecordRaw[] = [
         path: '/knowledge/documents',
         name: 'KnowledgeDocuments',
         component: () => import('@/views/knowledge/KnowledgeDocumentsPage.vue'),
-        meta: { title: 'legacy.knowledge_documents', icon: KnowledgeDocumentsIcon },
+        meta: { title: 'wiki.knowledgeManagement', icon: KnowledgeDocumentsIcon, menuGroup: 'knowledge' },
+      },
+      {
+        path: '/knowledge/wiki',
+        name: 'KnowledgeWiki',
+        component: () => import('@/views/knowledge/KnowledgeWikiPage.vue'),
+        meta: { title: 'wiki.title', icon: BookOutline, menuGroup: 'knowledge' },
+      },
+      {
+        path: '/knowledge/graph',
+        name: 'KnowledgeGraph',
+        component: () => import('@/views/knowledge/KnowledgeGraphPage.vue'),
+        meta: { title: 'graph.title', icon: GitNetworkOutline, menuGroup: 'knowledge' },
       },
       {
         path: '/knowledge/documents/:id',
@@ -156,17 +168,29 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import('@/views/organizations/TrafficAllocationsPage.vue'),
         meta: { title: 'legacy.traffic_allocation', icon: TrafficAllocationIcon, menuGroup: 'organizations' },
       },
-      ...productRoutes,
+      ...productRoutes.filter((r) => r.meta?.menuGroup !== 'governance'),
       {
         path: '/organizations',
         redirect: '/organizations/accounts',
         meta: { hideInMenu: true },
       },
       {
+        path: '/organizations/connectors',
+        redirect: '/governance/connectors',
+        meta: { hideInMenu: true },
+      },
+      {
+        path: '/governance/connectors',
+        name: 'OrganizationConnectors',
+        component: () => import('@/views/organizations/connectors/OrganizationConnectorsPage.vue'),
+        meta: { title: 'connectors.menuTitle', icon: LinkOutline, menuGroup: 'governance' },
+      },
+      ...productRoutes.filter((r) => r.meta?.menuGroup === 'governance'),
+      {
         path: '/system-audit',
         name: 'SystemAudit',
         component: () => import('@/views/system-audit/SystemAuditPage.vue'),
-        meta: { title: 'legacy.system_audit', icon: SystemAuditIcon },
+        meta: { title: 'legacy.system_audit', icon: SystemAuditIcon, menuGroup: 'governance' },
       },
       {
         path: '/system/status',

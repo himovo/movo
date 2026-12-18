@@ -63,7 +63,7 @@ export function useDesktopToolTabs(options: DesktopToolTabsOptions) {
   }
 
   function reveal(kind: DesktopToolLauncherKind): void {
-    const existing = [...state().tabs].reverse().find(tab => tab.kind === kind)
+    const existing = [...state().tabs].reverse().find(tab => tab.kind === kind && !tab.resource?.taskChanges)
     if (existing) activate(existing)
     else open(kind)
   }
@@ -73,15 +73,25 @@ export function useDesktopToolTabs(options: DesktopToolTabsOptions) {
     addOrActivate({ id: desktopFileTabId(path), kind: 'file', title: desktopResourceName(path), resource: { path } })
   }
 
+  function openReview(changes: DshTaskChangeSet, path?: string): void {
+    if (path) return openDiff(path, changes)
+    addOrActivate({ id: 'review:' + changes.task_id, kind: 'changes',
+      title: desktopChromeMessages.changes[language()], resource: { taskChanges: changes } })
+  }
+
   function openDiff(path: string, taskChanges?: DshTaskChangeSet): void {
-    if (!path || !options.isAvailable('changes')) return
+    if (!path || (!taskChanges && !options.isAvailable('changes'))) return
     addOrActivate({ id: desktopDiffTabId(path, taskChanges?.task_id), kind: 'diff', title: `${desktopResourceName(path)} (Diff)`, resource: { path, taskChanges } })
   }
 
-  function openPreview(document: DocumentInfo): void {
+  function openSide(child: { id: string; title: string }): void {
+    if (child.id) addOrActivate({ id: 'side:' + child.id, kind: 'side', title: child.title, resource: { sideId: child.id } })
+  }
+
+  function openPreview(document: DocumentInfo, previewSessionId?: string): void {
     const key = document.object_path || (document.local_session_id && document.local_artifact_id ? `${document.local_session_id}:${document.local_artifact_id}` : '') || document.url
     if (!key) return
-    addOrActivate({ id: `preview:${encodeURIComponent(key)}`, kind: 'preview', title: document.filename || document.title || key, resource: { document } })
+    addOrActivate({ id: `preview:${encodeURIComponent(previewSessionId || '')}:${encodeURIComponent(key)}`, kind: 'preview', title: document.filename || document.title || key, resource: { document, previewSessionId } })
   }
 
   function select(id: string): void {
@@ -107,7 +117,7 @@ export function useDesktopToolTabs(options: DesktopToolTabsOptions) {
   }
   function pruneUnavailable(): void {
     const remaining = state().tabs.filter(tab => {
-      if (tab.kind === 'preview') return true
+      if (tab.kind === 'preview' || tab.kind === 'side') return true
       const launcher = tab.kind === 'file' ? 'files' : tab.kind === 'diff' ? 'changes' : tab.kind
       return options.isAvailable(launcher)
     })
@@ -117,5 +127,5 @@ export function useDesktopToolTabs(options: DesktopToolTabsOptions) {
     }
   }
 
-  return { tabs, active, activeTab, activeKind, tabsFor, activeFor, open, reveal, openFile, openDiff, openPreview, select, close, hide, reset, pruneUnavailable }
+  return { tabs, active, activeTab, activeKind, tabsFor, activeFor, open, reveal, openFile, openDiff, openReview, openPreview, openSide, select, close, hide, reset, pruneUnavailable }
 }

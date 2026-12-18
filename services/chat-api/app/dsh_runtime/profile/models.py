@@ -16,6 +16,7 @@ class RuntimeProfileSnapshot(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     schema_version: Literal["askai.runtime-profile.v1"] = "askai.runtime-profile.v1"
+    presentation_version: str = Field(default="", max_length=64)
     profile_version: str = Field(min_length=1, max_length=128)
     content_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
     tenant_id: str = Field(min_length=1, max_length=256)
@@ -85,6 +86,8 @@ class RuntimeProfileSnapshot(BaseModel):
         bundle_gateway_url: str = "",
         plugin_gateway_url: str = "",
     ) -> dict[str, object]:
+        from app.context_engine.model_capacity import resolve_capacity
+
         payload: dict[str, object] = {
             "profileVersion": self.profile_version,
             "subjectUserId": self.subject_user_id,
@@ -92,7 +95,7 @@ class RuntimeProfileSnapshot(BaseModel):
             "modelName": self.model_name,
             "displayName": self.display_name,
             "visionEnabled": "vision" in self.capabilities,
-            "contextWindow": self.context_window,
+            "contextWindow": resolve_capacity(self.model_name, self.context_window, self.max_output_tokens).tokens,
             "maxOutputTokens": self.max_output_tokens,
             "gatewayUrl": gateway_url,
             "accessToken": access_token,

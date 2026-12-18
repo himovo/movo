@@ -218,7 +218,7 @@ export async function setSkillEnabled(id: string, enabled: boolean): Promise<Ski
   return data;
 }
 
-export async function publishSkill(id: string, version = '', releaseNotes = ''): Promise<{ skill: SkillItem; release: { id: string; version: string } }> {
+export async function publishSkill(id: string, version = '', releaseNotes = ''): Promise<{ status?: 'pending_approval'; instanceId?: string; skill: SkillItem; release: { id: string; version: string } }> {
   const { data } = await apiClient.post(`/api/skills/${id}/publish`, { version, releaseNotes });
   return data;
 }

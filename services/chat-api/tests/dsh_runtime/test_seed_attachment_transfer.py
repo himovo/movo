@@ -122,3 +122,26 @@ def test_business_conversation_stays_the_same_while_internal_session_rotates(tmp
     }, profile_version="new", model_instance_id="model"))
     assert result["conversation_id"] == "business-conversation"
     assert result["kernel_session_id"] == "session-new"
+
+
+def test_isolated_attachment_moves_to_primary_for_host_target(tmp_path):
+    primary, workspaces = tmp_path / "runtime", tmp_path / "workspaces"
+    primary.mkdir()
+    source = "tenant:t:profile:isolated"
+    key = hashlib.sha256(source.encode()).hexdigest()
+    domain = workspaces / "plugin-runtimes" / key / key
+    data = b"previous"
+    digest = hashlib.sha256(data).hexdigest()
+    journal = domain / "_no-cwd/dsh-old/session.v4.jsonl"
+    journal.parent.mkdir(parents=True)
+    journal.write_text(json.dumps({"type": "image", "attachment": {"attachmentId": "sha256:" + digest}}))
+    image = domain / "dsh-home/attachments/v1/objects" / digest[:2] / digest
+    image.parent.mkdir(parents=True)
+    image.write_bytes(data)
+    transfer = SeedAttachmentTransfer(primary, workspaces)
+    transfer.transfer(source_key=source, target_key="host", session_id="dsh-old", host_target=True)
+    assert _object(primary, "host", digest).read_bytes() == data
+    image.unlink()
+    image.symlink_to(journal)
+    with pytest.raises(ValueError, match="symbolic link"):
+        transfer.transfer(source_key=source, target_key="another", session_id="dsh-old")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 
 from .personal_files import require_personal_parent
@@ -40,9 +41,17 @@ def bind_script_task(message_id: str, tenant_id: str, user_id: str,
     task_root = task_workspace(message_id)
     task_root.mkdir(parents=True, exist_ok=True)
     marker = task_root / "personal-space-key"
-    if marker.exists() and marker.read_text(encoding="ascii") != key:
+    if not marker.exists():
+        with NamedTemporaryFile(dir=task_root) as pending:
+            pending.write(key.encode("ascii"))
+            pending.flush()
+            os.chmod(pending.name, 0o644)
+            try:
+                os.link(pending.name, marker)
+            except FileExistsError:
+                pass
+    if marker.read_text(encoding="ascii") != key:
         raise ValueError("Script task is bound to another personal space")
-    marker.write_text(key, encoding="ascii")
     root = Path(os.environ.get("MOVO_SANDBOX_WORKSPACE_ROOT", "/workspaces"))
     personal_root = root / "personal" / key
     conversation = personal_root / "conversations" / conversation_key

@@ -28,6 +28,8 @@
           </template>
           {{ t('legacy.download') }}
         </n-button>
+        <PreviewRegenerateAction v-if="document && (document.previewStatus !== 'failed' || document.previewKey)" :document-id="document.id" :file-ext="document.fileExt" :preview-status="document.previewStatus" @queued="reload" @completed="reload" />
+        <component :is="adminProductUiExtension.knowledgeDocumentPublication" v-if="document && adminProductUiExtension.knowledgeDocumentPublication" :document-id="document.id" @open-versions="activePanel='versions'" />
       </n-space>
     </Teleport>
 
@@ -44,6 +46,15 @@
               <n-button type="primary" secondary @click="reload">{{ t('legacy.refresh_manually') }}</n-button>
             </section>
           </template>
+
+          <section v-else-if="document?.previewStatus === 'failed' && !document.previewKey" class="converting-preview">
+            <n-empty :description="t('preview.failed')">
+              <template #extra>
+                <PreviewRegenerateAction inline :document-id="document.id" :file-ext="document.fileExt"
+                  :preview-status="document.previewStatus" @queued="reload" @completed="reload" />
+              </template>
+            </n-empty>
+          </section>
 
           <template v-else-if="errorText">
             <n-empty :description="errorText">
@@ -266,6 +277,7 @@
             />
           </section>
 
+          <section v-else-if="activePanel === 'versions'" class="permission-card"><component :is="adminProductUiExtension.knowledgeDocumentVersions" v-if="document" :document-id="document.id" /></section>
           <section v-else-if="activePanel === 'permissions'" class="permission-card">
             <ProductKnowledgeDocumentPermissions
               v-if="ProductKnowledgeDocumentPermissions && document"
@@ -296,6 +308,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16" /><path d="M4 12h16" /><path d="M4 18h10" /><path d="M3 4v4" /><path d="M3 10v4" /><path d="M3 16v4" /></svg>
             <span v-if="document?.chunkCount" class="rail-count">{{ document.chunkCount }}</span>
           </button>
+          <button v-if="adminProductUiExtension.knowledgeDocumentVersions" type="button" class="rail-button" :class="{active:activePanel==='versions'}" :title="t('enterprise.versions')" :aria-label="t('enterprise.versions')" @click="activePanel='versions'"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12a9 9 0 1 0 3-6M3 3v6h6M12 7v5l3 2" /></svg></button>
           <button
             v-if="ProductKnowledgeDocumentPermissions"
             type="button"
@@ -345,6 +358,8 @@ import DocumentStatus from '@/components/DocumentStatus.vue';
 import NativeDocumentPreview from '@/components/NativeDocumentPreview.vue';
 import ContinuousPdfPreview from '@/components/ContinuousPdfPreview.vue';
 import { useAuthStore } from '@/stores/auth';
+import PreviewRegenerateAction from './PreviewRegenerateAction.vue';
+import { shouldPollDocument } from './documentPolling';
 import { loadPdfjs } from '@/utils/pdfjs';
 
 interface DisplayChunkItem extends KnowledgeDocumentChunkItem {
@@ -364,7 +379,7 @@ const isConverting = ref(false);
 const pollTimer = ref<number | null>(null);
 const downloading = ref(false);
 const headerTeleportReady = ref(false);
-const activePanel = ref<'detail' | 'chunks' | 'permissions'>('detail');
+const activePanel = ref<'detail' | 'chunks' | 'permissions' | 'versions'>('detail');
 const ProductKnowledgeDocumentPermissions = adminProductUiExtension.knowledgeDocumentPermissions;
 const chunkStage = 'rag';
 const chunksLoading = ref(false);
@@ -666,24 +681,21 @@ function stopPolling() {
   }
 }
 
-function shouldPollDocument(doc: KnowledgeDocumentItem) {
-  const previewPending = ['pending', 'queued', 'running'].includes(doc.previewStatus);
-  const chunksPending = activePanel.value === 'chunks'
-    && doc.parseStatus !== 'failed'
-    && doc.chunkStatus !== 'succeeded'
-    && doc.chunkStatus !== 'failed';
-  return previewPending || chunksPending;
-}
-
 function startPolling() {
   if (pollTimer.value !== null) {
     return;
   }
-  pollTimer.value = window.setInterval(async () => {
+  let requestInFlight = false;
+  const timer = window.setInterval(async () => {
+    if (requestInFlight) return;
+    requestInFlight = true;
+    const id = documentId.value;
     try {
-      const doc = await fetchKnowledgeDocument(documentId.value);
+      const doc = await fetchKnowledgeDocument(id);
+      if (pollTimer.value !== timer || documentId.value !== id) return;
+      const previewWasPending = ['pending','queued','running'].includes(document.value?.previewStatus || '');
       document.value = doc;
-      if (isConverting.value && (doc.previewStatus === 'succeeded' || doc.previewStatus === 'failed')) {
+      if ((isConverting.value || previewWasPending) && (doc.previewStatus === 'succeeded' || doc.previewStatus === 'failed')) {
         isConverting.value = false;
         void reload();
       }
@@ -695,8 +707,11 @@ function startPolling() {
       }
     } catch (error) {
       console.error(error);
+    } finally {
+      requestInFlight = false;
     }
   }, 5000);
+  pollTimer.value = timer;
 }
 
 async function loadBlob() {
@@ -707,15 +722,15 @@ async function loadBlob() {
       const status = document.value?.previewStatus;
       const convertedOfficeFile = ['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx']
         .includes(String(document.value?.fileExt || '').toLowerCase());
-      if (convertedOfficeFile && ['pending', 'queued', 'running'].includes(String(status))) {
+      if (convertedOfficeFile && !document.value?.previewKey && ['pending', 'queued', 'running'].includes(String(status))) {
         isConverting.value = true;
         startPolling();
         return;
       }
-      if (convertedOfficeFile && status === 'failed') {
+      if (convertedOfficeFile && !document.value?.previewKey && status === 'failed') {
         throw new Error(document.value?.previewError || t('additional.failed_to_generate_preview_file'));
       }
-      objectUrl.value = knowledgeDocumentPreviewUrl(documentId.value);
+      objectUrl.value = knowledgeDocumentPreviewUrl(documentId.value) + '?revision=' + encodeURIComponent(document.value?.previewUpdatedAt || '');
       return;
     }
     const response = await apiClient.get<Blob>(`/api/knowledge/documents/${documentId.value}/preview`, {
@@ -751,6 +766,7 @@ async function reload() {
   errorText.value = '';
   try {
     document.value = await fetchKnowledgeDocument(documentId.value);
+    if (shouldPollDocument(document.value)) startPolling();
   } catch (error) {
     errorText.value = readError(error, t('additional.failed_to_load_document_details'));
     loading.value = false;

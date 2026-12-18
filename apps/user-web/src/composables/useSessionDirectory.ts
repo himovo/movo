@@ -1,6 +1,7 @@
 import { nextTick, type Ref } from 'vue'
 import { deleteSession, listSessionsPaged, updateSessionTitle, type SessionSearchResult, type SessionSummary } from '../api/sessions'
 import { t } from './i18n'
+import { reconcileFinishedTurn } from './chatRuntimeRefresh'
 
 type SessionDirectoryOptions = {
   sessions: Ref<SessionSummary[]>
@@ -18,11 +19,9 @@ type SessionDirectoryOptions = {
   editingSessionTitle: Ref<string>
   renamingSessionId: Ref<string | null>
   authToken: Ref<string>
-  canUseCode: Ref<boolean>
   pageSize: number
   getUserId: () => string | null
   getMainId: () => string
-  refreshWorkspaceTitles: () => unknown
   sessionIsRunningLocally: (sessionId: string) => boolean
   sessionIsUnreadLocally: (sessionId: string) => boolean
   needsAssistanceLocally: (sessionId: string) => boolean
@@ -37,7 +36,7 @@ export function useSessionDirectory(options: SessionDirectoryOptions) {
     sharedSessions, sharedSessionsLoading, sharedSessionsLoadingMore, sharedSessionsHasMore,
     sessionSearchResults, deletingSessionId, pendingDeleteSession,
     editingSessionId, editingSessionTitle, renamingSessionId,
-    authToken, canUseCode, pageSize: sessionPageSize, getUserId, getMainId,
+    authToken, pageSize: sessionPageSize, getUserId, getMainId,
   } = options
 
   function mergeSessionPages(existing: SessionSummary[], incoming: SessionSummary[]) {
@@ -167,6 +166,19 @@ export function useSessionDirectory(options: SessionDirectoryOptions) {
     }
   }
 
+  async function refreshFinishedSession(sessionId: string) {
+    const token = authToken.value
+    const user = getUserId()
+    const main = getMainId()
+    await loadSessions(true)
+    await reconcileFinishedTurn(() => {
+      if (token !== authToken.value || user !== getUserId() || main !== getMainId()
+        || options.sessionIsRunningLocally(sessionId)) return
+      const run = sessions.value.find(item => item.id === sessionId)?.active_run
+      return run?.status === 'running' ? run.message_id || run.run_id : undefined
+    }, refreshSessionSummaries)
+  }
+
   async function loadSessions(reset = true) {
     const userId = getUserId()
     if (!userId) return
@@ -186,7 +198,6 @@ export function useSessionDirectory(options: SessionDirectoryOptions) {
       if (token !== authToken.value || userId !== getUserId() || mainId !== getMainId()) return
       sessions.value = reset ? page.items : mergeSessionPages(sessions.value, page.items)
       sessionsHasMore.value = page.has_more
-      if (canUseCode.value) void options.refreshWorkspaceTitles()
     } catch (error) {
       throw error
     } finally {
@@ -271,6 +282,7 @@ export function useSessionDirectory(options: SessionDirectoryOptions) {
   }
 
   return {
+    refreshFinishedSession,
     sessionIsRunning, sessionScheduledIsRunning, sessionNeedsHumanAssistance,
     sessionIsUnread, displaySessionTitle, compactSessionTitle,
     startEditSessionTitle, cancelSessionTitleEdit, commitSessionTitleEdit,

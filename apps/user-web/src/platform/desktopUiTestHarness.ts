@@ -3,6 +3,9 @@ import { desktopUiHarnessMessages } from '../locales/desktopUiHarnessMessages'
 
 /** Browser-only visual contract harness. It is imported exclusively in Vite DEV mode. */
 export function installDesktopUiTestHarness() {
+  const compatibility = async () => ({
+    current: { level: 'aligned', desktop_version: '0.1.0', server_version: '0.1.0', checked_at: Date.now() },
+  })
   const listeners = new Set<(sessionId: string, event: DshExecutionEvent) => void>()
   let cursor = 0
   let pending: DshPendingApproval[] = []
@@ -16,7 +19,7 @@ export function installDesktopUiTestHarness() {
   ;(globalThis as any).__ASKAI_ELECTRON__ = {
     settings: { get: async () => ({ service_url: 'http://localhost:3000', server_configured: true, backend_url: '', agent_ws_url: '', user_id: 'ui-user', auth_token: 'ui-token', auto_start_agent: false, language: 'zh', timezone: 'Asia/Shanghai' }), update: async (value: any) => value },
     enterprise: { connect: async (address: string) => ({ settings: { service_url: address, server_configured: true }, org_name: 'MOVO', main_id: 'ui', services_ready: true }) },
-    agent: { status: async () => ({ running: false, ws_url: '', user_id: '', local_control_url: '', local_control_token: '' }), start: async () => ({}), stop: async () => ({}), restart: async () => ({}) },
+    compatibility: { state: compatibility, check: compatibility, onState: () => () => {} },
     updates: { state: async () => ({ phase: 'not-available', current_version: '0.1.0' }), check: async () => ({ phase: 'not-available', current_version: '0.1.0' }), download: async () => ({ phase: 'downloaded', current_version: '0.1.0', available_version: '0.1.1', progress_percent: 100 }), install: async () => ({ installing: false }), onState: () => () => {} },
     dshWorkspace: {
       list: async () => [workspace], select: async () => workspace, rename: async () => workspace, delete: async () => true,
@@ -81,7 +84,22 @@ export function installDesktopUiTestHarness() {
       commit: async () => ({ commit_hash: 'b'.repeat(40), short_hash: 'b'.repeat(8), branch: 'askai/ui-contract', message: 'Update files', changed_files: 1 }), push: async () => ({ commit_hash: 'b'.repeat(40), branch: 'askai/ui-contract', remote: 'origin', upstream: 'origin/askai/ui-contract' }), latestTaskChanges: async () => null, undoTaskChanges: async () => null, taskFileDiff: async () => ({ path: '', diff: '', binary: false }),
       createTerminal: async () => ({ terminal_id: 'terminal-ui' }), writeTerminal: async () => ({ written: true }), resizeTerminal: async () => ({ resized: true }), closeTerminal: async () => ({ closed: true }), onTerminalEvent: () => () => {},
     },
-    browser: { state: async () => ({ session_id: 'default', active: false, visible: false, purpose: 'automation', owner: 'agent', url: '', title: '', loading: false, canGoBack: false, canGoForward: false, controllable: false, active_tab_id: '', tabs: [] }), selectSession: async () => {}, activateSession: async () => {}, attachSurface: async () => {}, showSurface: async () => {}, hideSurface: async () => {}, setSurfaceBounds: async () => {}, show: async () => {}, hide: async () => {}, setBounds: async () => {}, open: async () => {}, history: async () => {}, reload: async () => {}, newTab: async () => {}, selectTab: async () => {}, closeTab: async () => {}, setOwner: async () => {}, onState: () => () => {}, onLayoutRequest: () => () => {} },
+    embeddedBrowser: {
+      getState: async (sid = 'default') => ({ sessionId: sid, open: false, visible: false, activeTabId: null, url: 'about:blank', title: '', loading: false, canGoBack: false, canGoForward: false, tabs: [] }),
+      focusSession: async (sid = 'default') => ({ sessionId: sid, open: false, visible: false, activeTabId: null, url: 'about:blank', title: '', loading: false, canGoBack: false, canGoForward: false, tabs: [] }),
+      open: async (sid = 'default', url = 'about:blank') => ({ sessionId: sid, open: true, visible: true, activeTabId: 'tab-1', url, title: '', loading: false, canGoBack: false, canGoForward: false, tabs: [] }),
+      closePane: async (sid = 'default') => ({ sessionId: sid, open: false, visible: false, activeTabId: null, url: 'about:blank', title: '', loading: false, canGoBack: false, canGoForward: false, tabs: [] }),
+      setBounds: async (sid = 'default') => ({ sessionId: sid, open: false, visible: false, activeTabId: null, url: 'about:blank', title: '', loading: false, canGoBack: false, canGoForward: false, tabs: [] }),
+      navigate: async (sid = 'default', url = 'about:blank') => ({ sessionId: sid, open: true, visible: true, activeTabId: 'tab-1', url, title: '', loading: false, canGoBack: false, canGoForward: false, tabs: [] }),
+      goBack: async (sid = 'default') => ({ sessionId: sid, open: true, visible: true, activeTabId: 'tab-1', url: 'about:blank', title: '', loading: false, canGoBack: false, canGoForward: false, tabs: [] }),
+      goForward: async (sid = 'default') => ({ sessionId: sid, open: true, visible: true, activeTabId: 'tab-1', url: 'about:blank', title: '', loading: false, canGoBack: false, canGoForward: false, tabs: [] }),
+      reload: async (sid = 'default') => ({ sessionId: sid, open: true, visible: true, activeTabId: 'tab-1', url: 'about:blank', title: '', loading: false, canGoBack: false, canGoForward: false, tabs: [] }),
+      newTab: async (sid = 'default', url = 'about:blank') => ({ sessionId: sid, open: true, visible: true, activeTabId: 'tab-1', url, title: '', loading: false, canGoBack: false, canGoForward: false, tabs: [] }),
+      selectTab: async (sid = 'default') => ({ sessionId: sid, open: true, visible: true, activeTabId: 'tab-1', url: 'about:blank', title: '', loading: false, canGoBack: false, canGoForward: false, tabs: [] }),
+      closeTab: async (sid = 'default') => ({ sessionId: sid, open: false, visible: false, activeTabId: null, url: 'about:blank', title: '', loading: false, canGoBack: false, canGoForward: false, tabs: [] }),
+      clearProfile: async () => ({ ok: true }),
+      onState: () => () => {},
+    },
     resources: { open: async () => {}, saveBytes: async () => ({ saved: false }) },
   }
 }

@@ -3,14 +3,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pymongo.errors import ConnectionFailure
+from .errors import ProfileDependencyUnavailable
 from . import checks
 
 logger = logging.getLogger(__name__)
 CHECK_TIMEOUT_SECONDS = 1.5
+# Immutable profile compilation reads configuration across multiple stores;
+# it is not a fast runtime liveness probe.
+PROFILE_CHECK_TIMEOUT_SECONDS = 10
 DEPENDENCIES: dict[str, str] = {
     "knowledge.search@v1": "knowledge",
     "skills.install_skillhub@v1": "skillhub",
-    "browser.task@v1": "browser",
     "image.generate@v1": "images",
     "vision.extract_facts@v1": "vision",
     "research.search_web@v1": "search",
@@ -20,7 +24,6 @@ DEPENDENCIES: dict[str, str] = {
 }
 
 PROFILE_CHECKS = {
-    "browser": "profile_browser",
     "scripts": "profile_scripts",
     "knowledge": "profile_knowledge",
     "search": "profile_search",
@@ -70,9 +73,20 @@ class InternalToolAvailability:
             check = getattr(checks, PROFILE_CHECKS.get(name, name))
             # A failed configuration lookup must abort compilation, not publish
             # a smaller immutable profile and rotate existing conversations.
-            return name, bool(await asyncio.wait_for(check(tenant_id, user_id), timeout=CHECK_TIMEOUT_SECONDS))
+            try:
+                available = await asyncio.wait_for(check(tenant_id, user_id), timeout=PROFILE_CHECK_TIMEOUT_SECONDS)
+            except (TimeoutError, asyncio.TimeoutError, ConnectionFailure) as exc:
+                raise ProfileDependencyUnavailable(name) from exc
+            return name, bool(available)
 
-        results = dict(await asyncio.gather(*(resolve(name) for name in dependencies)))
+        tasks = [asyncio.create_task(resolve(name)) for name in dependencies]
+        try:
+            results = dict(await asyncio.gather(*tasks))
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
         return {ref for ref in refs if (
             ref not in LOCAL_CAPABILITIES and ref not in DEPENDENCIES
         ) or (ref in DEPENDENCIES and not results[DEPENDENCIES[ref]])}

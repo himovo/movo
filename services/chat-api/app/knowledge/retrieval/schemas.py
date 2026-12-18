@@ -10,12 +10,15 @@ class RetrievalSearchPayload(BaseModel):
     mainId: str
     userId: str = ""
     knowledgeBaseId: str = ""
+    filters: Dict[str, Any] = Field(default_factory=dict)
     topN: int = 8
     retrievalMode: Optional[str] = None
     rerank: Optional[bool] = None
 
 
 class RetrievalChunkItem(BaseModel):
+    generationId: str = ""
+    matchedBy: List[str] = Field(default_factory=list)
     documentId: str = ""
     chunkId: str = ""
     chunkStage: str = "rag"

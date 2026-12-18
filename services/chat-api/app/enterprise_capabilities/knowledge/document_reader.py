@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote
 
 from app.core.db import get_db
 from app.core.tenant import resolve_main_id
@@ -38,6 +39,9 @@ async def _resolve_document(*, tenant_id: str, user_id: str, scope: str, source_
                 await policy.require_view(
                     main_id=tenant_id, user_id=user_id, document_id=document_id,
                 )
+                projector = getattr(policy, 'project_document', None)
+                if projector is not None:
+                    document = await projector(main_id=tenant_id, user_id=user_id, document=document)
     else:
         raise ValueError("knowledge_scope_invalid")
     if document is None:
@@ -68,7 +72,9 @@ async def read_knowledge_document(
         from app.knowledge_references.original_reader import read_original
         return await read_original(document, scope=scope, source_id=source_id, offset=offset, char_offset=char_offset, max_chars=max_chars)
     db = get_db()
-    base = {"main_id": tenant_id, "document_id": document_id}
+    generation = str(document.get('active_generation_id') or '')
+    base = {"main_id": tenant_id, "document_id": document_id, "deleted_at": None,
+            "generation_id": generation if generation else {"$in": ['', None]}}
     stage = "raw" if await db.knowledge_document_chunks.count_documents({**base, "chunk_stage": "raw"}) else "rag"
     query = {**base, "chunk_stage": "raw"} if stage == "raw" else {
         **base, "$or": [{"chunk_stage": "rag"}, {"chunk_stage": {"$exists": False}}],
@@ -91,6 +97,8 @@ async def read_knowledge_document(
         if part:
             segments.append({
                 "chunk_id": str(chunk.get("chunk_id") or ""),
+                "citation_ref": f"{document_id}:{chunk.get('chunk_id') or ''}",
+                "citation_link": '#knowledge-source=' + quote(f"{document_id}:{chunk.get('chunk_id') or ''}", safe=''),
                 "ordinal": int(chunk.get("ordinal") or position),
                 "page_no": chunk.get("page_no"),
                 "title_path": [str(item) for item in list(chunk.get("title_path") or [])],
@@ -111,6 +119,7 @@ async def read_knowledge_document(
         "scope": scope,
         "source_id": source_id,
         "document_id": document_id,
+        "generation_id": generation,
         "document_name": str(document.get("name") or document.get("original_filename") or ""),
         "checksum": str(document.get("checksum") or ""),
         "chunk_stage": stage,

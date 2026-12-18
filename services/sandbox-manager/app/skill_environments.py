@@ -37,6 +37,7 @@ class SkillEnvironments:
         self.project = os.environ.get("MOVO_SANDBOX_COMPOSE_PROJECT", "movo")
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="movo-skill-deps")
         self.lock = threading.Lock()
+        self.builds = 0
         self.pending: dict[str, Future[str]] = {}
         self.records = SkillBuildRecords()
         self.packages = OfflinePackageStore()
@@ -72,6 +73,7 @@ class SkillEnvironments:
         with self.lock:
             existing = self.pending.get(image)
             if existing is None or (existing.done() and (existing.exception() is None or retry_failed)):
+                self.builds += 1
                 existing = self.pool.submit(self._build, digest, image)
                 self.pending[image] = existing
         return "failed" if existing.done() and existing.exception() else "preparing"
@@ -82,9 +84,12 @@ class SkillEnvironments:
             return self.base_image
         if self.engine.image_id(image):
             return image
-        self.start(digest)
+        if self.start(digest) == "ready":
+            return image
         with self.lock:
-            future = self.pending[image]
+            future = self.pending.get(image)
+        if future is None:
+            raise DependencyPreparationError("Sandbox base image changed during preparation")
         try:
             return future.result(timeout=timeout)
         except TimeoutError as exc:
@@ -102,11 +107,17 @@ class SkillEnvironments:
             return "ready"
         with self.lock:
             future = self.pending.get(image)
-        if future is None:
+        if future is None or (future.done() and future.exception() is None):
             # A manager restart loses in-memory futures, but the cached bundle
             # survives. Resume preparation when the installer polls again.
             return self.start(digest)
         return "failed" if future.done() and future.exception() else "preparing"
+
+    def metrics(self):
+        with self.lock:
+            return dict(skill_builds=self.builds,
+                        skill_preparing=sum(not job.done() for job in self.pending.values()),
+                        skill_failed=sum(job.done() and job.exception() is not None for job in self.pending.values()))
 
     def live_output(self, digest: str) -> str:
         response = self.engine.request("GET", "/containers/json", params={

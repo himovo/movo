@@ -37,7 +37,6 @@ from app.utils.oss_uploader import AliyunOSSUploader
 from app.llm.factory import get_llm_client
 from app.llm.types import Message, Role
 from app.context_engine.compactor import context_compactor
-from app.context_engine.project_memory import project_memory_service
 from app.services.session_persistence_service import session_persistence_service
 from app.services.session_runtime_context import attach_session_runtime_contexts
 from app.infrastructure.execution_events.history import normalize_execution_history
@@ -174,7 +173,7 @@ def _serialize_session(doc: dict, *, access: str = "owner", participant_count: i
         "active_run": doc.get("active_run"),
         "scheduled_unread": bool(doc.get("scheduled_unread")),
         "last_scheduled_run": doc.get("last_scheduled_run"),
-        "pending_approval_count": int(doc.get("pending_approval_count") or 0),
+        "pending_approval_count": int(doc.get("pending_approval_count") or 0) + int(doc.get("product_pending_approval_count") or 0),
         "execution_location": str(doc.get("execution_location") or "server"),
         "runtime_preset_id": str(doc.get("runtime_preset_id") or "askai-enterprise"),
         "model_instance_id": str(doc.get("model_instance_id") or "") or None,
@@ -201,7 +200,7 @@ def _serialize_session_summary(doc: dict) -> dict:
         "active_run": doc.get("active_run"),
         "scheduled_unread": bool(doc.get("scheduled_unread")),
         "last_scheduled_run": doc.get("last_scheduled_run"),
-        "pending_approval_count": int(doc.get("pending_approval_count") or 0),
+        "pending_approval_count": int(doc.get("pending_approval_count") or 0) + int(doc.get("product_pending_approval_count") or 0),
         "execution_location": str(doc.get("execution_location") or "server"),
         "runtime_preset_id": str(doc.get("runtime_preset_id") or "askai-enterprise"),
         "model_instance_id": str(doc.get("model_instance_id") or "") or None,
@@ -574,14 +573,6 @@ async def _maybe_compact_session_messages(db, *, session_id: ObjectId, user_id: 
         output_spec={"user_id": str(user_id), "main_id": resolve_main_id(main_id), "session_id": str(session_id)},
     )
     summary_text = compaction.summary or _build_context_summary_from_messages(to_compact)
-    if compaction.memories:
-        await project_memory_service.upsert_memories(
-            user_id=str(user_id),
-            main_id=resolve_main_id(main_id),
-            project_id="default",
-            memories=compaction.memories,
-            source=f"session_compaction:{compaction_id}",
-        )
     ids = [r.get("_id") for r in to_compact if r.get("_id")]
     if ids:
         await db.chat_messages.update_many(
@@ -673,6 +664,7 @@ async def list_sessions(
         "document_count": 1,
         "active_run": 1,
         "scheduled_unread": 1,
+        "product_pending_approval_count": 1,
         "last_scheduled_run": 1,
     }
     if shared_scope:
@@ -707,7 +699,7 @@ async def list_sessions(
         )
     else:
         base_cursor = (
-            db.chat_sessions.find(add_main_scope({"user_id": str(user_id)}, main_id), projection)
+            db.chat_sessions.find(add_main_scope({"user_id": str(user_id), "side_parent_id": None}, main_id), projection)
             .sort([("updated_at", -1), ("_id", -1)])
             .hint([("user_id", 1), ("updated_at", -1), ("_id", -1)])
         )
@@ -811,6 +803,7 @@ async def search_sessions(
         "document_count": 1,
         "active_run": 1,
         "scheduled_unread": 1,
+        "product_pending_approval_count": 1,
         "last_scheduled_run": 1,
     }
 
@@ -1235,6 +1228,11 @@ async def delete_session(
     from app.dsh_runtime.application import dsh_runtime_application
     await dsh_runtime_application.require_chat().dispose_conversation(
         str(oid), tenant_id=main_id, user_id=user_id
+    )
+    # Keep separately owned branches reachable after deleting their parent.
+    await db.chat_sessions.update_many(
+        add_main_scope({"user_id": str(user_id), "side_parent_id": session_id}, main_id),
+        {"$unset": {"side_parent_id": ""}},
     )
     await db.chat_sessions.delete_one(add_main_scope({"_id": oid, "user_id": str(user_id)}, main_id))
     # Cascade (plan todo 12): chat_messages and execution_logs are removed

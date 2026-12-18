@@ -8,7 +8,8 @@ import { acceptTypes, fileQueueKey, getFileRelativePath, isSupportedUploadFile, 
 import { computed, h, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import type { DataTableColumns, DataTableRowKey, SelectOption, TreeOption } from 'naive-ui';
-import { NButton, NDropdown, NInputGroup, NProgress, NSpace, NTag, useDialog, useMessage } from 'naive-ui';
+import { NButton, NDropdown, NIcon, NInputGroup, NProgress, NSpace, NTag, useDialog, useMessage } from 'naive-ui';
+import { SchoolOutline } from '@vicons/ionicons5';
 import axios from 'axios';
 import adminProductUiExtension from '@movo-admin-product-extension';
 import FileIcon from '@/components/FileIcon.vue';
@@ -21,6 +22,7 @@ import {
   fetchKnowledgeDocuments,
   fetchKnowledgeDocumentStats,
   uploadKnowledgeDocument,
+  retryKnowledgeDocumentParse,
   type KnowledgeDocumentItem,
   type KnowledgeDocumentStats,
 } from '@/api/knowledge-documents';
@@ -43,6 +45,7 @@ const documents = ref<KnowledgeDocumentItem[]>([]);
 const stats = ref<KnowledgeDocumentStats>({ total: 0, indexed: 0, failed: 0, local: 0, oss: 0, totalSize: 0 });
 const uploadVisible = ref(false);
 const ProductKnowledgeDirectoryPermissions = adminProductUiExtension.knowledgeDirectoryPermissions;
+const ProductPublicationColumn = adminProductUiExtension.knowledgeDocumentPublicationColumn;
 const directoryPermissionVisible = ref(false);
 const permissionDirectoryId = ref('root');
 const permissionDirectoryName = ref('');
@@ -55,6 +58,7 @@ const deleteTarget = ref<KnowledgeDocumentItem | null>(null);
 const batchDeleteConfirmVisible = ref(false);
 const batchDeleteSubmitting = ref(false);
 const selectedDocumentKeys = ref<DataTableRowKey[]>([]);
+const rebuildSubmitting = ref(false);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const processingPollTimer = ref<number | null>(null);
 const processingPollInFlight = ref(false);
@@ -113,7 +117,7 @@ const batchDeleteButtonText = computed(() =>
 );
 
 const selectedBatchDeleteTitle = computed(() => `${t('additional.selected')} ${selectedDocumentKeys.value.length} ${t('additional.documents')}`);
-const documentTableScrollX = 1078;
+const documentTableScrollX = computed(() => 982 + (ProductPublicationColumn ? (ProductPublicationColumn.width || 132) : 0));
 const tableScrollbarProps = { trigger: 'none' as const };
 
 const metricCards = computed(() => [
@@ -223,13 +227,25 @@ const columns = computed<DataTableColumns<KnowledgeDocumentItem>>(() => [
     },
   },
   {
-    title: t('legacy.status'),
+    title: t('knowledge.learningStatus'),
     key: 'status',
-    width: 140,
+    width: 124,
     render(row) {
       return h(DocumentStatus, { row, onRetry: () => retryParse(row) });
     },
   },
+  ...(ProductPublicationColumn
+    ? [
+        {
+          title: t(ProductPublicationColumn.titleKey),
+          key: 'publication',
+          width: ProductPublicationColumn.width || 132,
+          render(row: KnowledgeDocumentItem) {
+            return h(ProductPublicationColumn.component, { row, onOpen: () => openDetail(row) });
+          },
+        },
+      ]
+    : []),
   {
     title: t('legacy.updated_at'),
     key: 'updatedAt',
@@ -341,12 +357,16 @@ function uploadStatusType(value: UploadStatus) {
 
 function isProcessingDocument(row: KnowledgeDocumentItem) {
   const activeStatuses = ['queued', 'running'];
+  const pubState = row.publication?.state;
+  const nextPubState = row.publication?.nextState;
   return (
     row.status === 'pending_parse' ||
     activeStatuses.includes(row.parseStatus) ||
     activeStatuses.includes(row.chunkStatus) ||
     activeStatuses.includes(row.indexStatus) ||
-    ['pending', 'queued', 'running'].includes(row.previewStatus)
+    ['pending', 'queued', 'running'].includes(row.previewStatus) ||
+    pubState === 'pending' ||
+    nextPubState === 'pending'
   );
 }
 
@@ -485,11 +505,12 @@ function confirmAction(content: string, options: { title?: string; positiveText?
 }
 
 function confirmDuplicateReplace(filename: string) {
+  const versioning = adminProductUiExtension.knowledgeUploadVersioning;
   return confirmAction(
-    t('additional.a_document_named_already_exists_upload_and_replace_the', { name: filename }),
+    t(versioning?.confirmation || 'additional.a_document_named_already_exists_upload_and_replace_the', { name: filename }),
     {
-      title: t('additional.a_file_with_the_same_name_already_exists'),
-      positiveText: t('additional.upload_and_replace'),
+      title: t(versioning?.title || 'additional.a_file_with_the_same_name_already_exists'),
+      positiveText: t(versioning?.confirm || 'additional.upload_and_replace'),
     },
   );
 }
@@ -619,7 +640,9 @@ async function submitBatchDeleteDocuments() {
   if (!ids.length || batchDeleteSubmitting.value) return;
   batchDeleteSubmitting.value = true;
   try {
-    await Promise.all(ids.map((id) => deleteKnowledgeDocument(id)));
+    for (const id of ids) {
+      await deleteKnowledgeDocument(id);
+    }
     message.success(`${t('legacy.deleted')} ${ids.length} ${t('additional.documents_deleted_and_search_indexes_invalidated')}`);
     selectedDocumentKeys.value = [];
     batchDeleteConfirmVisible.value = false;
@@ -640,6 +663,31 @@ async function retryParse(row: KnowledgeDocumentItem) {
     syncProcessingPoll();
   } catch (error) {
     message.error(readError(error, t('additional.failed_to_relearn')));
+  }
+}
+
+async function rebuildSelectedDocuments() {
+  if (!selectedDocumentKeys.value.length || rebuildSubmitting.value) return;
+  const ids = selectedDocumentKeys.value.map(String);
+  rebuildSubmitting.value = true;
+  let submitted = 0;
+  try {
+    for (const id of ids) {
+      try {
+        await retryKnowledgeDocumentParse(id);
+        submitted += 1;
+      } catch {
+        // Continue with the remaining selected documents.
+      }
+    }
+    message.info(t('knowledgeRag.rebuildSubmitted', { count: submitted }));
+    selectedDocumentKeys.value = [];
+    await reload({ silent: true });
+    syncProcessingPoll();
+  } catch (error) {
+    message.error(readError(error, t('knowledgeRag.rebuildFailed')));
+  } finally {
+    rebuildSubmitting.value = false;
   }
 }
 

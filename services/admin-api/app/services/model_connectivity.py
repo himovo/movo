@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.services.model_test_tls import build_model_test_ssl_context
 
 
-def backend_model_test_events(instance_id: str, main_id: str, prompt: str) -> Iterator[dict[str, object]]:
+def backend_model_test_events(instance_id: str, main_id: str, prompt: str, preview: dict | None = None) -> Iterator[dict[str, object]]:
     base_url = str(settings.backend_base_url or "http://127.0.0.1:8000").rstrip("/")
     path_id = urllib.parse.quote(instance_id, safe="")
     request = urllib.request.Request(
@@ -19,6 +19,7 @@ def backend_model_test_events(instance_id: str, main_id: str, prompt: str) -> It
         data=json.dumps(
             {
                 "main_id": main_id,
+                **({"preview": preview} if preview is not None else {}),
                 "prompt": prompt or "Reply with one short sentence to confirm the connection.",
             },
             ensure_ascii=False,

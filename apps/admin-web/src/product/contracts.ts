@@ -39,14 +39,40 @@ export interface TopicRuleAudienceUiExtension {
   summarize?: (value: unknown) => { key: string; count?: number }
 }
 
+export interface InviteAccessPolicyUiExtension {
+  component: Component
+  createValue: () => unknown
+  validate?: (value: unknown) => string | null
+}
+
+export interface UserLoginAccessPolicyUiExtension {
+  component: Component
+  createValue: () => unknown
+  load: (userId: string) => Promise<unknown>
+  save: (userId: string, value: unknown) => Promise<void>
+  validate?: (value: unknown) => string | null
+}
+
 export interface AdminProductUiExtension {
   extensionId: string
+  messages?: Record<string, { 'zh-CN': string; 'en-US': string }>
   productEditionLabel?: string
   productEditionTagType?: 'default' | 'error' | 'info' | 'success' | 'warning'
   dashboardEditionBadge?: Component
   dashboardBillingActions?: Component
+  headerActions?: Component
   knowledgeDirectoryPermissions?: Component
+  knowledgeDocumentVersions?: Component
+  knowledgeDocumentPublication?: Component
+  knowledgeDocumentPublicationColumn?: {
+    titleKey: string
+    width?: number
+    component: Component
+  }
   knowledgeDocumentPermissions?: Component
+  derivedKnowledgePermissions?: Component
+  knowledgeUploadVersioning?: { confirmation: string; title: string; confirm: string }
+  positionRoleAction?: Component
   shortcutSettingsExtension?: Component
   runtimeSettingsExtension?: Component
   topicRuleAudience?: TopicRuleAudienceUiExtension
@@ -56,6 +82,8 @@ export interface AdminProductUiExtension {
   skillAccess?: ResourceAccessUiExtension
   toolAccess?: ResourceAccessUiExtension
   pluginAccess?: ResourceAccessUiExtension
+  inviteAccessPolicy?: InviteAccessPolicyUiExtension
+  userLoginAccessPolicy?: UserLoginAccessPolicyUiExtension
   menuGroups?: AdminProductMenuGroup[]
   routes?: RouteRecordRaw[]
   settingsLinks?: AdminProductSettingsLink[]

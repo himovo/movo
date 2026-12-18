@@ -170,11 +170,13 @@ class ConversationRepository:
             )
         return samples
 
-    async def create(self, *, tenant_id: str, user_id: str, title: str) -> dict[str, Any]:
+    async def create(self, *, tenant_id: str, user_id: str, title: str, side_parent_id: str | None = None, side_boundary: int = 0, side_recovery: dict | None = None) -> dict[str, Any]:
         now = datetime.utcnow()
         document = {
             "user_id": user_id,
             "main_id": tenant_id,
+            **({"side_parent_id": side_parent_id, "side_origin": True, "side_boundary": side_boundary} if side_parent_id else {}),
+            **({"side_recovery": side_recovery} if side_parent_id and side_recovery else {}),
             "title": (title.strip() or "New Chat")[:160],
             "created_at": now,
             "updated_at": now,
@@ -221,6 +223,21 @@ class ConversationRepository:
         return await self._messages.find_one(
             {"message_id": message_id, "main_id": tenant_id}
         )
+
+    async def recent_reference(self, *, tenant_id: str, conversation_id: str, before_message_id: str):
+        scope = {"main_id": tenant_id, "session_id": ObjectId(conversation_id)}
+        current = await self._messages.find_one({**scope, "message_id": before_message_id}, {"seq": 1})
+        if not current or not current.get("seq"):
+            raise LookupError("Conversation recovery boundary unavailable")
+        cursor = self._messages.find(
+            {**scope, "seq": {"$lt": current["seq"]}, "role": {"$in": ["user", "assistant"]}},
+            {"role": 1, "content": 1, "_id": 0}, sort=[("seq", -1)], limit=48,
+        )
+        rows = await cursor.to_list(length=48)
+        if len(rows) < 48:
+            from .side_reference import append_parent_reference
+            await append_parent_reference(self._sessions, self._messages, tenant_id, scope["session_id"], rows)
+        return rows
 
     async def list_messages(
         self,

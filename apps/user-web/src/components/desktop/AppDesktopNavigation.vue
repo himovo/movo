@@ -28,7 +28,6 @@ defineProps<{
   hasMessages: boolean
   activeTool: DesktopToolTabKind | null
   codeAvailable: boolean
-  browserAvailable: boolean
   workspaces: readonly DshWorkspace[]
   workspacesLoading: boolean
   skillsAvailable: boolean
@@ -53,7 +52,6 @@ const emit = defineEmits<{
   (event: 'worktree', enabled: boolean): void
   (event: 'source-ref', fullRef: string): void
   (event: 'branch-updated', branch: string): void
-  (event: 'open-browser'): void
   (event: 'toggle-code-panel', mode: 'changes' | 'files' | 'terminal'): void
   (event: 'back'): void
   (event: 'navigate', section: DesktopPrimarySection): void
@@ -101,7 +99,6 @@ const emit = defineEmits<{
     :files-available="capabilities.workspaceFiles"
     :terminal-available="capabilities.projectTerminal"
     :code-available="codeAvailable"
-    :browser-available="browserAvailable"
     :workspaces="workspaces"
     :workspaces-loading="workspacesLoading"
     @session-left="emit('session-left', $event)"
@@ -111,7 +108,6 @@ const emit = defineEmits<{
     @worktree="emit('worktree', $event)"
     @source-ref="emit('source-ref', $event)"
     @branch-updated="emit('branch-updated', $event)"
-    @open-browser="emit('open-browser')"
     @toggle-code-panel="emit('toggle-code-panel', $event)"
     @back="emit('back')"
     @toggle-sidebar="emit('toggle-sidebar')"

@@ -10,7 +10,8 @@ import os
 import threading
 from uuid import uuid4
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
+from .task_preparation import prepare_personal
 from pydantic import BaseModel, Field
 
 from .execution_workers import run_script_work
@@ -19,7 +20,7 @@ from .resident_capacity import ResidentCapacity
 from .permit_markers import PermitMarkers
 from .storage_paths import manager_state_root
 from .execution_permit_routes import permit_router
-from .docker_engine import DockerEngine
+from .docker_engine import DockerEngine, ScriptExecutionTimeout
 from .jobs import ScriptJobs
 from .plugin_runtimes import PluginRuntimes
 from .skill_environments import DependencyPreparationError
@@ -39,12 +40,19 @@ async def lifespan(_app: FastAPI):
             await asyncio.sleep(10)
             if _permits is not None:
                 await run_script_work(lambda: _permits.expire(on_expire=plugins().recover_interrupted_owner))
+    async def maintain_pool():
+        while True:
+            await asyncio.to_thread(tasks().pool.refresh)
+            await asyncio.sleep(10)
+
+    maintenance = asyncio.create_task(maintain_pool())
     reaper = asyncio.create_task(reap())
     try:
         yield
     finally:
         reaper.cancel()
-        await asyncio.gather(reaper, return_exceptions=True)
+        maintenance.cancel()
+        await asyncio.gather(reaper, maintenance, return_exceptions=True)
 
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -108,6 +116,10 @@ class ExecuteTaskCallRequest(BaseModel):
     execution_permit: str = Field(default="", max_length=128)
 
 
+class EnvironmentCallRequest(ExecuteTaskCallRequest):
+    digest: str = Field(pattern=r"^(?:[0-9a-f]{64})?$")
+
+
 class CreatePluginRuntimeRequest(BaseModel):
     isolation_key: str = Field(min_length=1, max_length=512)
     personal_space_key: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
@@ -117,6 +129,7 @@ class CreatePluginRuntimeRequest(BaseModel):
 class UpdateSettingsRequest(BaseModel):
     runtime_mode: Literal["on_demand", "forced"] | None = None
     plugin_idle_seconds: int | None = Field(default=None, ge=0, le=604800)
+    resident_capacity: int | None = Field(default=None, ge=1)
     max_pending: int | None = Field(default=None, ge=0, le=100)
     capacity: int | None = Field(default=None, ge=1, le=100)
 
@@ -140,6 +153,7 @@ def health(authorization: str | None = Header(default=None)) -> dict:
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Docker Engine unavailable") from exc
     return {"ok": True, **jobs().status(), **jobs().scheduler.runtime_policy(), **plugins().status(), **_resident_capacity.status(),
+            **(_tasks.pool.status() if _tasks else {}),
             "task_capacity": _tasks.capacity if _tasks is not None else int(os.environ.get("MOVO_SANDBOX_MAX_TASKS", "10"))}
 
 
@@ -161,6 +175,22 @@ def skill_environment_base(authorization: str | None = Header(default=None)) -> 
         engine.client.close()
 
 
+class ReserveCleanRequest(BaseModel):
+    task_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    digest: str = Field(default="", pattern=r"^([0-9a-f]{64})?$")
+
+
+@app.post("/v1/clean-slots/reserve")
+def reserve_clean(payload: ReserveCleanRequest, background: BackgroundTasks, authorization: str | None = Header(default=None)):
+    _authorize(authorization)
+    manager = tasks()
+    if (manager.root / payload.task_id / "personal-space-key").is_file():
+        if manager.pool.limit:
+            background.add_task(prepare_personal, manager, payload.task_id, payload.digest)
+        return {"reserved": False}
+    return {"reserved": manager.pool.reserve(payload.task_id, payload.digest)}
+
+
 @app.post("/v1/script-jobs")
 async def run_script(payload: ExecuteScriptRequest, authorization: str | None = Header(default=None)) -> dict:
     _authorize(authorization)
@@ -174,15 +204,25 @@ async def run_script(payload: ExecuteScriptRequest, authorization: str | None = 
         raise HTTPException(status_code=429, detail=str(exc)) from exc
 
 
+@app.post("/v2/script-task-calls")
+async def run_environment_call(payload: EnvironmentCallRequest, authorization: str | None = Header(default=None)) -> dict:
+    return await run_task_call(payload, authorization)
+
+
 @app.post("/v1/script-task-calls")
 async def run_task_call(payload: ExecuteTaskCallRequest, authorization: str | None = Header(default=None)) -> dict:
     _authorize(authorization)
     try:
-        return await run_script_work(lambda: tasks().execute(payload.task_id, payload.call_id, execution_permit=payload.execution_permit))
+        return await run_script_work(lambda: tasks().execute(payload.task_id, payload.call_id, execution_permit=payload.execution_permit,
+                                                       **({"digest": payload.digest} if isinstance(payload, EnvironmentCallRequest) else {})))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except DependencyPreparationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ScriptExecutionTimeout as exc:
+        raise HTTPException(status_code=504, detail={
+            "code": "SCRIPT_EXECUTION_TIMEOUT", "timeout_seconds": exc.seconds,
+        }) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
 

@@ -163,6 +163,10 @@ const pickStrings = <K extends string>(source: Record<string, any>, keys: readon
   return picked
 }
 
+class SessionLiveReadFailure extends Error {
+  constructor(readonly original: unknown) { super('session_live_read_failed') }
+}
+
 export function startSessionLiveStream(options: SessionLiveStreamOptions): SessionLiveStreamHandle {
   const fetchImpl: typeof fetch = options.fetchImpl || ((input: any, init?: any) => fetch(input, init))
   const sleep = options.sleep || ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
@@ -330,7 +334,9 @@ export function startSessionLiveStream(options: SessionLiveStreamOptions): Sessi
 
     try {
       while (true) {
-        const chunk = await activeReader.read()
+        let chunk: ReadableStreamReadResult<Uint8Array>
+        try { chunk = await activeReader.read() }
+        catch (error) { throw new SessionLiveReadFailure(error) }
         if (chunk.done) break
         if (chunk.value) buffer += decoder.decode(chunk.value, { stream: true })
         let newline = buffer.indexOf('\n')
@@ -366,6 +372,7 @@ export function startSessionLiveStream(options: SessionLiveStreamOptions): Sessi
         } catch {
           controller = null
           if (stopped) break
+          if (reopenRequested) continue
           await waitBeforeRetry()
           continue
         }
@@ -386,7 +393,20 @@ export function startSessionLiveStream(options: SessionLiveStreamOptions): Sessi
           continue
         }
         afterCursor = null
-        const outcome = await readFrames(response.body)
+        let outcome: 'eof' | 'control' | 'revoked'
+        try { outcome = await readFrames(response.body) }
+        catch (error) {
+          controller = null
+          if (!(error instanceof SessionLiveReadFailure)) throw error
+          if (stopped) break
+          if (reopenRequested) continue
+          if (sawProgress) {
+            failureStreak = 0
+            sawProgress = false
+          }
+          await waitBeforeRetry()
+          continue
+        }
         controller = null
         if (sawProgress) {
           failureStreak = 0

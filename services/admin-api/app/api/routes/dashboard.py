@@ -8,6 +8,7 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, Header
 
 from app.api.dashboard_messages import localize_dashboard_todos
+from app.core.report_capacity import report_slot
 from app.api.deps import get_current_admin_user
 from app.core.db import get_db
 from app.core.product_edition import billing_enabled, is_community_organization, member_limit
@@ -66,7 +67,7 @@ async def _billing(db: Any, main_id: str, current_user: dict[str, Any]) -> dict[
     }
 
 
-async def _usage_metrics(db: Any, main_id: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+async def compute_metrics(db: Any, main_id: str) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     since = now - timedelta(days=1)
     match = {"main_id": main_id, "created_at": {"$gte": since}}
@@ -110,7 +111,7 @@ async def _usage_metrics(db: Any, main_id: str) -> tuple[dict[str, Any], list[di
                 }
             },
         ]
-    ).to_list(length=1000)
+    ).to_list(length=None)
 
     total_calls = 0
     failed_calls = 0
@@ -152,6 +153,30 @@ async def _usage_metrics(db: Any, main_id: str) -> tuple[dict[str, Any], list[di
         active_depts = await db[USER_ORG_REL_COLLECTION].distinct("org_id", {"main_id": main_id, "user_id": {"$in": list(active_users)}})
         active_dept_count = len([item for item in active_depts if str(item or "").strip()])
 
+    avg_duration = int(duration_sum / timed_calls) if timed_calls else 0
+    return {
+        "calls24h": total_calls,
+        "tokens24h": total_tokens,
+        "costs24hByCurrency": serialize_costs(costs),
+        "pricedCalls24hByCurrency": priced_calls,
+        "unpricedCalls24h": unpriced_calls,
+        "activeUsers24h": len(active_users),
+        "activeDepartments24h": active_dept_count,
+        "failedCalls24h": failed_calls,
+        "successRate24h": round(((total_calls - failed_calls) / total_calls) * 100, 2) if total_calls else None,
+        "avgDurationMs24h": avg_duration,
+        "lastCalledAt": _fmt_time(last_called_at),
+    }
+
+
+async def _usage_metrics(db: Any, main_id: str):
+    from app.product.extensions import get_admin_product_extension
+
+    reader = get_admin_product_extension().dashboard_metrics_reader
+    metrics = await reader(db, main_id) if reader else None
+    if metrics is None:
+        metrics = await compute_metrics(db, main_id)
+    usage_coll = db[TOKEN_USAGE_COLLECTION]
     recent_rows = (
         await usage_coll.find({"main_id": main_id})
         .sort([("created_at", -1), ("end_time", -1)])
@@ -160,23 +185,7 @@ async def _usage_metrics(db: Any, main_id: str) -> tuple[dict[str, Any], list[di
     )
 
     recent_activity = await _format_recent_activity(db, main_id, recent_rows)
-    avg_duration = int(duration_sum / timed_calls) if timed_calls else 0
-    return (
-        {
-            "calls24h": total_calls,
-            "tokens24h": total_tokens,
-            "costs24hByCurrency": serialize_costs(costs),
-            "pricedCalls24hByCurrency": priced_calls,
-            "unpricedCalls24h": unpriced_calls,
-            "activeUsers24h": len(active_users),
-            "activeDepartments24h": active_dept_count,
-            "failedCalls24h": failed_calls,
-            "successRate24h": round(((total_calls - failed_calls) / total_calls) * 100, 2) if total_calls else None,
-            "avgDurationMs24h": avg_duration,
-            "lastCalledAt": _fmt_time(last_called_at),
-        },
-        recent_activity,
-    )
+    return metrics, recent_activity
 
 
 async def _format_recent_activity(db: Any, main_id: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -300,7 +309,7 @@ def _todos(metrics: dict[str, Any], assets: dict[str, Any]) -> list[dict[str, st
     return items[:6]
 
 
-@router.get("/overview")
+@router.get("/overview", dependencies=[Depends(report_slot)])
 async def overview(current_user: dict = Depends(get_current_admin_user), accept_language: str | None = Header(default=None)) -> dict[str, Any]:
     main_id = str(current_user.get("main_id") or "default")
     db = get_db()

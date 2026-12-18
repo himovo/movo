@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 import shutil
 import subprocess
 from copy import copy
@@ -12,13 +13,14 @@ from app.core.config import settings
 def find_soffice() -> str:
     if settings.libreoffice_bin:
         return settings.libreoffice_bin
+    # Prefer the installed macOS application over development-tool PATH shims.
+    mac_path = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
+    if sys.platform == "darwin" and mac_path.exists() and mac_path.is_file():
+        return str(mac_path)
     for command in ("soffice", "libreoffice"):
         path = shutil.which(command)
         if path:
             return path
-    mac_path = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
-    if mac_path.exists() and mac_path.is_file():
-        return str(mac_path)
     raise RuntimeError("LibreOffice executable not found")
 
 
@@ -153,6 +155,8 @@ def _prepare_spreadsheet_for_pdf_preview(source_path: Path, output_dir: Path) ->
 
 
 def _normalize_spreadsheet_preview_layout(sheet: Any, max_row: int, max_column: int) -> None:
+    from openpyxl.utils import get_column_letter
+
     # The generated PDF is used as an evidence locator, not as a print-ready
     # workbook. Normalize a temporary copy so rows stay in a grid-like preview
     # instead of expanding long wrapped cells across many PDF pages.
@@ -172,7 +176,7 @@ def _normalize_spreadsheet_preview_layout(sheet: Any, max_row: int, max_column: 
             )
 
     for col_idx in range(1, max_column + 1):
-        column_letter = sheet.cell(row=1, column=col_idx).column_letter
+        column_letter = get_column_letter(col_idx)
         column_dimension = sheet.column_dimensions[column_letter]
         if column_dimension.hidden:
             continue

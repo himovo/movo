@@ -1,12 +1,24 @@
+import { executionHostRows } from '../desktop-native/execution-host.mjs'
 import { resolve } from 'node:path'
 
+import { buildDesktopNativeHostRows } from '../desktop-native/cua-platform-overlay.mjs'
+import { buildDesktopNativePresetRow } from '../desktop-native/desktop-native-preset.mjs'
 import { planOverlayRows } from './overlay-planner.mjs'
 import { NATIVE_COMPACTION_CONFIG } from './compaction-config.mjs'
 
 export const ASKAI_DSH_HOST_OVERLAY_VERSION = 'askai-dsh-host-v2'
 export const ASKAI_ENTERPRISE_PRESET_ID = 'askai-enterprise'
 
-function hostRows({ askaiPresetRoot, shippedPresetRoot, storageDomainRoot, hostFeatures, declarativePresets, pluginWeb }) {
+function hostRows({
+  askaiPresetRoot,
+  shippedPresetRoot,
+  storageDomainRoot,
+  hostFeatures,
+  declarativePresets,
+  pluginWeb,
+  desktopNative, desktopCode, sshTarget,
+}) {
+  const nativeRows = buildDesktopNativeHostRows(desktopNative)
   return [
     ...(declarativePresets ? [] : [{
       id: 'agent-presets',
@@ -51,7 +63,10 @@ function hostRows({ askaiPresetRoot, shippedPresetRoot, storageDomainRoot, hostF
           { id: 'tool-present', name: '@deepseek-ai/dsh-tool-present', config: { maxFiles: 8 } },
         ],
       },
-    }] : []),
+    }, buildDesktopNativePresetRow({
+      askaiPresetRoot,
+      windowsCua: nativeRows.some(row => row.id === 'cua-win32'),
+    })] : []),
     ...(hostFeatures.subagentModelSelection
       ? [{
           id: 'subagent-model-selection-settings',
@@ -70,6 +85,13 @@ function hostRows({ askaiPresetRoot, shippedPresetRoot, storageDomainRoot, hostF
       config: { backend: 'json' },
     },
     { id: 'workspace', name: '@deepseek-ai/dsh-workspace' },
+    ...executionHostRows(sshTarget),
+    ...((desktopNative?.enabled || desktopCode) ? [
+      { id: 'office-kit', name: '@deepseek-ai/dsh-office-kit',
+        config: { outputDirectory: resolve(storageDomainRoot, 'office-kit', 'outputs') } },
+      { id: 'skill-office', name: '@deepseek-ai/dsh-skill-office', config: { pythonEnvironment: 'user' } },
+    ] : []),
+    ...nativeRows,
     ...(pluginWeb ? [{
       id: 'plugin-web-startup',
       name: new URL('./web-startup-compat.mjs', import.meta.url).href,
@@ -89,6 +111,17 @@ function hostRows({ askaiPresetRoot, shippedPresetRoot, storageDomainRoot, hostF
   ]
 }
 
+// Cordis replaces the whole config on each patch. Preserve the effective
+// upstream settings, including whichever fetch provider the profile selects.
+function webConfig(patches) {
+  let config
+  for (const patch of patches) {
+    const web = patch.insert?.find(row => row.id === 'web') ?? (patch.id === 'web' ? patch : null)
+    if (web?.config) config = web.config
+  }
+  return config
+}
+
 export function buildAskaiHostOverlay({
   storageRoot,
   durableStorageRoot,
@@ -96,10 +129,13 @@ export function buildAskaiHostOverlay({
   shippedPresetRoot = askaiPresetRoot,
   declarativePresets = false,
   webSearchProvider,
+  profilePatches = [],
   occupiedIds = new Set(),
   hostFeatures = { subagentModelSelection: false },
   pluginWeb = false,
   pluginModelName,
+  desktopNative, desktopCode, sshTarget,
+  ptcLaunch,
 }) {
   const sessionRoot = resolve(storageRoot)
   const runtimeHome = resolve(storageRoot, 'dsh-home')
@@ -111,10 +147,19 @@ export function buildAskaiHostOverlay({
     hostFeatures,
     declarativePresets,
     pluginWeb,
+    desktopNative, desktopCode, sshTarget,
   })
+  const nativeRows = buildDesktopNativeHostRows(desktopNative)
   return [
     ...(declarativePresets ? [{ id: 'agent-preset-registry', config: { default: ASKAI_ENTERPRISE_PRESET_ID } }] : []),
     { id: 'hmr', disabled: true },
+    {
+      id: 'ptc-runtime',
+      config: {
+        executionMode: 'persistent-in-memory',
+        ...(ptcLaunch ? { launch: ptcLaunch } : {}),
+      },
+    },
     // ASKAI owns the durable conversation title in its enterprise database.
     // Keep DSH's title service/API, but do not pay for a second first-prompt LLM
     // title that has no authoritative consumer in this deployment.
@@ -136,7 +181,7 @@ export function buildAskaiHostOverlay({
     ] : []),
     { id: 'attachment-local', config: { dshHome: runtimeHome } },
     ...(webSearchProvider
-      ? [{ id: 'web', config: { searchProvider: webSearchProvider } }]
+      ? [{ id: 'web', config: { ...webConfig(profilePatches), searchProvider: webSearchProvider } }]
       : []),
     ...planOverlayRows(rows, occupiedIds),
   ]

@@ -114,6 +114,11 @@ class SkillLifecycleService:
             raise SkillLifecycleError("skill_publish_invalid", "Skill name is required")
         current_version = str(row.get("published_version") or "")
         next_version = self._normalize_version(version) if version else self._next_version(current_version)
+        from app.product.operations import guard_operation
+        await guard_operation('skill.publish.requested', main_id=tenant_id, user_id=user_id,
+            resource={'id': skill_id, 'name': str(draft.get('name') or ''), 'scope': 'personal',
+                      'version': next_version, 'digest': self._digest(self._snapshot(draft)), 'owner': str(user_id)},
+            payload={'content': self._snapshot(draft), 'version': next_version, 'releaseNotes': release_notes})
         existing = await db[RELEASE_COLLECTION].find_one({
             "main_id": tenant_id, "skill_id": skill_id, "version": next_version,
         })

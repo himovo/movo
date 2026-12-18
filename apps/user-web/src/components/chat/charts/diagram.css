@@ -1,0 +1,21 @@
+.assistant-diagram { --diagram-bg:#fff; --diagram-ink:#334155; --diagram-muted:#64748b; --diagram-border:#dbe3ee; --diagram-hover:#e2e8f0; margin:16px 0; min-width:0; max-width:100%; border:1px solid var(--diagram-border); border-radius:10px; background:var(--diagram-bg); color:var(--diagram-ink); overflow:hidden; }
+html.theme-dark .assistant-diagram { --diagram-bg:#111827; --diagram-ink:#e2e8f0; --diagram-muted:#a8b7ca; --diagram-border:#334155; --diagram-hover:#253044; }
+.assistant-diagram:fullscreen, .assistant-diagram.is-overlay { display:flex; flex-direction:column; width:100vw; max-width:none; height:100dvh; margin:0; border:0; border-radius:0; }
+.assistant-diagram.is-overlay { position:fixed; inset:0; z-index:200; }
+.assistant-diagram .diagram-body { position:relative; min-height:280px; }
+.assistant-diagram.is-fullscreen .diagram-body { flex:1; min-height:0; }
+.assistant-diagram .diagram-target { height:360px; padding:12px; }
+.assistant-diagram.is-fullscreen .diagram-target { height:100%; }
+.assistant-diagram .diagram-surface { width:100%; height:100%; }
+.assistant-diagram .diagram-target.is-mermaid { height:auto; min-height:220px; overflow:auto; }
+.assistant-diagram .diagram-mermaid { display:flex; justify-content:center; }
+.assistant-diagram .diagram-mermaid svg { max-width:100%; height:auto; }
+.assistant-diagram .diagram-status { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:12px; margin:0; padding:20px; color:var(--diagram-muted); background:var(--diagram-bg); text-align:center; font:13px/1.6 system-ui,sans-serif; }
+.assistant-diagram .diagram-status button { padding:4px 12px; border:1px solid var(--diagram-border); border-radius:6px; }
+.assistant-diagram .diagram-source { padding:8px 12px; border-top:1px solid var(--diagram-border); max-height:260px; overflow:auto; }
+.assistant-diagram .diagram-source button { font-size:12px; color:var(--diagram-muted); }
+.assistant-diagram .diagram-source pre { margin:6px 0; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--diagram-bg); color:var(--diagram-ink); font-size:12px; }
+.assistant-diagram .diagram-source code { color:inherit; background:transparent; padding:0; }
+.assistant-diagram .diagram-action-error { padding:8px 12px; color:var(--diagram-ink); font-size:12px; }
+.assistant-diagram .diagram-surface table { width:100%; color:var(--diagram-ink); }
+@media(max-width:480px) { .assistant-diagram .diagram-toolbar { gap:0; padding:4px; } .assistant-diagram .diagram-toolbar button { padding:5px; font-size:11px; } }

@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { updateUserProfile, uploadUserAvatar, type UserProfile } from '../api/auth'
 import { t } from '../composables/i18n'
+import ChangePasswordForm from './ChangePasswordForm.vue'
 
 const props = defineProps<{
   open: boolean
@@ -15,6 +16,7 @@ const emit = defineEmits<{
 }>()
 
 const name = ref('')
+const changingPassword = ref(false)
 const errorMessage = ref('')
 const isSaving = ref(false)
 const isUploading = ref(false)
@@ -24,6 +26,7 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return
+    changingPassword.value = false
     name.value = String(props.profile?.name || '').replace(/^1[3-9]\d{9}$/, '')
     errorMessage.value = ''
   },
@@ -79,7 +82,7 @@ async function handleSave() {
 
 <template>
   <div v-if="open" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 p-4" @click.self="emit('close')">
-    <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+    <div class="max-h-[calc(100dvh-32px)] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
       <div class="flex items-center justify-between">
         <div>
           <h2 class="text-lg font-semibold text-slate-900">{{ t('profile.modal_title') }}</h2>
@@ -131,6 +134,13 @@ async function handleSave() {
           {{ isSaving ? t('profile.saving') : t('profile.save_btn') }}
         </button>
       </form>
+      <div class="mt-5 border-t border-slate-200 pt-4">
+        <button v-if="!changingPassword" type="button" class="text-sm font-medium text-blue-600" @click="changingPassword = true">{{ t('password.title') }}</button>
+        <template v-else>
+          <h3 class="text-sm font-semibold text-slate-900">{{ t('password.title') }}</h3>
+          <ChangePasswordForm :token="token" @cancel="changingPassword = false" @changed="emit('close')" />
+        </template>
+      </div>
     </div>
   </div>
 </template>

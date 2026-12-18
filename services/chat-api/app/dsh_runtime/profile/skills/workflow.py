@@ -95,6 +95,16 @@ def compile_workflow_body(
                 "The sandbox provides the current user message as `inputs['user_text']`; "
                 "do not prepend the Skill path or reconstruct that text from tool data."
             )
+        if node_type == "browser_automation":
+            line += (
+                "\n   - In Desktop Native sessions, prefer DSH embedded browser tools (`mcp__chrome-devtools-mcp__*`) "
+                "and pause with `ask_user_question` when login, QR verification, CAPTCHA, or irreversible confirmation is needed."
+            )
+        if node_type == "computer_use":
+            line += (
+                "\n   - Use DSH native Computer Use (`cua` inside persistent `run_code`) to inspect application AX state, "
+                "capture screenshots, and verify outcomes after each action."
+            )
         if node_type == "review_check":
             config = resolved_review_config(nodes, index - 1)
             if str(config.get("outputMode") or "report") in {"annotated_docx", "both"}:

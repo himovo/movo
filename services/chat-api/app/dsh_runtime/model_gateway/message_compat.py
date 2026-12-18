@@ -103,3 +103,13 @@ def normalize_tool_history(messages: list[dict[str, Any]]) -> list[dict[str, Any
     if pending:
         discard_pending()
     return output
+
+
+def collect_tool_images(output: list[dict[str, Any]], call_id: str, content: Any) -> None:
+    """Keep images tied to their tool call for text-only tool response formats."""
+    if not isinstance(content, list):
+        return
+    images = [item for item in content if isinstance(item, dict) and item.get("type") == "image_url"]
+    if images:
+        output.append({"type": "text", "text": f"Tool output images for call {call_id}:"})
+        output.extend(images)

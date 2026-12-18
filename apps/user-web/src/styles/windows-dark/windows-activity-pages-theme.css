@@ -1,68 +1,84 @@
-/* Windows-only dark user-web styles. */
+/* Shared desktop and non-Windows web activity surfaces. */
 /* Scheduled tasks and usage retain light-only scoped colors upstream. */
-html.platform-desktop.theme-dark .app-shell :is(.tasks-page, .usage-page) {
+html.theme-dark:not(.platform-windows) .usage-page button:not(:disabled):is(:hover, :focus-visible) {
+  background-color: #294361;
+}
+
+html.theme-dark:not(.platform-windows) .usage-page button:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+html.theme-dark:not(.platform-windows) .usage-page .text-amber-600 {
+  color: #fbd38d;
+}
+
+html.theme-dark:not(.platform-windows) .usage-page .text-rose-600 {
+  color: #ffb4c3;
+}
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell :is(.tasks-page, .usage-page) {
   background: #111b2b !important;
   color: #e5eefb !important;
 }
 
-html.platform-desktop.theme-dark .app-shell :is(.tasks-header, .usage-header, .tasks-page .shell-card, .tasks-page .task-card, .usage-list-card) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell :is(.tasks-header, .usage-header, .tasks-page .shell-card, .tasks-page .task-card, .usage-list-card) {
   background: #1a2940 !important;
   border-color: #3d5574 !important;
   color: #e5eefb !important;
 }
 
-html.platform-desktop.theme-dark .app-shell :is(.tasks-header, .usage-header) h1,
-html.platform-desktop.theme-dark .app-shell .tasks-page :is(.card-title, .empty-title),
-html.platform-desktop.theme-dark .app-shell .usage-page :is(.text-slate-900, .text-slate-950) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell :is(.tasks-header, .usage-header) h1,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .tasks-page :is(.card-title, .empty-title),
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .usage-page :is(.text-slate-900, .text-slate-950) {
   color: #f1f6ff !important;
 }
 
-html.platform-desktop.theme-dark .app-shell .tasks-page :is(.card-time, .card-desc, .card-meta, .meta-item, .card-switch-label, .empty-desc),
-html.platform-desktop.theme-dark .app-shell .usage-page :is(.usage-header p, .usage-updated, .text-slate-500, .text-slate-400) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .tasks-page :is(.card-time, .card-desc, .card-meta, .meta-item, .card-switch-label, .empty-desc),
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .usage-page :is(.usage-header p, .usage-updated, .text-slate-500, .text-slate-400) {
   color: #b2c5dd !important;
 }
 
-html.platform-desktop.theme-dark .app-shell .tasks-page :is(.task-card-disabled, .empty-shell, .card-switch) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .tasks-page :is(.task-card-disabled, .empty-shell, .card-switch) {
   background: #182639 !important;
   border-color: #3d5574 !important;
 }
 
-html.platform-desktop.theme-dark .app-shell .tasks-page .empty-visual span {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .tasks-page .empty-visual span {
   background: #29415f !important;
   color: #c4dcff !important;
 }
 
-html.platform-desktop.theme-dark .app-shell .tasks-page .task-card:hover {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .tasks-page .task-card:hover {
   background: #243b59 !important;
   border-color: #6e9bd7 !important;
 }
 
-html.platform-desktop.theme-dark .app-shell .usage-page .usage-content > div:first-child .bg-white {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .usage-page .usage-content > div:first-child .bg-white {
   background: #1a2940 !important;
   border-color: #3d5574 !important;
   box-shadow: none !important;
 }
 
-html.platform-desktop.theme-dark .app-shell .usage-page .bg-slate-900 {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .usage-page .bg-slate-900 {
   background: #243c5e !important;
   border-color: #567ba9 !important;
 }
 
-html.platform-desktop.theme-dark .app-shell .usage-page :is(thead, tbody),
-html.platform-desktop.theme-dark .app-shell .usage-page tbody tr {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .usage-page :is(thead, tbody),
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .usage-page tbody tr {
   background: #1a2940 !important;
   border-color: #344b69 !important;
 }
 
-html.platform-desktop.theme-dark .app-shell .usage-page thead {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .usage-page thead {
   background: #213650 !important;
 }
 
-html.platform-desktop.theme-dark .app-shell .usage-page tbody tr:hover {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell .usage-page tbody tr:hover {
   background: #294361 !important;
 }
 
-html.platform-desktop.theme-dark .app-shell :is(.tasks-page, .usage-page) :is(.n-input, .n-base-selection) {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-shell :is(.tasks-page, .usage-page) :is(.n-input, .n-base-selection) {
   --n-color: #13233a !important;
   --n-color-active: #13233a !important;
   --n-text-color: #edf4ff !important;

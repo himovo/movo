@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -38,6 +39,9 @@ export async function resolveDshInstallation() {
     throw new Error('@deepseek-ai/dsh-base does not declare dsh.bundle.patch')
   }
   const webAppManifestPath = requireFromDsh.resolve('@deepseek-ai/dsh-web-app/package.json')
+  const requireFromWebApp = createRequire(realpathSync(webAppManifestPath))
+  const requireFromBase = createRequire(realpathSync(baseManifestPath))
+  const fallbackResolvers = [requireFromDsh, requireFromBase, requireFromWebApp, requireFromHost]
   const webAppManifest = await readManifest(webAppManifestPath)
   const declaredWebPatches = webAppManifest?.dsh?.bundle?.patch
   const webAppPatches = (Array.isArray(declaredWebPatches) ? declaredWebPatches : [declaredWebPatches])
@@ -65,19 +69,29 @@ export async function resolveDshInstallation() {
     webAppPatchPaths: webAppPatches.map(patch => join(dirname(webAppManifestPath), patch)),
     shippedPresetRoot,
     resolveDependency(specifier) {
-      return requireFromDsh.resolve(specifier)
+      let lastError
+      for (const resolver of fallbackResolvers) {
+        try {
+          return resolver.resolve(specifier)
+        } catch (error) {
+          lastError = error
+        }
+      }
+      throw lastError
     },
     canResolveDependency(specifier) {
-      try {
-        requireFromDsh.resolve(specifier)
-        return true
-      } catch (error) {
-        if (
-          error?.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED'
-          || error?.code === 'MODULE_NOT_FOUND'
-        ) return false
-        throw error
+      for (const resolver of fallbackResolvers) {
+        try {
+          resolver.resolve(specifier)
+          return true
+        } catch (error) {
+          if (
+            error?.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED'
+            && error?.code !== 'MODULE_NOT_FOUND'
+          ) throw error
+        }
       }
+      return false
     },
   })
 }

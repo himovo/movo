@@ -1,7 +1,7 @@
 // Web implementation of the platform adapter.
 // Desktop-only features are stubbed or proxied to localStorage.
 
-import type { AgentStatus, BrowserBounds, BrowserOwner, BrowserPreviewFrame, BrowserPurpose, DesktopUpdateState, DshCodeSession, DshDirectoryEntry, DshExecutionEvent, DshFileDiff, DshFilePreview, DshGitCommitResult, DshGitPushResult, DshPendingApproval, DshTaskChangeSet, DshTaskFileDiff, DshTerminalEvent, DshWorkspace, DshWorkspaceInspection, DshWorkspaceSummary, EmbeddedBrowserState, EnterpriseConnectionResult, PlatformCapabilities, SaveResult, Settings } from './types'
+import type { BrowserPurpose, DesktopUpdateState, DshCodeSession, DshDirectoryEntry, DshExecutionEvent, DshFileDiff, DshFilePreview, DshGitCommitResult, DshGitPushResult, DshPendingApproval, DshTaskChangeSet, DshTaskFileDiff, DshTerminalEvent, DshWorkspace, DshWorkspaceInspection, DshWorkspaceSummary, EnterpriseConnectionResult, PlatformCapabilities, SaveResult, Settings } from './types'
 import { detectSystemLocale } from '../composables/i18n'
 import { getBrowserTimezone } from '../composables/appTimezone'
 
@@ -10,7 +10,7 @@ const LS_KEY = 'askai.settings'
 const DEFAULTS: Settings = {
   service_url: '',
   server_configured: true,
-  backend_url: '',            // empty → use the page's own origin for API calls
+  backend_url: '',
   agent_ws_url: '',
   user_id: '',
   auth_token: '',
@@ -30,8 +30,7 @@ export function onDesktopCompatibilityState(_listener: (state: import('./types')
 
 export const capabilities: PlatformCapabilities = {
   isDesktop: false,
-  localAgentControl: false,
-  localSettings: true,        // we still persist UI settings to localStorage
+  localSettings: true,
   embeddedBrowser: false,
   managedDownloads: false,
   localDshRuntime: false,
@@ -57,20 +56,6 @@ export async function updateSettings(next: Settings): Promise<Settings> {
   return next
 }
 
-// There is no local agent on the Web — always report "not running".
-export async function getAgentStatus(): Promise<AgentStatus> {
-  return { running: false, ws_url: '', user_id: '', local_control_url: '', local_control_token: '' }
-}
-
-export async function startAgent(): Promise<AgentStatus> {
-  throw new Error('local agent is only available in the desktop app')
-}
-export async function stopAgent(): Promise<AgentStatus> {
-  throw new Error('local agent is only available in the desktop app')
-}
-export async function restartAgent(): Promise<AgentStatus> {
-  throw new Error('local agent is only available in the desktop app')
-}
 const WEB_UPDATE_STATE: DesktopUpdateState = { phase: 'disabled', current_version: '' }
 export async function getDesktopUpdateState() { return { ...WEB_UPDATE_STATE } }
 export async function checkDesktopUpdate() { return { ...WEB_UPDATE_STATE } }
@@ -85,13 +70,15 @@ export async function listDshWorkspaceBranches(_workspaceId: string, _modelId?: 
 export async function switchDshWorkspaceBranch(_workspaceId: string, _fullRef: string, _modelId?: string): Promise<import('./types').DshGitBranchSnapshot> { throw new Error('local Git branches are only available in the desktop app') }
 export async function createDshWorkspaceBranch(_workspaceId: string, _name: string, _sourceRef = 'HEAD', _modelId?: string): Promise<import('./types').DshGitBranchSnapshot> { throw new Error('local Git branches are only available in the desktop app') }
 export async function createDshCodeSession(_workspaceId: string, _draftId: string, _title: string, _modelId?: string, _useWorktree?: boolean, _sourceRef?: string, _permissionMode?: import('./types').CodePermissionMode): Promise<DshCodeSession> { throw new Error('local Code execution is only available in the desktop app') }
-export async function sendDshCodeTurn(_sessionId: string, _text: string, _permissionMode?: import('./types').CodePermissionMode, _selectedSkillId?: string): Promise<{ accepted: boolean; messageId: string }> { throw new Error('local Code execution is only available in the desktop app') }
+export async function sendDshCodeTurn(_sessionId: string, _text: string, _permissionMode?: import('./types').CodePermissionMode, _selectedSkillId?: string, _attachments?: Array<{ name: string; mediaType: string; data: Uint8Array }>, reasoningLevel?: string): Promise<{ accepted: boolean; messageId: string }> { throw new Error('local Code execution is only available in the desktop app') }
 export async function openDshPresentedFile(_sessionId: string, _artifactId: string): Promise<{ opened: boolean }> { throw new Error('Local artifacts are only available in the desktop app') }
 export async function saveDshPresentedFile(_sessionId: string, _artifactId: string): Promise<{ saved: boolean }> { throw new Error('Local artifacts are only available in the desktop app') }
 export async function readDshPresentedText(_sessionId: string, _artifactId: string): Promise<{ text: string; filename: string }> { throw new Error('Local artifacts are only available in the desktop app') }
 export async function openDshCodePermissionConfig(): Promise<string> { throw new Error('Code permission config is only available in the desktop app') }
 export async function validateDshCodePermissionConfig(): Promise<string> { throw new Error('Code permission config is only available in the desktop app') }
-export async function attachDshCodeConversation(_conversationId: string): Promise<DshCodeSession | null> { return null }
+export function codeHistory(_id: string, _tasks: string[]): Promise<{ sessionId: string; changes: DshTaskChangeSet[] } | null> | undefined { return undefined }
+export async function historyPreset(_id: string): Promise<string | null> { return null }
+export async function attachDshCodeConversation(_conversationId: string, _model?: string, _prepare?: boolean): Promise<DshCodeSession | null> { return null }
 export async function cancelDshCodeTurn(_sessionId: string): Promise<import('./types').DshTurnCancelResult> { throw new Error('local Code execution is only available in the desktop app') }
 export async function subscribeDshCodeEvents(_sessionId: string, _after?: number): Promise<{ subscribed: boolean }> { throw new Error('local Code execution is only available in the desktop app') }
 export async function unsubscribeDshCodeEvents(_sessionId: string) { return { unsubscribed: true } }
@@ -116,33 +103,6 @@ export async function decideDshCodeApproval(_sessionId: string, _approvalId: str
 export async function listDshCodeQuestions(_sessionId: string): Promise<import('./types').DshPendingQuestion[]> { return [] }
 export async function answerDshCodeQuestion(_sessionId: string, _questionId: string, _answers: import('./types').DshQuestionAnswer[]): Promise<{ answered: boolean }> { throw new Error('local Code questions are only available in the desktop app') }
 
-const EMPTY_BROWSER: EmbeddedBrowserState = {
-  session_id: 'default',
-  active: false, visible: false, purpose: 'automation', owner: 'agent', url: '', title: '',
-  loading: false, canGoBack: false, canGoForward: false, controllable: false,
-  active_tab_id: '', tabs: [],
-}
-export async function getEmbeddedBrowserState() { return { ...EMPTY_BROWSER } }
-export async function captureEmbeddedBrowserPreview(_sessionId: string): Promise<BrowserPreviewFrame | null> { return null }
-export async function selectEmbeddedBrowserSession(_sessionId: string) {}
-export async function activateEmbeddedBrowserSession(_sessionId: string) {}
-export async function attachEmbeddedBrowserSurface(_surfaceId: string, _sessionId: string) {}
-export async function showEmbeddedBrowserSurface(_surfaceId: string) {}
-export async function hideEmbeddedBrowserSurface(_surfaceId: string) {}
-export async function setEmbeddedBrowserSurfaceBounds(_surfaceId: string, _bounds: BrowserBounds) {}
-export async function showEmbeddedBrowser() {}
-export async function hideEmbeddedBrowser() {}
-export async function setEmbeddedBrowserBounds(_bounds: BrowserBounds) {}
-export async function openEmbeddedBrowser(_url: string, _purpose: BrowserPurpose) {}
-export async function navigateEmbeddedBrowserHistory(_direction: 'back' | 'forward') {}
-export async function reloadEmbeddedBrowser() {}
-export async function createEmbeddedBrowserTab(_url?: string) {}
-export async function selectEmbeddedBrowserTab(_tabId: string) {}
-export async function closeEmbeddedBrowserTab(_tabId: string) {}
-export async function setEmbeddedBrowserOwner(_owner: BrowserOwner) {}
-export function onEmbeddedBrowserState(_listener: (state: EmbeddedBrowserState) => void) { return () => {} }
-export function onEmbeddedBrowserLayoutRequest(_listener: () => void) { return () => {} }
-
 export async function openResource(url: string, _purpose?: BrowserPurpose | 'external') {
   window.open(url, '_blank', 'noopener,noreferrer')
 }
@@ -159,3 +119,7 @@ export async function saveBytes(filename: string, bytes: Uint8Array): Promise<Sa
   URL.revokeObjectURL(url)
   return { saved: true }
 }
+
+export function desktopProjectSnapshot(_identity: string, _token: string): Promise<{ bindings: import('../api/sessions').DesktopProject[]; workspaces: DshWorkspace[] }> | undefined { return undefined }
+export async function relocateProject(_id: string): Promise<DshWorkspace | null> { return null }
+export async function prewarmDshWorkspace(_id: string, _model: string): Promise<void> {}

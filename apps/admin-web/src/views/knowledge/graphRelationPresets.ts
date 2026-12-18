@@ -1,0 +1,2 @@
+/** Enterprise relationship presets; kept in sync with both service catalogs by contract tests. */
+export const graphRelationPresets = ['IS_A', 'PART_OF', 'REQUIRES', 'USES', 'APPLIES_TO', 'PROVIDES', 'MANAGED_BY', 'CREATED_BY', 'LOCATED_IN', 'PRECEDES', 'CONFLICTS_WITH', 'EQUIVALENT_TO', 'RESPONSIBLE_FOR', 'PARTICIPATES_IN', 'EXECUTED_BY', 'REQUIRES_APPROVAL_BY', 'MAINTAINED_BY', 'SUPERSEDES', 'OWNED_BY', 'INTEGRATES_WITH', 'PROHIBITS', 'CAUSES', 'MITIGATES', 'ADDRESSES', 'COLLABORATES_WITH', 'COLLEAGUE_OF', 'SIMILAR_TO'];

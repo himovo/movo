@@ -398,28 +398,34 @@ def test_internal_capability_uses_trusted_turn_scope_and_argument_aware_approval
         publish_request = read_request.model_copy(update={
             "actionId": "browser-publish", "idempotencyKey": "browser-publish", "arguments": {"operation": "publish"},
         })
-        assert await service.request_approval(ApprovalAskRequest(
-            profileVersion="profile-a", sessionId="session-a", toolName="browser_task",
-            actionId="browser-publish", arguments={"operation": "publish"}, timeoutSeconds=2,
-        ), claims) == "allowed-once"
-        assert "browser-publish" not in repo.approvals
-        assert (await service.execute(publish_request, claims)).status == "succeeded"
+        async def approve_operation(action_id, operation):
+            pending = asyncio.create_task(service.request_approval(ApprovalAskRequest(
+                profileVersion="profile-a", sessionId="session-a", toolName="browser_task",
+                actionId=action_id, arguments={"operation": operation}, timeoutSeconds=2,
+            ), claims))
+            try:
+                for _ in range(100):
+                    if action_id in repo.approvals:
+                        break
+                    await asyncio.sleep(0)
+                assert repo.approvals[action_id].status == "pending"
+                assert not pending.done()
+                await service.decide(action_id, decision="approved", actor_id="user-a", tenant_id="tenant-a")
+                assert await pending == "allowed-once"
+            finally:
+                if not pending.done():
+                    pending.cancel()
+                    await asyncio.gather(pending, return_exceptions=True)
 
+        await approve_operation("browser-publish", "publish")
+        assert (await service.execute(publish_request, claims)).status == "succeeded"
         second_publish = publish_request.model_copy(update={
             "actionId": "browser-publish-2", "idempotencyKey": "browser-publish-2",
         })
-        assert await service.request_approval(ApprovalAskRequest(
-            profileVersion="profile-a", sessionId="session-a", toolName="browser_task",
-            actionId="browser-publish-2", arguments={"operation": "publish"}, timeoutSeconds=2,
-        ), claims) == "allowed-once"
-        assert "browser-publish-2" not in repo.approvals
+        await approve_operation("browser-publish-2", "publish")
         assert (await service.execute(second_publish, claims)).status == "succeeded"
-
-        assert await service.request_approval(ApprovalAskRequest(
-            profileVersion="profile-a", sessionId="session-a", toolName="browser_task",
-            actionId="browser-delete", arguments={"operation": "delete"}, timeoutSeconds=2,
-        ), claims) == "allowed-once"
-        assert "browser-delete" not in repo.approvals
+        await approve_operation("browser-delete", "delete")
+        assert set(repo.approvals) == {"browser-publish", "browser-publish-2", "browser-delete"}
 
     asyncio.run(run())
 

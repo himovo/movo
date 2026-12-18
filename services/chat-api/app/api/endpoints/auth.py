@@ -25,8 +25,11 @@ from app.utils.uploads import read_upload_with_limit
 from app.governance.position_policy import MongoEmployeePolicyResolver
 from app.services.end_user_tenant_access import load_tenant_candidates, resolve_space_type
 from app.services.end_user_session import resolve_session_user as _resolve_session_user
+from app.product.extensions import get_product_extension
+from .account_password import router as account_password_router
 
 router = APIRouter()
+router.include_router(account_password_router)
 logger = logging.getLogger(__name__)
 
 USER_COLLECTION = "end_users"
@@ -285,7 +288,7 @@ async def _create_login_challenge(username: str, candidates: list[dict[str, Any]
 
 
 @router.post("/auth/login", response_model=ApiResponse)
-async def login(payload: LoginRequest, accept_language: str | None = Header(default=None)) -> ApiResponse:
+async def login(payload: LoginRequest, request: Request, accept_language: str | None = Header(default=None)) -> ApiResponse:
     db = get_db()
     setup_state = await db["system_bootstrap"].find_one({"_id": "singleton"}, {"completed": 1})
     if not setup_state or not bool(setup_state.get("completed")):
@@ -322,12 +325,17 @@ async def login(payload: LoginRequest, accept_language: str | None = Header(defa
     if not _is_valid_tenant_main_id(main_id):
         return ApiResponse(code=1, message=localized_auth_message("组织ID无效，请联系管理员配置租户ID", accept_language))
     target = next((item for item in matched_users if resolve_main_id(item.get("main_id")) == main_id), matched_users[0])
+    login_policy = get_product_extension().login_access_policy
+    if login_policy is not None:
+        denied = await login_policy.check_login(db, main_id=main_id, user_id=str(target["_id"]), request=request, accept_language=accept_language)
+        if denied:
+            return ApiResponse(code=1, message=denied)
     session_payload = await _create_session(target, candidates)
     return ApiResponse(code=0, data=session_payload)
 
 
 @router.post("/auth/login/select-tenant", response_model=ApiResponse)
-async def select_tenant_login(payload: SelectTenantRequest, accept_language: str | None = Header(default=None)) -> ApiResponse:
+async def select_tenant_login(payload: SelectTenantRequest, request: Request, accept_language: str | None = Header(default=None)) -> ApiResponse:
     db = get_db()
     now = _now()
     challenge = await db[LOGIN_CHALLENGE_COLLECTION].find_one(
@@ -360,6 +368,12 @@ async def select_tenant_login(payload: SelectTenantRequest, accept_language: str
     if not user_doc:
         return ApiResponse(code=1, message=localized_auth_message("用户不存在或已禁用", accept_language))
 
+    login_policy = get_product_extension().login_access_policy
+    if login_policy is not None:
+        denied = await login_policy.check_login(db, main_id=main_id, user_id=str(user_doc["_id"]), request=request, accept_language=accept_language)
+        if denied:
+            return ApiResponse(code=1, message=denied)
+
     await db[LOGIN_CHALLENGE_COLLECTION].update_one(
         {"_id": challenge["_id"]},
         {"$set": {"status": "used", "updated_at": now}},
@@ -371,6 +385,7 @@ async def select_tenant_login(payload: SelectTenantRequest, accept_language: str
 @router.post("/auth/switch-tenant", response_model=ApiResponse)
 async def switch_tenant(
     payload: SwitchTenantRequest,
+    request: Request,
     authorization: str | None = Header(default=None),
     accept_language: str | None = Header(default=None),
 ) -> ApiResponse:
@@ -390,6 +405,11 @@ async def switch_tenant(
     user_doc = await db[USER_COLLECTION].find_one(add_main_scope({"_id": ObjectId(user_id), "status": "active"}, target_main_id))
     if not user_doc:
         return ApiResponse(code=1, message=localized_auth_message("组织内用户不存在或已禁用", accept_language))
+    login_policy = get_product_extension().login_access_policy
+    if login_policy is not None:
+        denied = await login_policy.check_login(db, main_id=target_main_id, user_id=str(user_doc["_id"]), request=request, accept_language=accept_language)
+        if denied:
+            return ApiResponse(code=1, message=denied)
     user_doc = await _backfill_missing_avatar(
         user_doc,
         available_tenants,
@@ -408,7 +428,7 @@ async def me(authorization: str | None = Header(default=None)) -> ApiResponse:
     resolved = await _resolve_session_user(authorization)
     stale_tenants = list(resolved["session"].get("available_tenants") or [])
     user = await _backfill_missing_avatar(resolved["user"], stale_tenants)
-    available_tenants = await _load_available_tenants(str(user.get("login_name") or ""))
+    available_tenants = await _load_available_tenants(str(user.get("login_name") or ""), fallback_user=user)
     await get_db()[USER_SESSION_COLLECTION].update_one(
         {"_id": resolved["session"]["_id"]},
         {"$set": {"available_tenants": available_tenants, "updated_at": _now()}},
@@ -431,18 +451,23 @@ async def update_profile(
     now = _now()
     mobile = str(current_user.get("mobile") or "").strip()
     login_name = str(current_user.get("login_name") or "").strip()
-    user_query: dict[str, Any] = {"mobile": mobile} if mobile else {"login_name": login_name}
-    admin_query: dict[str, Any] = {"phone": mobile} if mobile else {"username": login_name}
+    user_query: dict[str, Any] = (
+        {"mobile": mobile}
+        if mobile
+        else ({"login_name": login_name} if login_name else {"_id": current_user["_id"]})
+    )
     await db[USER_COLLECTION].update_many(
         {**user_query, "status": "active"},
         {"$set": {"name": name, "updated_at": now}},
     )
-    await db[ADMIN_ACCOUNT_COLLECTION].update_many(
-        {**admin_query, "status": "active"},
-        {"$set": {"display_name": name, "updated_at": now}},
-    )
+    if mobile or login_name:
+        admin_query: dict[str, Any] = {"phone": mobile} if mobile else {"username": login_name}
+        await db[ADMIN_ACCOUNT_COLLECTION].update_many(
+            {**admin_query, "status": "active"},
+            {"$set": {"display_name": name, "updated_at": now}},
+        )
     refreshed = await db[USER_COLLECTION].find_one({"_id": current_user["_id"]})
-    available_tenants = await _load_available_tenants(login_name)
+    available_tenants = await _load_available_tenants(login_name, fallback_user=refreshed or current_user)
     return ApiResponse(
         code=0,
         message=localized_auth_message("个人资料已更新", accept_language),
@@ -552,9 +577,18 @@ def _create_admin_token(subject: dict, secret: str, expires_in_seconds: int = 12
     return f"{encoded_payload}.{encoded_signature}", expires_at, session_id
 
 
-async def _load_available_tenants(username: str) -> list[dict[str, Any]]:
+async def _load_available_tenants(
+    username: str,
+    fallback_user: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     db = get_db()
-    rows = await db[USER_COLLECTION].find({"login_name": username, "status": "active"}).to_list(length=200)
+    normalized = str(username or "").strip()
+    if normalized:
+        rows = await db[USER_COLLECTION].find({"login_name": normalized, "status": "active"}).to_list(length=200)
+    elif fallback_user is not None:
+        rows = [fallback_user]
+    else:
+        rows = []
     candidates = await load_tenant_candidates(db, rows)
     return [item for item in candidates if _is_valid_tenant_main_id(resolve_main_id(item.get("mainId")))]
 

@@ -1,4 +1,5 @@
 import { t } from '../../composables/i18n';
+import { apiErrorPresentation } from '../../api/errorPresentation';
 
 type ErrorDetail = { code?: string; file?: string; field?: string };
 
@@ -53,6 +54,8 @@ function messageKey(detail: ErrorDetail): string {
 }
 
 export function localizeSkillInstallError(error: any): { title: string; message: string } {
+  const presentation = apiErrorPresentation(error);
+  if (presentation) return presentation;
   const detail = error?.response?.data?.detail;
   const structuredFailure = detail && typeof detail === 'object' && !Array.isArray(detail);
   if (!structuredFailure) {

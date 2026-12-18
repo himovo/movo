@@ -3,8 +3,6 @@ from __future__ import annotations
 import asyncio
 
 from app.enterprise_capabilities.artifacts.resource_result import own_parsed_document_images
-from app.enterprise_capabilities.browser.artifact_guard import reject_internal_artifact_target
-from app.enterprise_capabilities.browser.service import browser_task
 from app.enterprise_capabilities.data.script import run_script
 from app.enterprise_capabilities.runtime.adapters import document_extract_resources, image_extract_facts
 from app.enterprise_capabilities.runtime.contracts import CapabilityExecutionContext
@@ -150,31 +148,5 @@ def test_ordinary_script_auto_exports_generated_image(monkeypatch) -> None:
     assert result["exported_file"]["images"] == result["images"]
 
 
-def test_browser_rejects_internal_artifact_routes_but_allows_public_pages() -> None:
-    for value in (
-        "/askai-api/api/files/user-a/image.png",
-        "http://127.0.0.1:8000/api/files/user-a/image.png",
-    ):
-        try:
-            reject_internal_artifact_target(value)
-        except ValueError as exc:
-            assert "object_path" in str(exc)
-        else:
-            raise AssertionError("internal artifacts must not be dispatched to Browser Agent")
-    reject_internal_artifact_target("https://www.baidu.com/s?wd=AskBot")
-
-
-def test_browser_service_rejects_artifact_before_dispatch_or_connection_check() -> None:
-    try:
-        asyncio.run(browser_task(
-            {
-                "objective": "inspect the image",
-                "operation": "read",
-                "target_url": "/askai-api/api/files/user-a/image.png",
-            },
-            _context(),
-        ))
-    except ValueError as exc:
-        assert "image tool" in str(exc)
-    else:
-        raise AssertionError("internal artifacts must fail before Browser Agent dispatch")
+# Browser dispatch moved to the desktop Host. The two route rejection cases
+# run in dsh/runtime-host/tests/browser-artifact-guard.test.mjs.

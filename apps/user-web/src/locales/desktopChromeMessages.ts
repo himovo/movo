@@ -1,4 +1,10 @@
 export const desktopChromeMessages = {
+  openSidebarTools: { zh: '打开右侧栏', en: 'Open right sidebar' },
+  openTools: { zh: '打开', en: 'Open' },
+  side: { zh: '侧栏对话', en: 'Side chat' },
+  page: { zh: '新建网页', en: 'New page' },
+  creatingSide: { zh: '正在创建侧栏对话…', en: 'Creating side chat…' },
+  openFailed: { zh: '暂时无法打开，请重试', en: 'Could not open. Try again.' },
   showSidebar: { zh: '展开侧栏', en: 'Show sidebar' },
   hideSidebar: { zh: '收起侧栏', en: 'Hide sidebar' },
   openChanges: { zh: '打开变更', en: 'Open changes' },

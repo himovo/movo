@@ -109,7 +109,7 @@ test('managed plugin activates only for its Runtime and preserves Session handof
     assert.ok(settings.result.value.namespaces.some(item => item.ns === 'ui-settings'), JSON.stringify(settings))
     assert.ok(!settings.result.value.namespaces.some(item => item.ns === 'askai-model-gateway'))
     const uiRoute = await fetch(`${uiBase}/movo-fixture/ready`)
-    assert.equal(uiRoute.status, 200)
+    assert.equal(uiRoute.status, 200, await uiRoute.clone().text())
     assert.deepEqual(await uiRoute.json(), { marker: 'FIXTURE_UI_READY' })
     {
       const nativePage = await fetch(`${uiBase}/`)

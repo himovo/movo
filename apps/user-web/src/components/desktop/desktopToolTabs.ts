@@ -2,9 +2,11 @@ import type { DshTaskChangeSet } from '../../platform/types'
 import type { DocumentInfo } from '../chat/types'
 
 export type DesktopToolLauncherKind = 'browser' | 'changes' | 'files' | 'terminal'
-export type DesktopToolTabKind = DesktopToolLauncherKind | 'file' | 'diff' | 'preview'
+export type DesktopToolTabKind = DesktopToolLauncherKind | 'file' | 'diff' | 'preview' | 'side'
 
 export interface DesktopToolTabResource {
+  sideId?: string
+  previewSessionId?: string
   path?: string
   taskChanges?: DshTaskChangeSet
   document?: DocumentInfo

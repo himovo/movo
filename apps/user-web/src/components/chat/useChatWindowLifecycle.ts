@@ -1,7 +1,5 @@
 import { nextTick, onBeforeUnmount, onMounted, onUpdated, watch, type ComputedRef, type Ref } from 'vue'
 import { normalizeAssistantContent } from '../../utils/assistantMarkdown'
-import { ensureScript, renderMermaidBlocks } from './mermaidRendering'
-import { renderChartBlocks } from './chartRendering'
 import type { ChatMessage } from './chatMessage'
 import type { Locale } from '../../locales/messages'
 
@@ -9,6 +7,8 @@ interface Options {
   messages: ComputedRef<ChatMessage[]>
   displayMessages: ComputedRef<ChatMessage[]>
   locale: Ref<Locale>
+  isNewSessionView: Ref<boolean>
+  userId: () => string | undefined
   mainId: () => string | undefined
   authToken: () => string | undefined
   sessionId: () => string | undefined
@@ -35,13 +35,8 @@ interface Options {
 
 export function useChatWindowLifecycle(options: Options): void {
   const debugEnabled = typeof window !== 'undefined' && window.location.search.includes('debug=1')
-  const renderContent = () => {
-    renderMermaidBlocks()
-    renderChartBlocks(options.locale.value, ensureScript)
-  }
 
-  watch(options.displayMessages, () => {
-    if (!debugEnabled) return
+  if (debugEnabled) watch(options.displayMessages, () => {
     console.log('[chat-debug]', {
       messagesCount: options.messages.value.length,
       displayCount: options.displayMessages.value.length,
@@ -49,8 +44,8 @@ export function useChatWindowLifecycle(options: Options): void {
       lastDisplayContent: options.displayMessages.value.at(-1)?.content || '',
     })
   }, { deep: true })
-  watch(() => [...options.messages.value].reverse().find(m => m.role === 'assistant')?.content || '', content => {
-    if (!debugEnabled || !content) return
+  if (debugEnabled) watch(() => [...options.messages.value].reverse().find(m => m.role === 'assistant')?.content || '', content => {
+    if (!content) return
     console.log('[chat-debug] assistant-raw', JSON.stringify(content))
     console.log('[chat-debug] assistant-normalized', JSON.stringify(normalizeAssistantContent(content)))
   })
@@ -58,12 +53,9 @@ export function useChatWindowLifecycle(options: Options): void {
   onMounted(() => {
     options.handleScroll()
     options.recomputeStickyTurnMinHeight()
-    options.loadChatModels()
-    void options.loadPromptGuideShortcuts()
-    window.addEventListener('shortcut-preferences-updated', options.handleShortcutPreferencesUpdated)
+    window.addEventListener('shortcut-preferences-updated', reloadShortcuts)
     window.addEventListener('resize', options.recomputeStickyTurnMinHeight)
     options.startLayoutObserver()
-    nextTick().then(renderContent)
   })
   let openedSession: string | undefined
   watch(
@@ -80,15 +72,17 @@ export function useChatWindowLifecycle(options: Options): void {
     },
     { immediate: true, flush: 'post' },
   )
-  watch(options.mainId, () => {
-    options.loadChatModels()
-    void options.loadPromptGuideShortcuts()
-  })
-  watch(options.authToken, () => void options.loadPromptGuideShortcuts())
+  function reloadShortcuts() {
+    if (options.isNewSessionView.value) options.handleShortcutPreferencesUpdated()
+  }
+  watch([options.userId, options.mainId, options.authToken], () => options.loadChatModels(), { immediate: true })
+  watch([options.userId, options.mainId, options.authToken, options.isNewSessionView], () => {
+    if (options.isNewSessionView.value) void options.loadPromptGuideShortcuts()
+  }, { immediate: true })
   onBeforeUnmount(() => {
     options.cancelPromptGuideClose()
     window.removeEventListener('resize', options.recomputeStickyTurnMinHeight)
-    window.removeEventListener('shortcut-preferences-updated', options.handleShortcutPreferencesUpdated)
+    window.removeEventListener('shortcut-preferences-updated', reloadShortcuts)
     options.stopLayoutObserver()
   })
 
@@ -106,7 +100,6 @@ export function useChatWindowLifecycle(options: Options): void {
           options.stickyLog('onUpdated triggers alignStickyAnchorWithRetry')
           void options.alignStickyAnchorWithRetry(6)
         }
-        renderContent()
         if (!debugEnabled) return
         const nodes = Array.from(document.querySelectorAll('.assistant-content')) as HTMLElement[]
         console.log('[chat-debug] assistant-nodes', {
@@ -128,7 +121,12 @@ export function useChatWindowLifecycle(options: Options): void {
     options.resetBrowserWorkspace()
     options.resetMessageRefs()
   })
-  watch(options.initialMessages, nextMessages => {
+  // A pending desktop turn can start before the first server event.
+  watch([options.isLoading, () => options.messages.value.at(-1)?._id], ([running]) => {
+    if (running) options.activateStickyForLatestRunningTurn()
+  }, { flush: 'post' })
+  // Only row changes invalidate element refs. ResizeObserver handles content changes.
+  watch(() => options.initialMessages()?.slice(), nextMessages => {
     if (!nextMessages) return
     options.resetMessageRefs()
     if (options.isLoading.value) options.activateStickyForLatestRunningTurn()
@@ -136,5 +134,5 @@ export function useChatWindowLifecycle(options: Options): void {
       options.stickyNeedsInitialAlign.value = true
       nextTick(() => { void options.alignStickyAnchorWithRetry(6) })
     }
-  }, { deep: true })
+  })
 }

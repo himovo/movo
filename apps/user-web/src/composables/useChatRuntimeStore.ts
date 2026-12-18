@@ -1,8 +1,12 @@
+import { preserveTaskChanges } from './code/taskChangeHistory'
+import { desktopTurnBinding } from './code/desktopTurnBinding'
+import type { DshCodeSession } from '../platform/types'
 import type { KnowledgeReference } from '../api/knowledgeReferences'
 import { computed, markRaw, reactive, ref } from 'vue'
 import { fetchOrgBilling } from '../api/auth'
 import { chatRuntimeMessages } from '../locales/chatRuntimeMessages'
 import { uploadChatDocument, uploadChatImage, type UploadedDocument, type UploadedImage } from '../api/chat'
+import { sessionHeaderDetail, type SessionHeaderDetail } from './sessionHeaderState'
 import { getSession, type ChatMessage, type ChatMessageAuthor, type SessionDetail, type SessionSummary } from '../api/sessions'
 import { fetchChatMessageEvents, startChatStream, ChatStreamHttpError, SESSION_ALREADY_RUNNING, type ChatStreamHandle } from './useChatStream'
 import {
@@ -19,18 +23,12 @@ import {
   type PreHeaderBufferState,
 } from './sessionLiveProjection'
 import { getLocale, t } from './i18n'
-import { resumeBrowserInterventionTaskUntilSettled } from './tasks/browserInterventionTaskFlow'
-import {
-  browserInterventionTransition,
-  normalizeBrowserIntervention,
-} from './browser/browserInterventionProjection'
 import type { ExecutionStoreV3 } from '../features/execution-v3/stores/executionStore'
 import type { DshTaskChangeSet } from '../platform/types'
 import { isExecutionEventV3, type ExecutionEventV3 } from '../features/execution-v3/domain/protocol'
 import { ensureMessageExecutionV3, reconcileMessageExecutionSnapshot } from '../features/execution-v3/stores/messageExecution'
 import { refreshAfterRun } from './chatRuntimeRefresh'
 import { applyAssistantContentEvent } from '../features/execution-v3/domain/assistantContent'
-import type { BrowserAssistanceHandoff } from './browser/useBrowserWorkspace'
 import { stopChatGeneration } from './chatCancellation'
 import { foreignRunForViewer, type ForeignRun } from './sessionRunPresence'
 import {
@@ -106,21 +104,6 @@ export type PendingRuntimeDocument = {
   uploadPromise?: Promise<UploadedDocument>
 }
 
-export type RuntimeIntervention = {
-  reason: string
-  category: string
-  url?: string
-  domain?: string
-  screenshot?: string
-  suspension_id?: string
-  run_id?: string
-  node_id?: string
-  browser_session_id?: string
-  tab_id?: string
-  resumable?: boolean
-  handoff?: BrowserAssistanceHandoff
-} | null
-
 export type ChatRuntimePane = {
   key: string
   sessionId: string | null
@@ -131,7 +114,6 @@ export type ChatRuntimePane = {
   activeStream: ChatStreamHandle | null
   abortController: AbortController | null
   activeAssistantMessageId: string | null
-  activeIntervention: RuntimeIntervention
   authResumeController: AbortController | null
   operationId: number
   activeAuthToken: string | null
@@ -141,6 +123,7 @@ export type ChatRuntimePane = {
   codeProject: { workspace_id: string; git_branch: string; worktree: boolean } | null
   foreignRun: ForeignRun | null
   foreignRunFinished: boolean
+  headerDetail?: SessionHeaderDetail | null
   refreshingSession: boolean
   /** T7 access-loss latch: the ONLY writer is markAccessLost; once true it stays true. */
   accessLost: boolean
@@ -193,6 +176,7 @@ type SendInput = {
   knowledgeReferences?: KnowledgeReference[]
   selectedSkillId?: string
   modelId?: string
+  onReasoningSession?: (id: string) => void; reasoningLevel?: string
   onRejected?: () => void
   authToken: string | null
   userId: string | null
@@ -205,7 +189,7 @@ type SendInput = {
 
 type RuntimeCallbacks = {
   onSessionMissing?: (sessionId: string) => void
-  onSessionResolved?: (sessionId: string) => void
+  onSessionResolved?: (sessionId: string, paneKey?: string) => void
   onSessionUpdated?: (sessionId: string) => void | Promise<void>
   onQuotaRefresh?: () => void | Promise<void>
   onLoginRequired?: () => void
@@ -215,6 +199,7 @@ type RuntimeCallbacks = {
 export type ExternalTurnHandle = {
   pane: ChatRuntimePane
   assistant: RuntimeMessage
+  discardPending(): void
   bindMessageId(messageId: string): void
   apply(event: ExecutionEventV3): boolean
   finish(): void
@@ -269,7 +254,6 @@ function createPane(input: { key?: string; sessionId: string | null; messages?: 
     activeStream: null,
     abortController: null,
     activeAssistantMessageId: null,
-    activeIntervention: null,
     authResumeController: null,
     operationId: 0,
     activeAuthToken: null,
@@ -396,18 +380,17 @@ function resolvePaneSession(pane: ChatRuntimePane, sessionId: string, callbacks:
     if (!keeper.activeStream && removed.activeStream) keeper.activeStream = removed.activeStream
     if (!keeper.abortController && removed.abortController) keeper.abortController = removed.abortController
     if (!keeper.activeAssistantMessageId && removed.activeAssistantMessageId) keeper.activeAssistantMessageId = removed.activeAssistantMessageId
-    if (!keeper.activeIntervention && removed.activeIntervention) keeper.activeIntervention = removed.activeIntervention
     if (!keeper.authResumeController && removed.authResumeController) keeper.authResumeController = removed.authResumeController
     if (!keeper.liveAuth && removed.liveAuth) keeper.liveAuth = removed.liveAuth
     if (state.activeKey === removed.key) state.activeKey = keeper.key
     stopPaneLiveStream(removed)
     state.panes = state.panes.filter((item) => item !== removed)
-    callbacks.onSessionResolved?.(sessionId)
+    callbacks.onSessionResolved?.(sessionId, removed.key)
     if (state.activeKey === keeper.key) startPaneLiveStream(keeper)
     return
   }
   pane.sessionId = sessionId
-  callbacks.onSessionResolved?.(sessionId)
+  callbacks.onSessionResolved?.(sessionId, pane.key)
   syncPaneLiveStream()
 }
 
@@ -435,6 +418,7 @@ async function refreshPaneLiveState(pane: ChatRuntimePane, generation: number, s
     return
   }
   if (!paneLiveCallbackValid(pane, generation, sessionId) || pane.liveRefreshSeq !== sequence) return
+  pane.headerDetail = sessionHeaderDetail(detail)
   if (detail.execution_location) pane.executionLocation = detail.execution_location
   if (detail.runtime_preset_id) pane.runtimePresetId = detail.runtime_preset_id
   if (detail.model_instance_id !== undefined && detail.model_instance_id !== null) pane.modelInstanceId = detail.model_instance_id
@@ -604,6 +588,7 @@ function markAccessLost(paneKey: string, reason: SessionLiveAccessRevokedReason)
   const pane = findPaneByKey(paneKey)
   if (!pane || pane.accessLost) return
   pane.accessLost = true
+  pane.headerDetail = null
   pane.accessLostReason = reason
   stopPaneLiveStream(pane)
   pane.activeStream?.abort()
@@ -630,9 +615,6 @@ function applyExecutionEventToMessage(
   store.applyEvent(ev)
   if (store.state.rawEvents.length === before) return false
   applyAssistantContentEvent(msg, ev)
-  const transition = browserInterventionTransition(ev)
-  if (transition.kind === 'cleared') pane.activeIntervention = null
-  if (transition.kind === 'activated') pane.activeIntervention = transition.intervention
   return true
 }
 
@@ -707,9 +689,7 @@ async function uploadDocuments(userId: string, docs: PendingRuntimeDocument[], a
   return uploaded
 }
 
-function resetPanePreview(pane: ChatRuntimePane) {
-  pane.activeIntervention = null
-}
+function resetPanePreview(_pane: ChatRuntimePane) {}
 
 const SESSION_BUSY_NOTICE_MS = 5000
 
@@ -887,6 +867,7 @@ async function sendMessage(key: string, input: SendInput, callbacks: RuntimeCall
     const handle = startChatStream(
       {
         modelId: input.modelId || undefined,
+        reasoningLevel: input.reasoningLevel,
         knowledgeQaEnabled: input.knowledgeQaEnabled,
         timezone: input.timezone,
         messages: pane.messages.slice(0, -1).map((m) => ({
@@ -911,6 +892,7 @@ async function sendMessage(key: string, input: SendInput, callbacks: RuntimeCall
         authToken: input.authToken,
         userMessageId: localPostUserMessageId,
         onSessionId: (sid) => {
+          if (!pane.sessionId) input.onReasoningSession?.(sid)
           if (input.modelId) pane.modelInstanceId = input.modelId
           assistantMsg._backendSid = sid
           resolvePaneSession(pane, sid, callbacks)
@@ -941,37 +923,6 @@ async function sendMessage(key: string, input: SendInput, callbacks: RuntimeCall
       // reached a terminal state instead of treating EOF as task completion.
       await recoverDisconnectedStream(true)
     }
-    if (pane.sessionId && input.userId && input.authToken) {
-      await resumeBrowserInterventionTaskUntilSettled({
-        userId: input.userId,
-        sessionId: pane.sessionId,
-        authToken: input.authToken,
-        modelId: input.modelId || undefined,
-        locale: input.locale,
-        signal: ctrl.signal,
-        getIntervention: () => pane.activeIntervention,
-        getMessages: () => pane.messages.slice(0, -1).map((m) => ({
-          role: m.role,
-          content: m.content,
-          images: m.images || [],
-          documents: m.documents || [],
-          knowledge_references: m.knowledge_references || [],
-        })),
-        setWaitController: (controller) => { pane.authResumeController = controller },
-        setRunning: (running) => setPaneRunning(pane, running),
-        setActiveHandle: (resumed) => {
-          activeHandle = resumed
-          pane.activeStream = resumed
-        },
-        clearIntervention: () => { pane.activeIntervention = null },
-        onEvent: (ev) => applyAssistantEvent(ev, { fromBackend: true }),
-        onMessageId: (mid) => {
-          backendEventCursor = 0
-          backendTerminalReceived = false
-          assistantMsg.message_id = mid
-        },
-      })
-    }
   } catch (error: any) {
     if (error instanceof ChatStreamHttpError && error.status === 409 && isManualOnlyConflict(error.code)) {
       // Manual-only 409 (concurrent run or rejected user-message id): remove
@@ -995,6 +946,10 @@ async function sendMessage(key: string, input: SendInput, callbacks: RuntimeCall
           // The sidebar poll will reconcile the visible run state.
         }
       }
+    } else if (error instanceof ChatStreamHttpError && error.disposition === 'deferred') {
+      // A product-owned durable request accepted this operation for later work.
+      // Present its status without fabricating a failed runtime execution.
+      assistantMsg.content = error.message
     } else if (error?.name !== 'AbortError') {
       if (!(error instanceof ChatStreamHttpError) && !ctrl.signal.aborted) assistantMsg._connectionLostAt = Date.now()
       const recovered = await recoverDisconnectedStream().catch(() => false)
@@ -1073,7 +1028,14 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
   const unreadSessionIdSet = computed(() => state.unreadSessionIds)
   const currentSessionId = computed(() => activePane()?.sessionId || null)
 
+  let selection: AbortController | undefined
+  function cancelSelection() {
+    selection?.abort()
+    selection = undefined
+  }
+
   function reset() {
+    cancelSelection()
     for (const pane of state.panes) {
       stopPaneLiveStream(pane)
       pane.activeStream?.abort()
@@ -1086,6 +1048,7 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
   }
 
   function startLocalSession() {
+    cancelSelection()
     const pane = createPane({ sessionId: null })
     state.panes = [...state.panes, pane]
     setActivePane(pane)
@@ -1093,20 +1056,48 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
     return pane
   }
 
-  async function selectSession(sessionId: string, userId: string, mainId?: string, authToken?: string | null) {
-    clearUnread(sessionId)
+  async function selectSession(sessionId: string, userId: string, mainId?: string, authToken?: string | null, activate = true) {
+    // Side panes and ongoing turns have independent lifetimes.
+    if (!activate) return openPane(sessionId, userId, mainId, authToken, false)
+    cancelSelection()
+    const current = selection = new AbortController()
+    try {
+      const pane = await openPane(sessionId, userId, mainId, authToken, true, current.signal)
+      return current.signal.aborted ? null : pane
+    } catch (error) {
+      if (current.signal.aborted) return null
+      throw error
+    } finally {
+      if (selection === current) selection = undefined
+    }
+  }
+
+  async function openPane(sessionId: string, userId: string, mainId: string | undefined,
+    authToken: string | null | undefined, activate: boolean, signal?: AbortSignal) {
     const existing = findPaneBySessionId(sessionId)
     if (existing) {
+      clearUnread(sessionId)
       existing.liveAuth = { userId, mainId, authToken }
-      setActivePane(existing)
+      if (activate) setActivePane(existing)
+      if (!existing.running) {
+        await refreshSession(sessionId, userId, mainId, authToken)
+      }
       return existing
     }
-    const detail: SessionDetail = await getSession(sessionId, userId, mainId, authToken)
+    const detail: SessionDetail = await getSession(sessionId, userId, mainId, authToken, signal)
+    if (signal?.aborted) return null
+    clearUnread(sessionId)
+    const concurrent = findPaneBySessionId(sessionId)
+    if (concurrent) {
+      if (activate) setActivePane(concurrent)
+      return concurrent
+    }
     const pane = createPane({
       key: `session_${detail.id}`,
       sessionId: detail.id,
       messages: detail.messages || [],
     })
+    pane.headerDetail = sessionHeaderDetail(detail)
     pane.executionLocation = detail.execution_location || 'server'
     pane.runtimePresetId = detail.runtime_preset_id || 'askai-enterprise'
     pane.modelInstanceId = detail.model_instance_id || ''
@@ -1115,7 +1106,7 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
     pane.shared = detail.access === 'shared' || (detail.participant_count ?? 0) > 0
     pane.liveAuth = { userId, mainId, authToken }
     state.panes = [...state.panes, pane]
-    setActivePane(pane)
+    if (activate) setActivePane(pane)
     pruneInactivePanes()
     if (detail.active_run?.message_id && authToken) {
       const assistant = [...pane.messages].reverse().find(
@@ -1130,7 +1121,6 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
         // The poll below still follows the run's progress for every viewer.
         const runInitiatorUserId = detail.active_run.initiator_user_id || ''
         const restoredStore = ensureExecV3(assistant)
-        pane.activeIntervention = normalizeBrowserIntervention(restoredStore.state.intervention)
         const controller = new AbortController()
         pane.abortController = controller
         pane.activeAssistantMessageId = assistant._id || null
@@ -1148,9 +1138,6 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
                   if (!isExecutionEventV3(event)) continue
                   store.applyEvent(event)
                   applyAssistantContentEvent(assistant, event)
-                  const transition = browserInterventionTransition(event)
-                  if (transition.kind === 'cleared') pane.activeIntervention = null
-                  if (transition.kind === 'activated') pane.activeIntervention = transition.intervention
                 }
                 cursor = recovered.next_cursor
                 if (!recovered.live && recovered.status !== 'live') break
@@ -1159,29 +1146,6 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
             } catch {
               assistant._connectionLostAt = Date.now()
               // Sidebar polling and a future re-open provide another recovery path.
-            }
-            if (pane.activeIntervention) {
-              await resumeBrowserInterventionTaskUntilSettled({
-                userId,
-                sessionId: detail.id,
-                authToken,
-                locale: getLocale(),
-                signal: controller.signal,
-                getIntervention: () => pane.activeIntervention,
-                getMessages: () => pane.messages,
-                setWaitController: (waitController) => { pane.authResumeController = waitController },
-                setRunning: (running) => setPaneRunning(pane, running),
-                setActiveHandle: (handle) => { pane.activeStream = handle },
-                clearIntervention: () => { pane.activeIntervention = null },
-                onEvent: (event) => {
-                  store.applyEvent(event)
-                  applyAssistantContentEvent(assistant, event)
-                  const transition = browserInterventionTransition(event)
-                  if (transition.kind === 'cleared') pane.activeIntervention = null
-                  if (transition.kind === 'activated') pane.activeIntervention = transition.intervention
-                },
-                onMessageId: (messageId) => { assistant.message_id = messageId },
-              })
             }
           } finally {
             if (pane.abortController === controller) pane.abortController = null
@@ -1214,10 +1178,20 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
     pane.refreshingSession = true
     try {
       const detail = await getSession(sessionId, userId, mainId, authToken)
-      pane.messages = normalizeMessages(detail.messages)
+      if (pane.running || pane.accessLost || pane.sessionId !== sessionId) return
+      if (pane.liveAuth && (pane.liveAuth.userId !== userId ||
+          (pane.liveAuth.mainId || '') !== (mainId || '') || pane.liveAuth.authToken !== authToken)) return
+      pane.headerDetail = sessionHeaderDetail(detail)
+      pane.shared = detail.access === 'shared' || (detail.participant_count ?? 0) > 0
+      const refreshed = normalizeMessages(detail.messages)
+      if (pane.codeProject) preserveTaskChanges(pane.messages, refreshed)
+      pane.messages = refreshed
       updateForeignRun(pane, detail.active_run, userId)
       pane.foreignRunFinished = false
       clearUnread(sessionId)
+    } catch (error) {
+      pane.headerDetail = null
+      throw error
     } finally {
       pane.refreshingSession = false
     }
@@ -1242,11 +1216,6 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
     return unreadSessionIdSet.value.has(sessionId)
   }
 
-  function clearPaneIntervention(key: string) {
-    const pane = findPaneByKey(key)
-    if (pane) pane.activeIntervention = null
-  }
-
   function setPanePreviewExpanded(_key: string, _expanded: boolean) {
     // Kept as an API boundary for future sidecar persistence; current expansion
     // remains local to ChatWindow because it is visual-only state.
@@ -1257,42 +1226,55 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
    * It deliberately reuses the authoritative message and V3 execution stores;
    * local Code must not grow a second chat/timeline implementation.
    */
-  function beginExternalTurn(key: string, text: string, sessionId: string): ExternalTurnHandle {
+  function beginExternalTurn(key: string, text: string, sessionId: string, project?: DshCodeSession): ExternalTurnHandle {
     const pane = findPaneByKey(key)
     if (!pane) throw new Error('chat pane is unavailable')
     if (pane.running) throw new Error('chat pane already has an active turn')
+    Object.assign(pane, desktopTurnBinding(project))
     resolvePaneSession(pane, sessionId, callbacks)
-    pane.executionLocation = 'desktop'
-    pane.runtimePresetId = 'code'
     const user: RuntimeMessage = {
       _id: nextMessageId(), role: 'user', content: text, created_at: new Date().toISOString(),
     }
     const assistant: RuntimeMessage = { _id: nextMessageId(), role: 'assistant', content: '' }
     pane.messages.push(user, assistant)
+    const current = () => {
+      const last = pane.messages.at(-1)
+      if (last && last._id === assistant._id) return last
+      return pane.messages.find(row => row._id === assistant._id) ?? assistant
+    }
     pane.activeAssistantMessageId = assistant._id || null
-    ensureExecV3(assistant).reset()
+    ensureExecV3(current()).reset()
     resetPanePreview(pane)
     setPaneRunning(pane, true)
     return {
       pane,
-      assistant,
+      get assistant() { return current() },
+      discardPending() {
+        if (pane.activeAssistantMessageId !== assistant._id || current().message_id) return
+        pane.messages = pane.messages.filter(row => row._id !== assistant._id && row._id !== user._id)
+        pane.activeAssistantMessageId = null
+        pane.running = false
+      },
       bindMessageId(messageId: string) {
-        assistant.message_id = messageId
-        user.message_id = `user-${messageId}`
+        current().message_id = messageId
+        const userRow = pane.messages.find(row => row._id === user._id) ?? user
+        userRow.message_id = `user-${messageId}`
         // A live snapshot may have arrived before the send call returned.
         // Reconcile it now so the optimistic row keeps its execution state.
         pane.messages = mergeAuthoritativeMessages(pane.messages, []).messages
       },
       apply(event: ExecutionEventV3) {
         if (!isExecutionEventV3(event)) return false
-        const store = ensureExecV3(assistant)
+        const target = current()
+        const store = ensureExecV3(target)
         const before = store.state.rawEvents.length
         store.applyEvent(event)
         if (store.state.rawEvents.length === before) return false
-        applyAssistantContentEvent(assistant, event)
+        applyAssistantContentEvent(target, event)
         return true
       },
       finish() {
+        if (pane.activeAssistantMessageId !== assistant._id) return
         pane.activeAssistantMessageId = null
         setPaneRunning(pane, false)
         void refreshAfterRun(callbacks, pane.sessionId)
@@ -1315,6 +1297,7 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
     reset,
     startLocalSession,
     selectSession,
+    cancelSelection,
     syncActiveRuns,
     refreshSession,
     removeSession,
@@ -1324,7 +1307,6 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
     sessionIsRunning,
     sessionIsUnread,
     clearUnread,
-    clearPaneIntervention,
     setPanePreviewExpanded,
     beginExternalTurn,
     sendMessage: (key: string, input: SendInput) => sendMessage(key, input, callbacks),

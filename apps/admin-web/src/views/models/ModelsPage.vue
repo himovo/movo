@@ -62,6 +62,7 @@
               </template>
               {{ t('legacy.refresh') }}
             </n-button>
+            <DefaultChatModel :models="instances" :groups="groups" @saved="reload" />
             <n-button secondary @click="openGroupCreate">{{ t('modelGroup.create') }}</n-button>
             <n-button type="primary" strong @click="openCreate()">
               <template #icon>
@@ -220,6 +221,9 @@
           <n-grid-item>
             <ModelContextCapacityField v-model="form.maxContextTokens" />
           </n-grid-item>
+          <n-grid-item v-if="canReason" :span="2">
+            <ModelReasoningField :key="form.id" :recommend="!form.id" v-model="form.reasoning" :model-name="form.modelName" />
+          </n-grid-item>
           <n-grid-item :span="2"><ModelPricingFields v-model="form.pricing" /></n-grid-item>
           <n-grid-item v-if="hasImageCapability" :span="2">
             <ImageModelRuntimeFields
@@ -273,6 +277,7 @@
         <n-alert v-else type="info" :bordered="false">
           {{ modelTestKind === 'embedding' ? t('legacy.the_embedding_endpoint_will_be_called_and_its_vector') : t('legacy.the_rerank_endpoint_will_be_called_and_its_ranking') }}
         </n-alert>
+        <small v-if="canReason && modelTestKind === 'chat'">{{ t('models.preview') }}</small>
         <n-button block type="primary" secondary :loading="testing" :disabled="!form.id" @click="runEditorTest">
           {{ t('legacy.test_configuration') }}
         </n-button>
@@ -303,6 +308,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import ModelReasoningField from '@/components/models/ModelReasoningField.vue';
 import ModelContextCapacityField from '@/components/models/ModelContextCapacityField.vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
@@ -313,6 +319,7 @@ import { localizedServerText } from '@/utils/serverText';
 import { formatAdminDateTime } from '@/composables/adminTimezone';
 import ImageModelRuntimeFields from '@/components/models/ImageModelRuntimeFields.vue';
 import ModelPricingFields from '@/components/models/ModelPricingFields.vue';
+import DefaultChatModel from '@/components/models/DefaultChatModel.vue';
 import ModelGroupCard from '@/components/models/ModelGroupCard.vue';
 import ModelGroupEditor from '@/components/models/ModelGroupEditor.vue';
 import {
@@ -430,6 +437,7 @@ const providerOptions = computed(() =>
 const providerMap = computed(() => new Map(providers.value.map((item) => [item.id, item])));
 const currentProvider = computed(() => providerMap.value.get(form.value.providerId));
 const isAzureProvider = computed(() => currentProvider.value?.providerType === 'azure_openai');
+const canReason = computed(() => !isAzureProvider.value && form.value.capabilities.some(c => c === 'chat' || c === 'text'));
 const hasImageCapability = computed(() => form.value.capabilities.includes('image_generation'));
 const modelTestKind = computed(() => resolveModelTestKind(form.value.capabilities));
 const isUserSelectableModel = computed(() => form.value.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item)));
@@ -594,6 +602,7 @@ function openEdit(row: ModelInstanceItem) {
     orgId: row.orgId,
     displayName: row.displayName,
     modelName: row.modelName,
+    reasoning: row.reasoning || null,
     maxContextTokens: row.maxContextTokens || 0,
     baseUrl: row.baseUrl,
     apiVersion: row.apiVersion || '',
@@ -604,7 +613,8 @@ function openEdit(row: ModelInstanceItem) {
     imageSettings: { ...(row.imageSettings || {}) },
     pricing: row.pricing ? { ...row.pricing } : null,
     status: row.status,
-    isDefault: false,
+    priority: row.priority,
+    isDefault: row.isDefault,
   };
   resetTestState(t('legacy.you_can_test_the_saved_configuration_on_the_right'));
   if (row.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item))) {
@@ -658,9 +668,11 @@ async function saveModel() {
       runtimeKind: hasImageCapability.value ? form.value.runtimeKind || recommendedImageRuntime(currentProvider.value) : '',
       imageSettings: hasImageCapability.value ? { ...form.value.imageSettings } : {},
       pricing: form.value.pricing,
+      reasoning: canReason.value ? form.value.reasoning || null : null,
       maxContextTokens: form.value.maxContextTokens || 0,
       status: form.value.status,
-      isDefault: false,
+      priority: form.value.priority,
+      isDefault: form.value.isDefault,
     };
     const saved = editorMode.value === 'create'
       ? await createModelInstance(payload)
@@ -760,7 +772,7 @@ async function runEditorTest() {
         }
         testResultType.value = 'success';
       }
-    });
+    }, canReason.value ? form.value.reasoning || null : undefined);
     if (testResultType.value === 'idle') {
       testResultType.value = 'success';
     }
@@ -993,6 +1005,7 @@ onMounted(reload);
 }
 
 .filter-toolbar {
+  container-type: inline-size;
   align-items: center;
   display: flex;
   justify-content: space-between;
@@ -1004,7 +1017,12 @@ onMounted(reload);
 }
 
 .keyword-input {
-  width: 360px;
+  width: clamp(160px, 100cqi - 820px, 360px);
+}
+
+@container (max-width: 990px) {
+  .filter-left { min-width: 0; }
+  .filter-right { flex-shrink: 0; max-width: 58%; }
 }
 
 .filter-right {

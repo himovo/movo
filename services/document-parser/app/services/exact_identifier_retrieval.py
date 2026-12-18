@@ -10,7 +10,7 @@ from app.services.retrieval_access_policy import knowledge_retrieval_access_poli
 
 
 def exact_identifier_candidates(
-    query: str, *, main_id: str, user_id: str, knowledge_base_id: str, limit: int = 30,
+    query: str, *, main_id: str, user_id: str, knowledge_base_id: str, limit: int = 30, document_ids: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     identifiers = extract_identifiers(query)[:3]
     if not identifiers:
@@ -21,6 +21,8 @@ def exact_identifier_candidates(
         "chunk_stage": "rag",
         "search_identifiers": {"$in": identifiers},
     }
+    if document_ids is not None:
+        selector["document_id"] = {"$in": document_ids}
     if knowledge_base_id:
         selector["knowledge_base_id"] = knowledge_base_id
     target = max(1, min(limit, 50))

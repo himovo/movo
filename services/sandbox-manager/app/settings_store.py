@@ -23,6 +23,9 @@ class SettingsStore:
             raise ValueError(f"Invalid sandbox {name} setting")
         return value
 
+    def resident_capacity(self) -> int | None:
+        return self._read().get("resident_capacity")
+
     def capacity(self, default: int) -> int:
         return self._value("capacity", default, 1)
 

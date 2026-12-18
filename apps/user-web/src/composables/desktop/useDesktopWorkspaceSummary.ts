@@ -29,7 +29,12 @@ export function useDesktopWorkspaceSummary(options: WorkspaceSummaryOptions) {
   }
 
   let workspaceSummaryRequest = 0
-  watch(options.sessionId, async (sessionId) => {
+  let initial: Promise<void> | undefined
+  watch(options.sessionId, sessionId => {
+    initial = load(sessionId)
+  }, { immediate: true, flush: 'sync' })
+
+  async function load(sessionId: string | undefined) {
     const request = ++workspaceSummaryRequest
     clearSelection()
     summary.value = null
@@ -38,7 +43,7 @@ export function useDesktopWorkspaceSummary(options: WorkspaceSummaryOptions) {
       const next = await getDshWorkspaceSummary(sessionId)
       if (request === workspaceSummaryRequest) summary.value = next
     } catch { /* The unavailable capability stays hidden. */ }
-  }, { immediate: true })
+  }
 
   watch(options.eventCount, async (length, previous) => {
     const sessionId = options.sessionId()
@@ -49,5 +54,5 @@ export function useDesktopWorkspaceSummary(options: WorkspaceSummaryOptions) {
     catch { /* Retain the last known summary on transient failures. */ }
   })
 
-  return { reviewPath, reviewChanges, filePath, summary, clearSelection, refresh }
+  return { reviewPath, reviewChanges, filePath, summary, clearSelection, refresh, ready: () => initial }
 }

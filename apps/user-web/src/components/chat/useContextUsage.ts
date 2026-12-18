@@ -41,7 +41,7 @@ export function useContextUsage(options: {
         settled = true
         loading.value = false
         controller = undefined
-        timer = setTimeout(refresh, options.running() ? 5000 : 15000)
+        if (options.running()) timer = setTimeout(refresh, 5000)
       }
     }
   }

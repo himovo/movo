@@ -37,6 +37,7 @@ class TurnTerminalRecovery:
         events: KernelEventRepository,
         profiles: RuntimeProfilePublisher,
         authoritative_deliveries: DeliveryStore | None = None,
+        coordinator: RuntimeCoordinator | None = None,
     ) -> None:
         self._gateway = gateway
         self._conversations = conversations
@@ -45,7 +46,7 @@ class TurnTerminalRecovery:
         self._profiles = profiles
         self._authoritative_deliveries = authoritative_deliveries
         self._finalizer = TurnStateFinalizer(bindings, conversations)
-        self._coordinator = RuntimeCoordinator(gateway, bindings, events=events)
+        self._coordinator = coordinator or RuntimeCoordinator(gateway, bindings, events=events)
 
     async def ingest_once(self, *, binding: dict[str, Any], message_id: str) -> bool:
         native_events = await self._gateway.events_once(

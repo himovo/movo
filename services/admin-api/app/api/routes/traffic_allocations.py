@@ -7,8 +7,10 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from app.core.report_capacity import report_slot
 from app.api.deps import get_current_admin_user
 from app.core.db import get_db
+from app.services.quota_batch import summaries
 from app.core.quota_policy import (
     ORG_COLLECTION,
     ORG_QUOTA_POLICY_COLLECTION,
@@ -18,7 +20,6 @@ from app.core.quota_policy import (
     USER_QUOTA_POLICY_COLLECTION,
     ensure_default_user_policy,
     ensure_org_quota_policy,
-    get_quota_summary,
     normalize_period,
     normalize_timezone,
     period_window,
@@ -63,11 +64,11 @@ def _fmt(value: Any) -> str:
     return normalized.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-async def _department_maps(main_id: str) -> tuple[dict[str, str], dict[str, str]]:
+async def _department_maps(main_id: str, ids: list[str]) -> tuple[dict[str, str], dict[str, str]]:
     db = get_db()
-    deps = await db[DEPARTMENT_COLLECTION].find({"main_id": main_id}).to_list(length=10000)
+    deps = await db[DEPARTMENT_COLLECTION].find({"main_id": main_id}).to_list(length=None)
     dep_names = {str(item.get("_id")): str(item.get("name") or "") for item in deps}
-    rels = await db[USER_ORG_REL_COLLECTION].find({"main_id": main_id}).to_list(length=50000)
+    rels = await db[USER_ORG_REL_COLLECTION].find({"main_id": main_id, "user_id": {"$in": ids}}).to_list(length=None)
     primary: dict[str, str] = {}
     for rel in rels:
         user_id = str(rel.get("user_id") or "")
@@ -76,7 +77,7 @@ async def _department_maps(main_id: str) -> tuple[dict[str, str], dict[str, str]
     return dep_names, primary
 
 
-@router.get("/overview")
+@router.get("/overview", dependencies=[Depends(report_slot)])
 async def get_traffic_allocation_overview(current_user: dict[str, Any] = Depends(get_current_admin_user)) -> dict[str, Any]:
     main_id = _main_id(current_user)
     db = get_db()
@@ -89,7 +90,7 @@ async def get_traffic_allocation_overview(current_user: dict[str, Any] = Depends
     assigned_policies = await db[USER_QUOTA_POLICY_COLLECTION].find(
         {"main_id": main_id, "scope_type": "user"},
         {"scope_id": 1, "quota_tokens": 1},
-    ).to_list(length=50000)
+    ).to_list(length=None)
     policy_user_ids = [str(policy.get("scope_id") or "") for policy in assigned_policies]
     valid_user_oids = [ObjectId(user_id) for user_id in policy_user_ids if ObjectId.is_valid(user_id)]
     existing_user_rows = (
@@ -225,25 +226,29 @@ async def update_default_user_policy(payload: DefaultPolicyPayload, current_user
 
 
 
-@router.get("/users")
+@router.get("/users", dependencies=[Depends(report_slot)])
 async def list_user_allocations(
     current_user: dict[str, Any] = Depends(get_current_admin_user),
     keyword: str = Query(default=""),
     statusFilter: str = Query(default=""),
-) -> list[dict[str, Any]]:
+    page: int | None = Query(None, ge=1),
+    pageSize: int = Query(20, ge=1, le=200),
+) -> list[dict[str, Any]] | dict[str, Any]:
+    from app.services.member_page import literal_search, members
     main_id = _main_id(current_user)
     db = get_db()
     query: dict[str, Any] = {"main_id": main_id}
     if statusFilter:
         query["status"] = statusFilter
     if keyword.strip():
-        regex = {"$regex": keyword.strip(), "$options": "i"}
-        query["$or"] = [{"name": regex}, {"mobile": regex}, {"phone": regex}, {"email": regex}, {"login_name": regex}]
-    users = await db[USER_COLLECTION].find(query).sort("updated_at", -1).to_list(length=5000)
-    dep_names, primary_map = await _department_maps(main_id)
+        regex = literal_search(keyword)
+        query["$or"] = [{"name": regex}, {"mobile": regex}, {"phone": regex}, {"email": regex}, {"login_name": regex}, {"employee_no": regex}]
+    users, total = await members(db[USER_COLLECTION], query, page, pageSize)
+    dep_names, primary_map = await _department_maps(main_id, [str(u["_id"]) for u in users])
     rows: list[dict[str, Any]] = []
+    quotas = await summaries(main_id, users)
     for user in users:
-        summary = await get_quota_summary(main_id, user)
+        summary = quotas[str(user["_id"])]
         user_id = str(user.get("_id") or "")
         dep_id = primary_map.get(user_id, str(user.get("primary_org_id") or ""))
         rows.append(
@@ -262,7 +267,7 @@ async def list_user_allocations(
                 "resetAt": summary.get("resetAt") or "",
             }
         )
-    return rows
+    return rows if total is None else {"items": rows, "total": total}
 
 
 @router.put("/users/{user_id}/policy")

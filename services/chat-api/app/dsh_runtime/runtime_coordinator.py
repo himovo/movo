@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from app.dsh_runtime.bindings import KernelBindingRepository
@@ -9,7 +10,10 @@ from app.dsh_runtime.contracts import CreateRuntimeRequest, CreateSessionRequest
 from app.dsh_runtime.errors import DshRuntimeError
 from app.dsh_runtime.events.repository import KernelEventRepository
 from app.dsh_runtime.gateway import DshAgentKernelGateway
+from app.dsh_runtime.presentation_profile import PresentationProfileProvisioner
 from app.dsh_runtime.profile.attachment_transfer import SeedAttachmentTransfer
+from app.dsh_runtime.profile.cold_history import staged_history
+from app.dsh_runtime.profile.runtime_storage import MissingJournal
 
 
 class RuntimeCoordinator:
@@ -17,11 +21,13 @@ class RuntimeCoordinator:
         self, gateway: DshAgentKernelGateway, bindings: KernelBindingRepository,
         attachment_transfer: SeedAttachmentTransfer | None = None,
         events: KernelEventRepository | None = None,
+        presentation_profile: PresentationProfileProvisioner | None = None,
     ) -> None:
         self._gateway = gateway
         self._bindings = bindings
         self._attachment_transfer = attachment_transfer
         self._events = events
+        self._presentation_profile = presentation_profile
 
     @staticmethod
     def isolation_key(tenant_id: str, profile_version: str) -> str:
@@ -55,6 +61,8 @@ class RuntimeCoordinator:
         replaces_binding_id: str | None = None,
         seed_runtime_id: str | None = None,
         seed_session_id: str | None = None,
+        side: bool = False,
+        needs_history_reference: bool = False,
     ) -> dict[str, Any]:
         runtime = await self._runtime(tenant_id=tenant_id, profile_version=profile_version)
         session = await self._gateway.create_session(
@@ -70,6 +78,7 @@ class RuntimeCoordinator:
                     workspace_id=workspace_id,
                     seed_runtime_id=seed_runtime_id,
                     seed_session_id=seed_session_id,
+                    side=side, recover_side=side and needs_history_reference,
                 ),
             )
         )
@@ -95,6 +104,7 @@ class RuntimeCoordinator:
                 execution_mode=execution_mode,
                 worktree=worktree,
                 replaces_binding_id=replaces_binding_id,
+                **({"needs_history_reference": True} if needs_history_reference else {}),
             )
         except Exception:
             await self._gateway.dispose_session(session.session_id)
@@ -118,11 +128,25 @@ class RuntimeCoordinator:
         kept. ``execution_location`` is always preserved.
         """
         if self._attachment_transfer is not None:
-            self._attachment_transfer.transfer(
-                source_key=self.isolation_key(str(binding["tenant_id"]), str(binding["profile_version"])),
-                target_key=self.isolation_key(str(binding["tenant_id"]), profile_version),
-                session_id=str(binding["kernel_session_id"]),
-            )
+            source = self.isolation_key(str(binding["tenant_id"]), str(binding["profile_version"]))
+            session_id = str(binding["kernel_session_id"])
+            try:
+                await asyncio.to_thread(
+                    self._attachment_transfer.transfer,
+                    source_key=source,
+                    target_key=self.isolation_key(str(binding["tenant_id"]), profile_version),
+                    session_id=session_id,
+                    host_target=binding.get("target_placement") == "enterprise-host",
+                )
+            except MissingJournal:
+                return await self.replace_missing_binding(
+                    binding, profile_version=profile_version, model_instance_id=model_instance_id,
+                )
+            async with staged_history(self._attachment_transfer.storage, source, session_id) as reference:
+                return await self._replace_binding(
+                    {**binding, "runtime_id": reference}, profile_version=profile_version,
+                    model_instance_id=model_instance_id, seed=True,
+                )
         return await self._replace_binding(
             binding,
             profile_version=profile_version,
@@ -171,6 +195,7 @@ class RuntimeCoordinator:
             execution_mode=str(binding.get("execution_mode") or "") or None,
             worktree=bool(binding.get("worktree")),
             replaces_binding_id=str(binding["binding_id"]),
+            needs_history_reference=not seed or bool(binding.get("needs_history_reference")),
             seed_runtime_id=str(binding["runtime_id"]) if seed else None,
             seed_session_id=str(binding["kernel_session_id"]) if seed else None,
         )
@@ -182,6 +207,21 @@ class RuntimeCoordinator:
         except DshRuntimeError:
             return False
         return True
+
+    async def missing_side_journal(self, binding: dict[str, Any]) -> bool:
+        from app.core.config import get_settings
+
+        if not get_settings().DSH_RUNTIME_STORAGE_ROOT or self._attachment_transfer is None:
+            return False
+        storage = self._attachment_transfer.storage
+        if not storage.primary_root.is_dir() or storage.workspace_root is not None:
+            return False
+        key = self.isolation_key(binding["tenant_id"], binding["profile_version"])
+        try:
+            await asyncio.to_thread(storage.predecessor, key, binding["kernel_session_id"])
+        except MissingJournal:
+            return True
+        return False
 
     async def restore(self, binding: dict[str, Any]) -> dict[str, Any]:
         tenant_id = str(binding["tenant_id"])
@@ -209,6 +249,8 @@ class RuntimeCoordinator:
 
     async def _runtime(self, *, tenant_id: str, profile_version: str):
         isolation_key = self.isolation_key(tenant_id, profile_version)
+        if self._presentation_profile is not None:
+            self._presentation_profile.ensure(isolation_key)
         runtime = await self._gateway.discover_runtime(
             tenant_id=tenant_id,
             profile_version=profile_version,

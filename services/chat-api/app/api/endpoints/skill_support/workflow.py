@@ -15,7 +15,6 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Q
 from pydantic import AliasChoices, BaseModel, Field
 
 from app.api.time_utils import utc_iso
-from app.services.skill_assets.trajectory_distiller import distill_trajectory, refine_steps
 from app.services.skills import user_skill_service
 from app.services.org_skill_adapter import _workflow_markdown, _workflow_nodes, organization_skill_adapter
 from app.services.personal_knowledge.document_selection import validate_personal_workflow_documents

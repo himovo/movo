@@ -8,12 +8,10 @@ from app.dsh_runtime.profile.tools import ToolProfileCompiler
 from app.enterprise_capabilities.data import MetricsEngine
 from app.enterprise_capabilities.data.script import run_script
 from app.enterprise_capabilities.tools.result_compaction import compact_tool_result
-from app.enterprise_capabilities.browser.result_contract import build_browser_tool_result
 from app.enterprise_capabilities.runtime import CapabilityExecutionContext, InternalCapabilityCatalog
 from app.enterprise_capabilities.runtime import WORKFLOW_CAPABILITY_BINDINGS
 from app.enterprise_capabilities.runtime.adapters import build_default_registry, knowledge_search
 from app.enterprise_capabilities.artifacts.references import require_owned_artifact
-from app.enterprise_capabilities.browser.service import browser_task
 
 
 @pytest.fixture(autouse=True)
@@ -63,11 +61,7 @@ def test_internal_catalog_compiles_to_dsh_tools_and_excludes_retired_legacy_tool
     assert "evidence is sufficient" in by_name["progressive_research"].description
     assert by_name["pdf_retain_pages"].capability_ref == "document.pdf_retain_pages@v1"
     assert "performs no semantic selection" in by_name["pdf_retain_pages"].description
-    assert by_name["browser_task"].approval_required is False
-    assert by_name["browser_task"].approval_argument == ""
-    assert by_name["browser_task"].approval_values == ()
-    assert "entry_url_required" in by_name["browser_task"].description
-    assert "new named-site mission" in by_name["browser_task"].input_schema["properties"]["target_url"]["description"]
+    assert "browser_task" not in by_name
     assert by_name["run_script"].idempotent is False
     assert "curl" in by_name["run_script"].description
     assert "ssh" in by_name["run_script"].description
@@ -169,28 +163,6 @@ def test_metrics_engine_accepts_dsh_field_operands_as_record_scoped_calculations
     assert result["uncomputed_metrics"] == []
 
 
-def test_large_browser_result_preserves_suspension_and_summary() -> None:
-    raw = build_browser_tool_result(
-        operation="read",
-        status="suspended_waiting_approval",
-        artifacts={
-            "intervention_suspension": {"suspension_id": "susp-1", "run_id": "run-1", "node_id": "node-1"},
-            "browser_result": {"summary": "需要登录", "data": {"page": "x" * 200_000}},
-        },
-        events=[
-            {"type": "tool_completed", "content": {"screenshot_base64": "x" * 200_000}},
-            {"type": "intervention_required", "content": {"reason": "请完成登录", "category": "login"}},
-            {"type": "subagent_done", "content": {"status": "suspended_waiting_approval"}},
-        ],
-    )
-    compacted = compact_tool_result(raw)
-    assert len(json.dumps(compacted, ensure_ascii=False).encode()) <= 64 * 1024
-    assert compacted["status"] == "suspended_waiting_approval"
-    assert compacted["intervention_suspension"]["suspension_id"] == "susp-1"
-    assert compacted["responseSummary"] == "需要登录"
-    assert any(event.get("type") == "intervention_required" for event in compacted["domain_events"] if isinstance(event, dict))
-
-
 def test_large_search_result_keeps_real_result_rows_instead_of_empty_summary() -> None:
     compacted = compact_tool_result({
         "success": True,
@@ -205,25 +177,20 @@ def test_large_search_result_keeps_real_result_rows_instead_of_empty_summary() -
     assert compacted["total"] == 30
 
 
-def test_failed_browser_terminal_is_not_reported_as_success_from_artifacts() -> None:
-    result = build_browser_tool_result(
-        operation="read",
-        status="failed_terminal",
-        artifacts={"browser_receipt": {"status": "failed", "error": "loop exhausted"}},
-        events=[{"type": "subagent_done", "content": {"status": "failed_terminal"}}],
-    )
-    assert result["success"] is False
-    assert result["message"] == "loop exhausted"
-
-
 def test_knowledge_scope_comes_only_from_trusted_turn_context(monkeypatch) -> None:
+    from importlib import import_module
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    search = import_module('app.enterprise_capabilities.knowledge.unified_search')
+    settings = SimpleNamespace(find_one=AsyncMock(return_value={'config': {}}))
+    monkeypatch.setattr(search, 'get_db', lambda: SimpleNamespace(knowledge_document_settings=settings))
     calls = []
 
-    async def fake_answer(**kwargs):
-        calls.append(kwargs)
-        return {"ok": True, "retrievedCount": 0, "usedChunks": [], "answer": ""}
+    async def fake_answer(query, resolver, top_n, rerank):
+        calls.append({'knowledge_ids': resolver.directories, 'main_id': resolver.tenant_id, 'user_id': resolver.user_id})
+        return {'items': []}
 
-    monkeypatch.setattr("app.enterprise_capabilities.runtime.adapters.internal_knowledge_qa_service.answer", fake_answer)
+    monkeypatch.setattr(search, "original_search", fake_answer)
     result = asyncio.run(knowledge_search(
         {"query": "q", "knowledge_base_ids": ["model-forged"]},
         _context(knowledge_qa_enabled=True, knowledge_base_ids=["server-selected"]),
@@ -235,13 +202,19 @@ def test_knowledge_scope_comes_only_from_trusted_turn_context(monkeypatch) -> No
 
 
 def test_knowledge_tool_is_available_in_automatic_retrieval_mode(monkeypatch) -> None:
+    from importlib import import_module
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    search = import_module('app.enterprise_capabilities.knowledge.unified_search')
+    settings = SimpleNamespace(find_one=AsyncMock(return_value={'config': {}}))
+    monkeypatch.setattr(search, 'get_db', lambda: SimpleNamespace(knowledge_document_settings=settings))
     calls = []
 
-    async def fake_answer(**kwargs):
-        calls.append(kwargs)
-        return {"ok": True, "retrievedCount": 0, "usedChunks": [], "answer": ""}
+    async def fake_answer(query, resolver, top_n, rerank):
+        calls.append({'knowledge_ids': resolver.directories, 'main_id': resolver.tenant_id, 'user_id': resolver.user_id})
+        return {'items': []}
 
-    monkeypatch.setattr("app.enterprise_capabilities.runtime.adapters.internal_knowledge_qa_service.answer", fake_answer)
+    monkeypatch.setattr(search, "original_search", fake_answer)
     result = asyncio.run(knowledge_search(
         {"query": "internal policy"},
         _context(knowledge_qa_enabled=False),
@@ -254,18 +227,19 @@ def test_knowledge_tool_is_available_in_automatic_retrieval_mode(monkeypatch) ->
 
 
 def test_knowledge_service_unavailable_is_not_reported_as_zero_results(monkeypatch) -> None:
-    from app.knowledge.retrieval.retrieval_client import KnowledgeRetrievalError
-
-    async def unavailable(**_kwargs):
-        raise KnowledgeRetrievalError("503 Service Unavailable")
-
-    monkeypatch.setattr("app.enterprise_capabilities.runtime.adapters.internal_knowledge_qa_service.answer", unavailable)
-    result = asyncio.run(knowledge_search({"query": "internal policy"}, _context()))
-    assert result["success"] is True
-    assert result["retrieval_status"] == "service_unavailable"
-    assert result["total"] is None
-    assert result["items"] == []
-    assert "不代表" in result["message"]
+    from importlib import import_module
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    search = import_module('app.enterprise_capabilities.knowledge.unified_search')
+    settings = SimpleNamespace(find_one=AsyncMock(return_value={'config': {}}))
+    monkeypatch.setattr(search, 'get_db', lambda: SimpleNamespace(knowledge_document_settings=settings))
+    monkeypatch.setattr(search, 'original_search', AsyncMock(side_effect=RuntimeError('unavailable')))
+    result = asyncio.run(knowledge_search({'query': 'internal policy'}, _context()))
+    assert result['success'] is True
+    assert result['retrieval_status'] == 'service_unavailable'
+    assert result['total'] is None
+    assert result['items'] == []
+    assert result['branches']['original']['status'] == 'failed'
 
 
 def test_existing_script_sandbox_runs_data_transform_without_network_or_files() -> None:
@@ -304,7 +278,7 @@ def test_script_adapter_accepts_ordinary_python_and_returns_stdout() -> None:
 
 def test_script_contract_requires_explicit_delivery_scope() -> None:
     definition = next(item for item in InternalCapabilityCatalog().definitions() if item.tool_name == "run_script")
-    assert set(definition.input_schema["required"]) == {"code", "delivery_scope"}
+    assert set(definition.input_schema["required"]) == {"code", "delivery_scope", "environment"}
 
 
 def test_final_script_without_deliverable_requests_repair() -> None:
@@ -350,109 +324,3 @@ def test_artifact_reference_cannot_escape_authenticated_user_scope() -> None:
         assert "storage scope" in str(exc)
     else:
         raise AssertionError("cross-user artifact access must be rejected")
-
-
-def test_browser_tool_reuses_checkpoint_and_trusted_resume_signal(monkeypatch) -> None:
-    captured = {}
-
-    class _Checkpoint:
-        def __init__(self, *, store, task_id, run_id, node):
-            captured.update(task_id=task_id, run_id=run_id, node_id=node.node_id)
-            self.checkpoint = None
-            self.subagent_id = "subagent-1"
-
-        async def open(self):
-            captured["opened"] = True
-
-        async def finish(self, status):
-            captured["finish"] = status
-
-    class _Executor:
-        def __init__(self, user_id, session_id, *, checkpoint_session):
-            captured.update(user_id=user_id, browser_session_id=session_id, checkpoint=checkpoint_session)
-
-        async def execute(self, *, node, inputs):
-            captured["resume_signal"] = inputs.output_spec["resume_signal"]
-            captured["execution_budget_seconds"] = inputs.output_spec["execution_budget_seconds"]
-            captured["capability_id"] = node.meta["capability_id"]
-            yield {"type": "intervention_required", "content": {"reason": "login"}}, {}
-            yield {"type": "subagent_done", "content": {"status": "suspended_waiting_approval"}}, {
-                "intervention_suspension": {"suspension_id": "susp-1", "run_id": "run-1", "node_id": node.node_id}
-            }
-
-    monkeypatch.setattr("app.enterprise_capabilities.browser.service.agent_registry.get", lambda _user_id: object())
-    monkeypatch.setattr("app.enterprise_capabilities.browser.service.BrowserCheckpointSession", _Checkpoint)
-    monkeypatch.setattr("app.enterprise_capabilities.browser.service.DesktopAgentBrowserExecutor", _Executor)
-    result = asyncio.run(browser_task(
-        {"objective": "continue", "operation": "submit"},
-        _context(browser_resume={
-            "run_id": "run-1", "node_id": "node-1", "browser_session_id": "browser-1",
-            "resume_signal": {"type": "human_intervention_completed"},
-        }),
-    ))
-    assert captured["opened"] is True
-    assert captured["run_id"] == "run-1"
-    assert captured["node_id"] == "node-1"
-    assert captured["browser_session_id"] == "browser-1"
-    assert captured["resume_signal"] == {"type": "human_intervention_completed"}
-    assert captured["execution_budget_seconds"] == 240
-    assert captured["capability_id"] == "browser.submit"
-    assert "finish" not in captured
-    assert result["status"] == "suspended_waiting_approval"
-    assert result["intervention_suspension"]["suspension_id"] == "susp-1"
-
-
-def test_browser_tool_without_terminal_or_artifacts_fails_closed(monkeypatch) -> None:
-    captured = {}
-
-    class _Checkpoint:
-        def __init__(self, **_kwargs):
-            self.checkpoint = None
-            self.subagent_id = "subagent-1"
-
-        async def open(self):
-            pass
-
-        async def finish(self, status):
-            captured["finish"] = status
-
-    class _Executor:
-        def __init__(self, *_args, **_kwargs):
-            pass
-
-        async def execute(self, **_kwargs):
-            if False:
-                yield {}, {}
-
-    monkeypatch.setattr("app.enterprise_capabilities.browser.service.agent_registry.get", lambda _user_id: object())
-    monkeypatch.setattr("app.enterprise_capabilities.browser.service.BrowserCheckpointSession", _Checkpoint)
-    monkeypatch.setattr("app.enterprise_capabilities.browser.service.DesktopAgentBrowserExecutor", _Executor)
-    result = asyncio.run(browser_task(
-        {"objective": "read", "operation": "read"},
-        _context(browser_resume={"run_id": "run-empty", "node_id": "node-empty"}),
-    ))
-    assert captured["finish"] == "failed_terminal"
-    assert result["status"] == "failed_terminal"
-    assert result["success"] is False
-
-
-def test_partial_browser_budget_result_is_a_successful_continuation() -> None:
-    result = build_browser_tool_result(
-        operation="read",
-        status="partial_success",
-        artifacts={
-            "browser_receipt": {
-                "status": "partial_success",
-                "summary": "retained observed evidence",
-                "continuation_required": True,
-            },
-            "browser_result": {
-                "status": "partial_success",
-                "data": {"observed_content": {"text": "fact"}},
-            },
-        },
-        events=[],
-    )
-    assert result["success"] is True
-    assert result["status"] == "partial_success"
-    assert result["responseSummary"] == "retained observed evidence"

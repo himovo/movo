@@ -1,51 +1,51 @@
-/* Windows-only dark user-web styles. */
+/* Shared desktop and non-Windows web dark styles. */
 /* Windows-only dark treatment for settings, knowledge dialogs, shares and tool tabs. */
-html.platform-desktop.theme-dark .shortcut-panel .panel-head h3,
-html.platform-desktop.theme-dark .group-card .entry-name strong,
-html.platform-desktop.theme-dark .member-info strong,
-html.platform-desktop.theme-dark .tree-frame .target strong { color: #edf4ff !important; }
-html.platform-desktop.theme-dark .shortcut-panel .panel-head p,
-html.platform-desktop.theme-dark .group-card .entry-name small,
-html.platform-desktop.theme-dark .member-info span,
-html.platform-desktop.theme-dark .member-role,
-html.platform-desktop.theme-dark .intro,
-html.platform-desktop.theme-dark .hint { color: #aebed3 !important; }
-html.platform-desktop.theme-dark .group-card,
-html.platform-desktop.theme-dark .group-card.locked,
-html.platform-desktop.theme-dark .tree-frame,
-html.platform-desktop.theme-dark .member-row,
-html.platform-desktop.theme-dark .dropzone,
-html.platform-desktop.theme-dark .preview-pane {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .shortcut-panel .panel-head h3,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .group-card .entry-name strong,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .member-info strong,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tree-frame .target strong { color: #edf4ff !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .shortcut-panel .panel-head p,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .group-card .entry-name small,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .member-info span,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .member-role,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .intro,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .hint { color: #aebed3 !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .group-card,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .group-card.locked,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tree-frame,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .member-row,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .dropzone,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .preview-pane {
   background: #1b2a40 !important;
   border-color: #3c5372 !important;
 }
-html.platform-desktop.theme-dark .preview-pane iframe { background: #fff !important; }
-html.platform-desktop.theme-dark .preview-pane .preview-message { color: #bed0e6 !important; }
-html.platform-desktop.theme-dark .group-card .entry-row,
-html.platform-desktop.theme-dark .files > div { border-color: #344a66 !important; }
-html.platform-desktop.theme-dark .group-card .shortcut-icon-button { color: #ccdaec !important; }
-html.platform-desktop.theme-dark .group-card .shortcut-icon-button:hover,
-html.platform-desktop.theme-dark .group-card .shortcut-action-button:hover,
-html.platform-desktop.theme-dark .shortcut-panel .shortcut-action-button:hover {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .preview-pane iframe { background: #fff !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .preview-pane .preview-message { color: #bed0e6 !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .group-card .entry-row,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .files > div { border-color: #344a66 !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .group-card .shortcut-icon-button { color: #ccdaec !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .group-card .shortcut-icon-button:hover,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .group-card .shortcut-action-button:hover,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .shortcut-panel .shortcut-action-button:hover {
   background: #284467 !important;
   color: #eaf3ff !important;
 }
-html.platform-desktop.theme-dark .tree-frame .n-tree-node-content--selected,
-html.platform-desktop.theme-dark .dropzone.dragging,
-html.platform-desktop.theme-dark .target { background: #254775 !important; color: #e7f0fb !important; }
-html.platform-desktop.theme-dark .status-pill.status-success { background: #173e37 !important; color: #8be5b4 !important; border-color: #39816b !important; }
-html.platform-desktop.theme-dark .status-pill.status-learning { background: #213e67 !important; color: #a9ceff !important; border-color: #4d79b3 !important; }
-html.platform-desktop.theme-dark .status-pill.status-failed { background: #503139 !important; color: #ffb7bc !important; border-color: #a65c68 !important; }
-html.platform-desktop.theme-dark .status-pill.status-revoked,
-html.platform-desktop.theme-dark .status-pill.status-deleted { background: #283649 !important; color: #b7c6d9 !important; border-color: #4b617d !important; }
-html.platform-desktop.theme-dark .tool-tab-bar,
-html.platform-desktop.theme-dark .tool-tab-actions { background: #142238 !important; border-color: #3b5270 !important; }
-html.platform-desktop.theme-dark .tool-tab { color: #adc0d9 !important; }
-html.platform-desktop.theme-dark .tool-tab:hover,
-html.platform-desktop.theme-dark .new-tab:hover,
-html.platform-desktop.theme-dark .panel-close:hover,
-html.platform-desktop.theme-dark .tab-close:hover { background: #283e5d !important; color: #f4f8ff !important; }
-html.platform-desktop.theme-dark .tool-tab.active { background: #223c5f !important; border-color: #4c6d98 !important; color: #eff6ff !important; }
-html.platform-desktop.theme-dark .new-tab-menu { background: #1b2c43 !important; border-color: #46617f !important; }
-html.platform-desktop.theme-dark .new-tab-menu button { color: #d8e5f6 !important; }
-html.platform-desktop.theme-dark .new-tab-menu button:hover { background: #2a4a73 !important; color: #fff !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tree-frame .n-tree-node-content--selected,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .dropzone.dragging,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .target { background: #254775 !important; color: #e7f0fb !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .status-pill.status-success { background: #173e37 !important; color: #8be5b4 !important; border-color: #39816b !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .status-pill.status-learning { background: #213e67 !important; color: #a9ceff !important; border-color: #4d79b3 !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .status-pill.status-failed { background: #503139 !important; color: #ffb7bc !important; border-color: #a65c68 !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .status-pill.status-revoked,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .status-pill.status-deleted { background: #283649 !important; color: #b7c6d9 !important; border-color: #4b617d !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tool-tab-bar,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tool-tab-actions { background: #142238 !important; border-color: #3b5270 !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tool-tab { color: #adc0d9 !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tool-tab:hover,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .new-tab:hover,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .panel-close:hover,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tab-close:hover { background: #283e5d !important; color: #f4f8ff !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tool-tab.active { background: #223c5f !important; border-color: #4c6d98 !important; color: #eff6ff !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .new-tab-menu { background: #1b2c43 !important; border-color: #46617f !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .new-tab-menu button { color: #d8e5f6 !important; }
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .new-tab-menu button:hover { background: #2a4a73 !important; color: #fff !important; }

@@ -38,7 +38,7 @@ jobs:
           version: "11.28.5"
       - uses: actions/setup-node@v4
         with:
-          node-version: "24.19.0"
+          node-version: "24.22.3"
           cache: pnpm
           cache-dependency-path: services/chat-api/dsh/runtime-host/pnpm-lock.yaml
       - name: Install guard dependencies

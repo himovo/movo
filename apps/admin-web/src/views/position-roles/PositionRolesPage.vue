@@ -3,6 +3,7 @@ import { t } from '@/composables/i18n';
 import { computed, h, onMounted, ref } from 'vue';
 import { NSpace, NTag, useDialog, useMessage, type DataTableColumns } from 'naive-ui';
 import PageIntro from '@/components/PageIntro.vue';
+import adminProduct from "@movo-admin-product-extension";
 import RoleCapabilityEditor from './RoleCapabilityEditor.vue';
 import {
   copyPositionRole, createPositionRole, deletePositionRole, listPositionRoles,
@@ -79,8 +80,9 @@ const columns: DataTableColumns<PositionRole> = [
   { title: t('legacy.enabled_capabilities'), key: 'capabilities', render: row => h(NSpace, { size: 6 }, { default: () => Object.entries(row.capabilities).filter(([, enabled]) => enabled).map(([key]) => h(NTag, { size: 'small', bordered: false }, { default: () => labels[key] })) }) },
   { title: t('legacy.employees_9834f85'), key: 'memberCount', width: 80 },
   { title: t('legacy.status'), key: 'status', width: 100, render: row => h(NTag, { type: row.status === 'active' ? 'success' : 'default', bordered: false }, { default: () => row.status === 'active' ? t('legacy.active') : t('legacy.disabled') }) },
-  { title: t('legacy.actions'), key: 'actions', width: 300, render: row => h('div', { class: 'action-row' }, [
+  { title: t('legacy.actions'), key: "actions", width: adminProduct.positionRoleAction ? 390 : 300, render: row => h('div', { class: 'action-row' }, [
     h('button', { class: 'action-link', disabled: row.protected, onClick: () => openEdit(row) }, t('legacy.edit')),
+    adminProduct.positionRoleAction ? h(adminProduct.positionRoleAction, { key: row.id, role: row }) : null,
     h('button', { class: 'action-link', onClick: () => copyRole(row) }, t('legacy.copy')),
     h('button', { class: row.status === 'active' ? 'action-link danger' : 'action-link', disabled: row.protected, onClick: () => toggle(row, row.status !== 'active') }, row.status === 'active' ? t('legacy.disabled') : t('legacy.active')),
     h('button', { class: 'action-link danger', disabled: row.protected, onClick: () => removeRole(row) }, t('legacy.delete')),

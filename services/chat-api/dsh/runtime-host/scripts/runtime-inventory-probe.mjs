@@ -1,8 +1,19 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 import { KernelRuntime } from '../src/kernel-runtime.mjs'
+
+// The isolated candidate has a different checkout root. Compare only local
+// source modules relative to this host, preserving file URLs and subpaths.
+const source = join(import.meta.dirname, '..', 'src') + sep
+const sourceUrl = pathToFileURL(source).href
+function moduleIdentity(name) {
+  if (name.startsWith(sourceUrl)) return 'file:./src/' + name.slice(sourceUrl.length)
+  if (name.startsWith(source)) return './src/' + name.slice(source.length).split(sep).join('/')
+  return name
+}
 
 const root = await mkdtemp(join(tmpdir(), 'askai-dsh-inventory-'))
 const runtime = new KernelRuntime({
@@ -29,15 +40,20 @@ try {
   await runtime.start()
   const ordinary = await runtime.createSession({ sessionId: 'ordinary' })
   const code = await runtime.createSession({ sessionId: 'code', presetId: 'code', cwd: root })
+  const desktopNative = await runtime.createSession({
+    sessionId: 'desktop-native',
+    presetId: 'askai-desktop-native',
+  })
   const ordinaryContracts = await runtime.upgradeContractInventory('ordinary')
   const codeContracts = await runtime.upgradeContractInventory('code')
+  const desktopNativeContracts = await runtime.upgradeContractInventory('desktop-native')
   const inventory = runtime.pluginInventory().official
   process.stdout.write(`${JSON.stringify({
     dshVersion: inventory.dshVersion,
     overlayVersion: inventory.overlayVersion,
     enabledModules: inventory.entries
       .filter(entry => entry.enabled)
-      .map(entry => entry.moduleName)
+      .map(entry => moduleIdentity(entry.moduleName))
       .sort(),
     presets: {
       ordinary: {
@@ -51,6 +67,12 @@ try {
         modelTools: code.modelTools,
         capabilityTools: code.capabilityTools,
         toolContracts: codeContracts,
+      },
+      desktopNative: {
+        id: desktopNative.presetId,
+        modelTools: desktopNative.modelTools,
+        capabilityTools: desktopNative.capabilityTools,
+        toolContracts: desktopNativeContracts,
       },
     },
   })}\n`)

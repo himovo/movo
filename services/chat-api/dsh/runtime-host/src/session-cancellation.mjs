@@ -1,6 +1,6 @@
 const LIVE_JOB_STATUSES = new Set(['running', 'stopping'])
 
-async function waitForTurnToSettle(agent, timeoutMs = 4_000) {
+export async function waitForTurnToSettle(agent, timeoutMs = 4_000) {
   if (typeof agent.whenIdle !== 'function') return false
   let timer
   try {

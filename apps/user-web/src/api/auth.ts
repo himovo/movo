@@ -235,7 +235,17 @@ export async function logoutWithToken(token: string): Promise<void> {
   }
 }
 
-export async function fetchOrgBilling(token: string): Promise<{ ok: boolean; data?: any; message?: string }> {
+const quotaRequests = new Map<string, ReturnType<typeof requestOrgBilling>>()
+
+export function fetchOrgBilling(token: string) {
+  const current = quotaRequests.get(token)
+  if (current) return current
+  const pending = requestOrgBilling(token).finally(() => quotaRequests.delete(token))
+  quotaRequests.set(token, pending)
+  return pending
+}
+
+async function requestOrgBilling(token: string): Promise<{ ok: boolean; data?: any; message?: string }> {
   try {
     const response = await client.get('/quota/me', {
       headers: { Authorization: `Bearer ${token}` }

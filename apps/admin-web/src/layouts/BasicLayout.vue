@@ -67,6 +67,7 @@
         </div>
         <n-space align="center" :size="12">
           <div id="header-actions-teleport-target" class="header-actions-teleport"></div>
+          <component :is="productUi.headerActions" v-if="productUi.headerActions" />
           <n-dropdown trigger="click" show-arrow :options="languageOptions" @select="handleLanguageSelect">
             <n-button quaternary circle class="header-round-button" :title="`${t('legacy.language')}: ${currentLanguageLabel}`">
               <span class="header-icon" aria-hidden="true">
@@ -142,6 +143,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import { useRoute, useRouter } from 'vue-router';
 import { appRoutes } from '@/router/routes';
+import adminProductUiExtension from '@movo-admin-product-extension';
 import { useMenuOptions } from '@/composables/useMenuOptions';
 import { useAuthStore } from '@/stores/auth';
 import movoLogo from '@/assets/images/movo-logo.png';
@@ -149,6 +151,7 @@ import { resolveAdminAssetUrlWithVersion } from '@/composables/adminAsset';
 import { isLocale, useLocale, t, translateSourceText } from '@/composables/i18n';
 import { adminLanguageChangedMessages, adminLanguageNames } from '@/locales/adminRegionOptions';
 import { displayAdminName, isMobileLike } from '@/composables/privacy';
+import productUi from '@movo-admin-product-extension';
 
 const router = useRouter();
 const route = useRoute();
@@ -173,6 +176,8 @@ const currentRouteTitle = computed(() => {
   if (dynamicRouteTitle.value) {
     return translateSourceText(dynamicRouteTitle.value);
   }
+  const link = adminProductUiExtension.settingsLinks?.find(item => item.path === route.path);
+  if (link) return currentLanguage.value === 'en-US' ? link.label.en : link.label.zh;
   const metaTitle = route.meta?.title;
   if (typeof metaTitle === 'string' && metaTitle) {
     return translateSourceText(metaTitle);
@@ -684,6 +689,9 @@ html.dark .header-title-teleport {
   border-left: none;
 }
 
+/* Keep page actions separate from global account controls. */
+.header-actions-teleport:not(:empty){padding-right:16px;margin-right:4px;border-right:1px solid #e2e7ef}
+.header-actions-teleport :deep(.n-button){height:32px;border-radius:999px;padding:0 12px;font-size:13px;font-weight:500}
 .header-actions-teleport {
   display: inline-flex;
   align-items: center;

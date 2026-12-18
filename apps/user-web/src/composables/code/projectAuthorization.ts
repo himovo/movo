@@ -10,13 +10,15 @@ export function reconcileUserBoundProjects(
 ): DshWorkspace[] {
   const localById = new Map(localWorkspaces.map(workspace => [workspace.workspace_id, workspace]))
   const authorized = new Map<string, { title: string; updatedAt: string }>()
+  const removed = new Set(projects.filter(project => project.removed).map(project => project.workspace_id))
 
   for (const project of projects) {
+    if (project.removed) continue
     authorized.set(project.workspace_id, { title: project.title, updatedAt: project.updated_at })
   }
   for (const session of sessions) {
     const workspaceId = session.code_project?.workspace_id
-    if (!workspaceId || authorized.has(workspaceId)) continue
+    if (!workspaceId || removed.has(workspaceId) || authorized.has(workspaceId)) continue
     authorized.set(workspaceId, { title: fallbackTitle(workspaceId), updatedAt: session.updated_at })
   }
 

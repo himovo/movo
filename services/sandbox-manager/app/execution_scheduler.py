@@ -20,9 +20,13 @@ class Admission:
 
 
 class ExecutionScheduler:
-    def __init__(self, capacity: int, max_pending: int, store: SettingsStore):
+    def __init__(self, capacity: int, max_pending: int, store: SettingsStore, *, residents=None):
         self._condition = Condition()
         self._store = store
+        self._residents = residents
+        saved_limit = store.resident_capacity()
+        if residents is not None and saved_limit is not None:
+            residents.resize(saved_limit)
         self._capacity = store.capacity(capacity)
         self._max_pending = store.max_pending(max_pending)
         self._active: set[str] = set()
@@ -41,8 +45,12 @@ class ExecutionScheduler:
         with self._condition:
             return self._store.runtime_policy()
 
-    def configure(self, *, capacity: int | None = None, max_pending: int | None = None,
+    def configure(self, *, resident_capacity: int | None = None, capacity: int | None = None, max_pending: int | None = None,
                   runtime_mode: str | None = None, plugin_idle_seconds: int | None = None) -> dict:
+        if resident_capacity is not None and (
+            type(resident_capacity) is not int or resident_capacity < 1 or self._residents is None
+        ):
+            raise ValueError("Invalid resident capacity")
         if capacity is not None and (type(capacity) is not int or not 1 <= capacity <= 100):
             raise ValueError("Concurrency limit must be between 1 and 100")
         if max_pending is not None and (type(max_pending) is not int or not 0 <= max_pending <= 100):
@@ -59,7 +67,12 @@ class ExecutionScheduler:
                 policy["runtime_mode"] = runtime_mode
             if plugin_idle_seconds is not None:
                 policy["plugin_idle_seconds"] = plugin_idle_seconds
+            limit = resident_capacity if resident_capacity is not None else self._store.resident_capacity()
+            if limit is not None:
+                values["resident_capacity"] = limit
             self._store.save({**values, **policy})
+            if resident_capacity is not None:
+                self._residents.resize(resident_capacity)
             self._capacity, self._max_pending = values['capacity'], values['max_pending']
             self._condition.notify_all()
             return {**self.status(), **policy}

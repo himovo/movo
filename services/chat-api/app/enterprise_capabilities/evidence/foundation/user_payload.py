@@ -193,7 +193,7 @@ def _looks_like_non_user_fact(value: Any) -> bool:
     return False
 
 
-def build_user_evidence_payload(bundle: Dict[str, Any]) -> Dict[str, Any]:
+def build_user_evidence_payload(bundle: Dict[str, Any], *, source_limit: int | None = 60) -> Dict[str, Any]:
     """Project a runtime evidence bundle into fields suitable for end users."""
     if not isinstance(bundle, dict):
         return {}
@@ -221,7 +221,7 @@ def build_user_evidence_payload(bundle: Dict[str, Any]) -> Dict[str, Any]:
                 "source_url": digest_url[:800],
             }
         )
-    for idx, item in enumerate(list(bundle.get("results") or [])[:20], start=1):
+    for idx, item in enumerate(list(bundle.get("results") or [])[:720], start=1):
         if not isinstance(item, dict):
             continue
         meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
@@ -253,6 +253,9 @@ def build_user_evidence_payload(bundle: Dict[str, Any]) -> Dict[str, Any]:
             for source in kb_document_sources:
                 key = f"doc:{source.get('document_id') or ''}:{source.get('chunk_id') or ''}"
                 if key in seen:
+                    existing = next((row for row in sources if row.get('document_id') == source.get('document_id') and row.get('chunk_id') == source.get('chunk_id')), None)
+                    if existing is not None:
+                        existing['retrieval_channels'] = list(dict.fromkeys([*existing.get('retrieval_channels', []), *source.get('retrieval_channels', [])]))
                     continue
                 seen.add(key)
                 source = dict(source)
@@ -317,6 +320,8 @@ def build_user_evidence_payload(bundle: Dict[str, Any]) -> Dict[str, Any]:
     if not sources and not bundle.get("confirmed_facts"):
         return {}
 
+    if source_limit is not None:
+        sources = sources[:source_limit]
     web_count = len([x for x in sources if x.get("source_type") == "web"])
     kb_count = len([x for x in sources if x.get("source_type") in {"kb", "internal"}])
     doc_count = len([x for x in sources if x.get("source_type") == "document"])
@@ -335,7 +340,7 @@ def build_user_evidence_payload(bundle: Dict[str, Any]) -> Dict[str, Any]:
         summary += "，其中" + "，".join(parts)
     return {
         "summary": summary,
-        "sources": sources[:12],
+        "sources": sources,
         "confirmed_facts": []
         if has_search_digest
         else [

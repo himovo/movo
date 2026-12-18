@@ -10,6 +10,10 @@ class ResidentCapacity:
         self._keys = set()
         self._lock = RLock()
 
+    def resize(self, limit: int):
+        with self._lock:
+            self.limit = limit
+
     def available(self, key):
         with self._lock:
             return key in self._keys or len(self._keys) < self.limit
@@ -27,3 +31,15 @@ class ResidentCapacity:
     def status(self):
         with self._lock:
             return {'resident_capacity': self.limit, 'resident_containers': len(self._keys)}
+
+    def claim_spare(self, key):
+        with self._lock:
+            if len(self._keys) >= self.limit - 1 or key in self._keys:
+                return False
+            self._keys.add(key)
+            return True
+
+    def transfer(self, source, target):
+        with self._lock:
+            self._keys.remove(source)
+            self._keys.add(target)

@@ -1,232 +1,232 @@
-/* Windows-only dark user-web styles. */
+/* Shared desktop and non-Windows web dark styles. */
 /* Shared by Windows browser and Electron. macOS never receives the platform class. */
 
 /* The desktop chat has a hard-coded white workspace while the shared dark
    utilities turn its text light. Keep both sides of that contrast pair dark. */
-html.platform-desktop.theme-dark .browser-workspace,
-html.platform-desktop.theme-dark .app-main {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .browser-workspace,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-main {
   background: #111827 !important;
 }
 
-html.platform-desktop.theme-dark .assistant-markdown {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .assistant-markdown {
   color: #e2e8f0 !important;
 }
 
-html.platform-desktop.theme-dark .browser-workspace .bg-blue-50 {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .browser-workspace .bg-blue-50 {
   background-color: #1e3a5f !important;
 }
 
-html.platform-desktop.theme-dark .browser-workspace .text-slate-800,
-html.platform-desktop.theme-dark .browser-workspace .text-gray-900 {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .browser-workspace .text-slate-800,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .browser-workspace .text-gray-900 {
   color: #f1f5f9 !important;
 }
 
-html.platform-desktop.theme-dark .desktop-window-chrome__sidebar {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .desktop-window-chrome__sidebar {
   background: #0b1220 !important;
   border-color: #334155 !important;
 }
 
-html.platform-desktop.theme-dark .desktop-window-chrome__content {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .desktop-window-chrome__content {
   background: #111827 !important;
   border-color: #334155 !important;
 }
 
-html.platform-desktop.theme-dark .desktop-window-chrome__brand,
-html.platform-desktop.theme-dark .desktop-window-chrome__title {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .desktop-window-chrome__brand,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .desktop-window-chrome__title {
   color: #e2e8f0 !important;
 }
 
-html.platform-desktop.theme-dark .desktop-window-chrome__icon-button,
-html.platform-desktop.theme-dark .desktop-window-chrome__back-button {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .desktop-window-chrome__icon-button,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .desktop-window-chrome__back-button {
   color: #94a3b8 !important;
 }
 
-html.platform-desktop.theme-dark .code-draft-context,
-html.platform-desktop.theme-dark .prompt-guide-tab,
-html.platform-desktop.theme-dark .prompt-guide-item,
-html.platform-desktop.theme-dark .prompt-guide-arc,
-html.platform-desktop.theme-dark .prompt-guide-notice {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .code-draft-context,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .prompt-guide-tab,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .prompt-guide-item,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .prompt-guide-arc,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .prompt-guide-notice {
   background: #182131 !important;
   border-color: #334155 !important;
   color: #e2e8f0 !important;
 }
 
-html.platform-desktop.theme-dark .code-draft-context .composer-context,
-html.platform-desktop.theme-dark .code-draft-context .context-segment {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .code-draft-context .composer-context,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .code-draft-context .context-segment {
   background: transparent !important;
   color: #cbd5e1 !important;
 }
 
-html.platform-desktop.theme-dark .workspace-menu,
-html.platform-desktop.theme-dark .workspace-menu .detail-grid > div,
-html.platform-desktop.theme-dark .workspace-menu .menu-actions button,
-html.platform-desktop.theme-dark .workspace-menu .path-row button {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .workspace-menu,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .workspace-menu .detail-grid > div,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .workspace-menu .menu-actions button,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .workspace-menu .path-row button {
   background: #182131 !important;
   border-color: #334155 !important;
   color: #e2e8f0 !important;
 }
 
-html.platform-desktop.theme-dark .workspace-menu .workspace-heading strong,
-html.platform-desktop.theme-dark .workspace-menu .detail-grid strong,
-html.platform-desktop.theme-dark .workspace-menu .mode-options button {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .workspace-menu .workspace-heading strong,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .workspace-menu .detail-grid strong,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .workspace-menu .mode-options button {
   color: #e2e8f0 !important;
 }
 
-html.platform-desktop.theme-dark .prompt-guide-tab:hover,
-html.platform-desktop.theme-dark .prompt-guide-tab.is-active,
-html.platform-desktop.theme-dark .prompt-guide-item:hover {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .prompt-guide-tab:hover,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .prompt-guide-tab.is-active,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .prompt-guide-item:hover {
   background: #1e3a5f !important;
   border-color: #3b82f6 !important;
   color: #bfdbfe !important;
 }
 
-html.platform-desktop.theme-dark .prompt-guide-notice-title {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .prompt-guide-notice-title {
   color: #f1f5f9 !important;
 }
 
-html.platform-desktop.theme-dark .prompt-guide-notice-desc,
-html.platform-desktop.theme-dark .prompt-guide-lock {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .prompt-guide-notice-desc,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .prompt-guide-lock {
   color: #a8b7ca !important;
 }
 
-html.platform-desktop.theme-dark .prompt-guide-arc::before {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .prompt-guide-arc::before {
   opacity: 0.12 !important;
 }
 
 /* A selected sidebar item must remain distinguishable from the sidebar. */
-html.platform-desktop.theme-dark .app-sidebar [role="button"].bg-white,
-html.platform-desktop.theme-dark .app-sidebar button.bg-white {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-sidebar [role="button"].bg-white,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-sidebar button.bg-white {
   background-color: #1e3a5f !important;
   color: #bfdbfe !important;
 }
 
-html.platform-desktop.theme-dark .app-sidebar [role="button"].bg-white .text-blue-700,
-html.platform-desktop.theme-dark .app-sidebar button.bg-white .text-blue-700 {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-sidebar [role="button"].bg-white .text-blue-700,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-sidebar button.bg-white .text-blue-700 {
   color: #bfdbfe !important;
 }
 
-html.platform-desktop.theme-dark .app-sidebar [class*="hover:bg-gray-200"]:hover {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-sidebar [class*="hover:bg-gray-200"]:hover {
   background-color: #253044 !important;
 }
 
 /* Personalization uses fixed light surfaces inside an otherwise dark modal. */
-html.platform-desktop.theme-dark .personalization-layout,
-html.platform-desktop.theme-dark .personalization-content {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .personalization-layout,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .personalization-content {
   background: #111827 !important;
   border-color: #334155 !important;
 }
 
-html.platform-desktop.theme-dark .personalization-nav {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .personalization-nav {
   background: #0b1220 !important;
   border-color: #334155 !important;
 }
 
-html.platform-desktop.theme-dark .personalization-nav-item {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .personalization-nav-item {
   color: #cbd5e1 !important;
 }
 
-html.platform-desktop.theme-dark .personalization-nav-item:hover,
-html.platform-desktop.theme-dark .personalization-nav-item.active {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .personalization-nav-item:hover,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .personalization-nav-item.active {
   background: #1e3a5f !important;
   color: #bfdbfe !important;
 }
 
 /* Native desktop tabs otherwise retain a light strip above the dark content. */
-html.platform-desktop.theme-dark .tool-tab-bar,
-html.platform-desktop.theme-dark .tool-tab-actions {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tool-tab-bar,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tool-tab-actions {
   background: #0f172a !important;
   border-color: #334155 !important;
 }
 
-html.platform-desktop.theme-dark .tool-tab,
-html.platform-desktop.theme-dark .new-tab,
-html.platform-desktop.theme-dark .panel-close {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tool-tab,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .new-tab,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .panel-close {
   color: #cbd5e1 !important;
 }
 
-html.platform-desktop.theme-dark .tool-tab.active,
-html.platform-desktop.theme-dark .tool-tab:hover,
-html.platform-desktop.theme-dark .new-tab:hover,
-html.platform-desktop.theme-dark .panel-close:hover {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tool-tab.active,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .tool-tab:hover,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .new-tab:hover,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .panel-close:hover {
   background: #253044 !important;
   color: #bfdbfe !important;
 }
 
 /* The knowledge screen has fixed white rows and dark text, independent of
    Tailwind's theme utilities. Its desktop table also needs a flexible width. */
-html.platform-desktop.theme-dark .knowledge-page {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page {
   background: #0f172a !important;
 }
 
-html.platform-desktop.theme-dark .knowledge-page .content,
-html.platform-desktop.theme-dark .knowledge-page .directories,
-html.platform-desktop.theme-dark .knowledge-page .knowledge-row,
-html.platform-desktop.theme-dark .knowledge-page .knowledge-main {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .content,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .directories,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .knowledge-row,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .knowledge-main {
   background: #111827 !important;
   border-color: #334155 !important;
 }
 
-html.platform-desktop.theme-dark .knowledge-page .directory-row,
-html.platform-desktop.theme-dark .knowledge-page .toggle {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .directory-row,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .toggle {
   background: transparent !important;
   color: #cbd5e1 !important;
 }
 
-html.platform-desktop.theme-dark .knowledge-page .directory-row:hover,
-html.platform-desktop.theme-dark .knowledge-page .directory-row.active {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .directory-row:hover,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .directory-row.active {
   background: #1e3a5f !important;
   color: #bfdbfe !important;
 }
 
-html.platform-desktop.theme-dark .knowledge-page .directory-actions,
-html.platform-desktop.theme-dark .knowledge-page .directory-line .toggle {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .directory-actions,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .directory-line .toggle {
   background: #111827 !important;
 }
 
-html.platform-desktop.theme-dark .knowledge-page .directory-separator,
-html.platform-desktop.theme-dark .knowledge-page .directory-line::before {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .directory-separator,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .directory-line::before {
   border-color: #334155 !important;
   background-color: #334155 !important;
 }
 
-html.platform-desktop.theme-dark .knowledge-page .directory-row.uncategorized {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .directory-row.uncategorized {
   border-color: #334155 !important;
 }
 
-html.platform-desktop.theme-dark .knowledge-page .list-head,
-html.platform-desktop.theme-dark .knowledge-page .list-head > span:first-child {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .list-head,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .list-head > span:first-child {
   background: #1e293b !important;
   color: #cbd5e1 !important;
 }
 
-html.platform-desktop.theme-dark .knowledge-page .knowledge-list {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .knowledge-list {
   border-color: #334155 !important;
 }
 
-html.platform-desktop.theme-dark .knowledge-page .knowledge-row:hover,
-html.platform-desktop.theme-dark .knowledge-page .knowledge-row:hover .knowledge-main {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .knowledge-row:hover,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .knowledge-row:hover .knowledge-main {
   background: #1e293b !important;
 }
 
-html.platform-desktop.theme-dark .knowledge-page .knowledge-main strong {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .knowledge-main strong {
   color: #f1f5f9 !important;
 }
 
-html.platform-desktop.theme-dark .knowledge-page .knowledge-main > span,
-html.platform-desktop.theme-dark .knowledge-page .context-text,
-html.platform-desktop.theme-dark .knowledge-page .knowledge-row time,
-html.platform-desktop.theme-dark .knowledge-page .breadcrumb,
-html.platform-desktop.theme-dark .knowledge-page .pagination {
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .knowledge-main > span,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .context-text,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .knowledge-row time,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .breadcrumb,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .pagination {
   color: #a8b7ca !important;
 }
 
 @media (max-width: 1599px) {
-  html.platform-desktop.theme-dark .knowledge-page .knowledge-list {
+  html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .knowledge-list {
     width: 100% !important;
   }
 
-  html.platform-desktop.theme-dark .knowledge-page .list-head,
-html.platform-desktop.theme-dark .knowledge-page .knowledge-row {
+  html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .list-head,
+html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .knowledge-page .knowledge-row {
     grid-template-columns: minmax(280px, 2fr) minmax(110px, 1fr) minmax(120px, 1fr) minmax(130px, 1fr) minmax(150px, 1fr) !important;
     gap: 8px !important;
   }

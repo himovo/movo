@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.core.config import get_settings
-from app.infrastructure.runtime_services import env_manager, runtime_kpi_store
+from app.infrastructure.runtime_services import runtime_kpi_store
 from app.api.principal import require_end_user_principal
 
 
@@ -48,10 +48,4 @@ async def llm_config() -> ApiResponse:
 @router.get("/debug/runtime-kpi", response_model=ApiResponse)
 async def runtime_kpi() -> ApiResponse:
     data = await runtime_kpi_store.snapshot()
-    return ApiResponse(code=0, message="success", data=data)
-
-
-@router.get("/debug/env-metrics", response_model=ApiResponse)
-async def env_metrics() -> ApiResponse:
-    data = await env_manager.metrics()
     return ApiResponse(code=0, message="success", data=data)

@@ -1,0 +1,2 @@
+class ToolPolicyDenied(RuntimeError):
+    pass

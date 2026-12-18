@@ -6,7 +6,7 @@ import type { KnowledgeReference } from '../../api/knowledgeReferences'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ChatModelOption } from '../../api/models'
 import { useComposerSkillPicker } from './useComposerSkillPicker'
-import { fetchKnowledgeSourceSummary, type KnowledgeSourceSummary } from '../../api/knowledgeSource'
+import { loadSource, type KnowledgeSourceSummary } from '../../api/knowledgeSource'
 import { t, useLocale } from '../../composables/i18n'
 import type { PendingDocument } from './types'
 import { useComposerAttachments } from './useComposerAttachments'
@@ -15,6 +15,7 @@ import SkillFeedbackPanel from '../skills/SkillFeedbackPanel.vue'
 import ComposerActionButton from './ComposerActionButton.vue'
 import ComposerAttachmentPreviews from './ComposerAttachmentPreviews.vue'
 import ComposerSkillPicker from './ComposerSkillPicker.vue'
+import { useReasoningLevel } from './useReasoningLevel'
 import ComposerModelPicker from './ComposerModelPicker.vue'
 import ComposerContextUsage from './ComposerContextUsage.vue'
 import { useContextUsage } from './useContextUsage'
@@ -36,13 +37,14 @@ const props = defineProps<{
   modelLoadError?: string
   docIcon: (type: string) => string
   userId?: string
+  authToken?: string
   mainId?: string
   allowKnowledge?: boolean
   allowSkills?: boolean
 }>()
 
 const emit = defineEmits<{
-  (e: 'send', payload: { text: string; images: File[]; documents: PendingDocument[]; knowledgeQaEnabled: boolean; knowledgeReferences?: KnowledgeReference[]; selectedSkillId?: string; modelId?: string; onRejected?: () => void }): void
+  (e: 'send', payload: { text: string; images: File[]; documents: PendingDocument[]; knowledgeQaEnabled: boolean; knowledgeReferences?: KnowledgeReference[]; selectedSkillId?: string; modelId?: string; onReasoningSession?: (id: string) => void; reasoningLevel?: string; onRejected?: () => void }): void
   (e: 'stop'): void
   (e: 'select-model', modelId: string): void
   (e: 'image-preview', payload: { src: string; alt: string }): void
@@ -59,7 +61,7 @@ const { usage: contextUsage, loading: contextUsageLoading, refresh: refreshConte
 
 const userInput = ref('')
 const composerInputRef = ref<HTMLTextAreaElement | null>(null)
-const autofocusEnabled = computed(() => props.active && !props.running && !props.blocked)
+const autofocusEnabled = computed(() => props.active && !props.running && !props.blocked && !document.documentElement.classList.contains('platform-mobile'))
 useComposerAutofocus(composerInputRef, autofocusEnabled)
 const attachmentMenuOpen = ref(false)
 const attachmentMenuRef = ref<InstanceType<typeof ComposerAttachmentMenu> | null>(null)
@@ -68,15 +70,18 @@ const knowledgeSource = ref<KnowledgeSourceSummary>({ mode: 'movo', displayName:
 const knowledgeLabel = computed(() => knowledgeSource.value.mode === 'external'
   ? t('chat.external_knowledge_name', { name: knowledgeSource.value.displayName })
   : t('chat.knowledge_qa'))
-async function refreshKnowledgeSource() {
+let sourceRevision = 0
+async function refreshKnowledgeSource(force = false) {
+  const current = ++sourceRevision
   if (!props.userId) return
   try {
-    const source = await fetchKnowledgeSourceSummary()
-    if (!props.userId) return
+    const source = await loadSource(props.userId, props.mainId || 'default', props.authToken || '', force)
+    if (current !== sourceRevision) return
     knowledgeSource.value = source
     emit('knowledge-source', source)
   } catch { /* retain the last known source label during a transient request failure */ }
 }
+const { level: reasoningLevel, choose: chooseReasoning, markSent, ready: reasoningReady } = useReasoningLevel(props)
 const modelDropdownOpen = ref(false)
 const modelSelectorRef = ref<InstanceType<typeof ComposerModelPicker> | null>(null)
 const organizationFeedbackVisible = ref(false)
@@ -166,7 +171,7 @@ function selectDocumentAttachment() {
 
 function toggleKnowledgeQa() {
   if (props.allowKnowledge === false) return
-  void refreshKnowledgeSource()
+  void refreshKnowledgeSource(true)
   knowledgeQaEnabled.value = !knowledgeQaEnabled.value
   closeAttachmentMenu()
 }
@@ -182,7 +187,6 @@ function enableKnowledgeQa() {
 }
 
 function toggleModelDropdown() {
-  if (props.running) return
   modelDropdownOpen.value = !modelDropdownOpen.value
 }
 
@@ -265,6 +269,7 @@ function onComposerKeydown(event: KeyboardEvent) {
   }
 }
 
+let awaitingPreference = false
 async function sendMessage() {
   if (props.blocked) return
   if (props.running) {
@@ -272,6 +277,13 @@ async function sendMessage() {
     emit('stop')
     return
   }
+  if (awaitingPreference) return
+  const session = props.sessionId
+  const model = props.selectedModelId
+  const user = props.userId
+  awaitingPreference = true
+  try { await reasoningReady() } finally { awaitingPreference = false }
+  if (user !== props.userId || session !== props.sessionId || model !== props.selectedModelId || props.running || props.blocked) return
   const hasText = !!userInput.value.trim()
   const hasImages = pendingImages.value.length > 0
   const hasDocuments = pendingDocuments.value.length > 0
@@ -300,6 +312,7 @@ async function sendMessage() {
   pendingDocuments.value = []
   selectedSkill.value = null
   emit('send', {
+    onReasoningSession: markSent(),
     text,
     knowledgeReferences: knowledgeRefs,
     images: imageFiles,
@@ -307,6 +320,7 @@ async function sendMessage() {
     knowledgeQaEnabled: knowledgeQaEnabled.value,
     selectedSkillId: skill?.id || undefined,
     modelId: props.selectedModelId || undefined,
+    reasoningLevel: reasoningLevel.value || undefined,
     onRejected: () => {
       userInput.value = userInput.value ? `${rawText}\n\n${userInput.value}` : rawText
       pendingImages.value.push(...imageFiles.map((file) => ({ file, previewUrl: URL.createObjectURL(file) })))
@@ -345,7 +359,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onGlobalPointerDown)
 })
 
-watch(() => props.userId, () => {
+watch([() => props.userId, () => props.mainId, () => props.authToken], () => {
   knowledgeSource.value = { mode: 'movo', displayName: '' }
   void refreshKnowledgeSource()
 })
@@ -380,12 +394,13 @@ watch(() => props.allowKnowledge, (allowed) => {
   />
 
   <div
+    class="composer-dock"
     :class="isNewSessionView
-      ? 'absolute inset-x-0 top-1/2 -translate-y-1/2 w-full px-4 z-10'
-      : 'shrink-0 w-full bg-white pt-2 pb-6 px-4 border-t border-gray-100'"
+      ? 'composer-dock--new absolute inset-x-0 top-1/2 -translate-y-1/2 w-full px-4 z-10'
+      : 'composer-dock--active shrink-0 w-full bg-white pt-2 pb-6 px-4 border-t border-gray-100'"
   >
     <div class="max-w-4xl mx-auto">
-      <div v-if="isNewSessionView" class="mb-6 text-center text-4xl font-semibold text-slate-800">
+      <div v-if="isNewSessionView" class="composer-welcome-title mb-6 text-center text-4xl font-semibold text-slate-800">
         {{ welcomeTitle }}
       </div>
       <ComposerAttachmentPreviews
@@ -470,6 +485,8 @@ watch(() => props.allowKnowledge, (allowed) => {
         />
         <ComposerModelPicker
           ref="modelSelectorRef"
+          :level="reasoningLevel"
+          @effort="chooseReasoning"
           :models="chatModels"
           :selected-model-id="selectedModelId"
           :model-selector-label="modelSelectorLabel"

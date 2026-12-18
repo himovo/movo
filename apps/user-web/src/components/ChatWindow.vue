@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { KnowledgeReference } from '../api/knowledgeReferences'
+import productUiExtension from '@movo-product-extension'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
-import BrowserWorkspace from './browser/BrowserWorkspace.vue'
+import EmbeddedBrowserSplitWorkspace from './embedded-browser/EmbeddedBrowserSplitWorkspace.vue'
 import CodeHistoryReadOnlyNotice from './code/CodeHistoryReadOnlyNotice.vue'
 import CodeHistoryRestoringNotice from './code/CodeHistoryRestoringNotice.vue'
 import CodeDraftContextBar from './code/CodeDraftContextBar.vue'
 import CodePermissionPicker from './code/CodePermissionPicker.vue'
+import SessionInspector from './chat/SessionInspector.vue'
 import ChatComposer from './chat/ChatComposer.vue'
 import QuotaNoticeCard from './chat/QuotaNoticeCard.vue'
 import { useQuotaNotice, type QuotaNotice } from '../composables/useQuotaNotice'
@@ -14,6 +16,7 @@ import ChatFilePreviewPanel from './chat/ChatFilePreviewPanel.vue'
 import UserMessageContent from './chat/UserMessageContent.vue'
 import AssistantMessageBody from './chat/AssistantMessageBody.vue'
 import ChatTurnInterruptions from './chat/ChatTurnInterruptions.vue'
+import CuaPermissionGuideCard from './settings/desktop-automation/CuaPermissionGuideCard.vue'
 import AssistantImagePreview from './chat/AssistantImagePreview.vue'
 import { imageEditingContext, type ImageEditingContext } from './chat/imageEditingContext'
 import type { DocumentInfo, PendingDocument } from './chat/types'
@@ -31,11 +34,11 @@ import { useDshToolApprovals } from '../composables/useDshToolApprovals'
 import { useUserQuestions } from '../composables/useUserQuestions'
 import { t, useLocale } from '../composables/i18n'
 import { useChatModels } from '../composables/useChatModels'
-import { useBrowserWorkspace } from '../composables/browser/useBrowserWorkspace'
 import type { ExecutionStoreV3 } from '../features/execution-v3/stores/executionStore'
 import { ensureMessageExecutionV3 } from '../features/execution-v3/stores/messageExecution'
 import type { CodePermissionMode, DshCodeSession, DshExecutionEvent, DshPendingApproval, DshTaskChangeSet, DshWorkspace } from '../platform/types'
-import { capabilities } from '../platform'
+import { useProjectPrewarm } from '../composables/code/useProjectPrewarm'
+import { capabilities, hasNativeDesktopAutomation, type DshNativeSession } from '../platform'
 import type { DesktopToolLauncherKind, DesktopToolTab } from './desktop/desktopToolTabs'
 import type { AgentPolicySnapshot } from '../api/auth'
 import { useMessageAuthors } from './chat/useMessageAuthors'
@@ -69,6 +72,7 @@ const props = defineProps<{
   mainId?: string
   authToken?: string
   active: boolean
+  sideBranch?: boolean
   running?: boolean
   serverRunUnattached?: boolean
   foreignRun?: ForeignRun | null
@@ -88,6 +92,7 @@ const props = defineProps<{
   codeWorkspaces?: readonly DshWorkspace[]
   codeWorkspacesLoading?: boolean
   codeSession?: DshCodeSession | null
+  nativeSession?: DshNativeSession | null
   codeEvents?: DshExecutionEvent[]
   codeApprovals?: DshPendingApproval[]
   codeApprovalBusy?: Record<string, boolean>
@@ -96,8 +101,10 @@ const props = defineProps<{
   codeWorktree?: boolean
   codeSourceRef?: string
   codePermissionMode?: CodePermissionMode
+  checkingHistory?: boolean
   codeHistoryReadOnly?: boolean
   codeHistoryRestoring?: boolean
+  preparingText?: string
   codeHistoryLocation?: 'desktop' | 'remote_sandbox'
   codeHistoryProject?: { workspace_id: string; git_branch: string; worktree: boolean } | null
   codeHistoryLocalFolderUnavailable?: boolean
@@ -110,31 +117,11 @@ const props = defineProps<{
   desktopCodeReviewChanges?: DshTaskChangeSet | null
   desktopCodeFilePath?: string
   agentPolicy?: AgentPolicySnapshot
-  activeIntervention?: {
-    reason: string
-    category: string
-    url?: string
-    domain?: string
-    screenshot?: string
-    suspension_id?: string
-    run_id?: string
-    node_id?: string
-    browser_session_id?: string
-    tab_id?: string
-    resumable?: boolean
-    handoff?: import('../composables/browser/useBrowserWorkspace').BrowserAssistanceHandoff
-  } | null
 }>()
 
 const { locale } = useLocale()
-const { welcomeTitle } = useAgentPresentation({
-  token: () => props.authToken,
-  tenantId: () => props.mainId,
-  sessionId: () => props.sessionId,
-  locale,
-})
 const allowCode = computed(() => props.agentPolicy?.capabilities.code_generation !== false)
-const allowBrowser = computed(() => props.agentPolicy?.capabilities.browser_automation !== false)
+const allowBrowser = computed(() => !props.sideBranch && props.agentPolicy?.capabilities.browser_automation !== false)
 const allowKnowledge = computed(() => props.agentPolicy?.capabilities.internal_knowledge !== false)
 const allowContent = computed(() => props.agentPolicy?.capabilities.content_generation !== false)
 const allowSkills = computed(() => {
@@ -147,10 +134,9 @@ const emit = defineEmits<{
   (e: 'open-skills'): void
   (e: 'open-tools'): void
   (e: 'open-knowledge'): void
-  (e: 'send', payload: { text: string; images: File[]; documents: PendingDocument[]; knowledgeQaEnabled: boolean; knowledgeReferences?: KnowledgeReference[]; selectedSkillId?: string; modelId?: string; onRejected?: () => void }): void
+  (e: 'send', payload: { text: string; images: File[]; documents: PendingDocument[]; knowledgeQaEnabled: boolean; knowledgeReferences?: KnowledgeReference[]; selectedSkillId?: string; modelId?: string; onReasoningSession?: (id: string) => void; reasoningLevel?: string; onRejected?: () => void }): void
   (e: 'stop'): void
   (e: 'refresh-session'): void
-  (e: 'clear-intervention'): void
   (e: 'approval-decided'): void
   (e: 'choose-code-workspace'): void
   (e: 'start-local-code-task'): void
@@ -166,6 +152,7 @@ const emit = defineEmits<{
   (e: 'close-desktop-tool', id: string): void
   (e: 'open-desktop-tool', kind: DesktopToolLauncherKind): void
   (e: 'open-desktop-file-tab', path: string): void
+  (e: 'open-side-tab', child: { id: string; title: string }): void
   (e: 'open-desktop-preview-tab', document: DocumentInfo): void
   (e: 'open-desktop-diff-tab', path: string, changes?: DshTaskChangeSet): void
   (e: 'code-workspace-change'): void
@@ -188,6 +175,7 @@ const {
   shouldShowEvidenceTrigger,
   evidenceTriggerTextForMessage,
   openLatestEvidenceDrawer,
+  openCitation,
   closeEvidenceDrawer,
   closeKnowledgeSourceViewer,
   openKnowledgeSourceFromDrawer,
@@ -229,35 +217,36 @@ watch(
 const messagesContainer = ref<HTMLElement | null>(null)
 const composerContainer = ref<HTMLElement | null>(null)
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null)
+const productActivityBlocked = ref(false)
 const {
   chatModels,
   selectedModelId,
   modelLoadError,
   modelSelectorLabel,
   loadChatModels,
-  selectChatModel,
+  selectChatModel, restoreChatModel,
 } = useChatModels({
+  getUserId: () => props.userId || '',
+  getToken: () => props.authToken || '',
   getMainId: () => props.mainId || 'default',
   getLocale: () => locale.value,
   getPreferredModelId: () => props.modelInstanceId || '',
 })
+useProjectPrewarm(
+  () => props.codeWorkspace?.workspace_id || props.codeSession?.source_workspace_id || props.codeHistoryProject?.workspace_id,
+  () => selectedModelId.value,
+)
+
 watch(() => props.modelInstanceId, (modelId) => {
-  if (modelId) selectChatModel(modelId)
+  if (modelId) restoreChatModel(modelId)
 })
+const isPreviewExpanded = ref(false)
+function resetBrowserWorkspace(): void {
+  const kind = desktopActiveTab.value?.kind
+  isPreviewExpanded.value = kind === 'browser' || kind === 'preview'
+}
 watch(() => props.desktopBrowserRequest, (value, previous) => {
   if (props.active && value && value !== previous) isPreviewExpanded.value = true
-})
-const {
-  activeIntervention,
-  isPreviewExpanded,
-  openForIntervention: openBrowserForLogin,
-  completeLocalIntervention: handleLocalInterventionDone,
-  reset: resetBrowserWorkspace,
-} = useBrowserWorkspace({
-  getUserId: () => props.userId,
-  getSessionId: () => props.sessionId,
-  getIntervention: () => props.activeIntervention,
-  onClearIntervention: () => emit('clear-intervention'),
 })
 const desktopActiveTab = computed(() => (props.desktopToolTabs || []).find(tab => tab.id === props.desktopActiveTool) || null)
 watch(() => desktopActiveTab.value?.kind, kind => {
@@ -268,10 +257,6 @@ const desktopCodePanelMode = computed<ProjectPanelMode | null>(() => {
   return mode === 'changes' || mode === 'files' || mode === 'terminal' || mode === 'file' || mode === 'diff' ? mode : null
 })
 const hasDesktopCodeTabs = computed(() => (props.desktopToolTabs || []).some(tab => tab.kind !== 'browser'))
-function openBrowserForIntervention(): void {
-  openBrowserForLogin()
-  emit('open-desktop-tool', 'browser')
-}
 const debugEnabled = typeof window !== 'undefined' && window.location.search.includes('debug=1')
 const {
   activeDocument, documentEditorOpen, documentEditorContent,
@@ -281,18 +266,19 @@ const {
   openHtmlPreview, closePresentationEditor, onPresentationExported,
   downloadDocument, confirmPresentationPreview, regenerateDocument,
 } = useDocumentEditors({ messages, getUserId: () => props.userId, debugEnabled })
-const filePreview = useChatFilePreview(() => props.sessionId, () => props.userId, () => props.authToken)
 const activePreviewTab = computed(() => desktopActiveTab.value?.kind === 'preview' ? desktopActiveTab.value : null)
-watch(() => activePreviewTab.value?.id, id => {
-  if (!id) return
+const filePreview = useChatFilePreview(
+  () => activePreviewTab.value?.resource?.previewSessionId || props.sessionId,
+  () => props.userId, () => props.authToken,
+)
+watch(() => activePreviewTab.value?.id, () => {
   const document = activePreviewTab.value?.resource?.document
   if (document) filePreview.show(document)
-})
+  else if (!filePreview.pending.value) filePreview.close()
+}, { immediate: true })
 function openDocumentPreview(document: DocumentInfo) {
-  if (capabilities.embeddedBrowser) {
-    emit('open-desktop-preview-tab', document)
-    isPreviewExpanded.value = true
-  } else filePreview.show(document)
+  if (!props.active) return
+  emit('open-desktop-preview-tab', document)
 }
 function closeDocumentPreview() {
   if (filePreview.pending.value) {
@@ -311,7 +297,7 @@ const {
 } = useStickyChatScroll({
   messages, displayMessages, isLoading, messagesContainer, composerContainer,
 })
-const isNewSessionView = computed(() => displayMessages.value.length === 0)
+const isNewSessionView = computed(() => !props.sideBranch && displayMessages.value.length === 0)
 
 const {
   activePromptGuideKey, promptGuideNotice, visiblePromptGuideCategories,
@@ -345,10 +331,12 @@ const approvalControl = useDshToolApprovals({
   running: () => Boolean(props.running),
   onDecided: () => emit('approval-decided'),
 })
+const useNativeBrowserWorkspace = computed(() => !props.sideBranch && hasNativeDesktopAutomation())
 const questionControl = useUserQuestions({
   active: () => props.active,
   conversationId: () => props.sessionId,
   codeSessionId: () => props.codeSession?.kernel_session_id,
+  nativeSessionId: () => props.nativeSession?.kernel_session_id,
   token: () => props.authToken,
   running: () => Boolean(props.running || isLoading.value),
   assistantMessageId: () => [...messages.value].reverse().find(message => message.role === 'assistant')?.message_id,
@@ -376,8 +364,15 @@ function closeImagePreview() {
   imagePreviewSrc.value = ''
 }
 
+const { welcomeTitle } = useAgentPresentation({
+  token: () => isNewSessionView.value ? props.authToken : undefined,
+  tenantId: () => props.mainId,
+  sessionId: () => props.sessionId,
+  locale,
+})
+
 useChatWindowLifecycle({
-  messages, displayMessages, locale,
+  messages, displayMessages, locale, isNewSessionView, userId: () => props.userId,
   mainId: () => props.mainId, authToken: () => props.authToken,
   sessionId: () => props.sessionId, initialMessages: () => props.initialMessages,
   isLoading, stickyState, stickyNeedsInitialAlign, handleScroll,
@@ -393,7 +388,7 @@ useChatWindowLifecycle({
 </script>
 
 <template>
-  <BrowserWorkspace
+  <EmbeddedBrowserSplitWorkspace
     :active="props.active"
     :enabled="allowBrowser"
     :open="isPreviewExpanded && !filePreview.pending.value"
@@ -403,14 +398,12 @@ useChatWindowLifecycle({
     :available-tools="props.desktopAvailableTools || []"
     :locale="locale === 'en' ? 'en' : 'zh'"
     :session-id="props.browserSessionId || props.sessionId"
-    :user-id="props.userId"
-    :main-id="props.mainId"
-    @update:open="(value) => { isPreviewExpanded = value; if (!value) emit('close-code-panel') }"
+    @update:open="(value: boolean) => { isPreviewExpanded = value; if (!value) emit('close-code-panel') }"
     @select-tab="emit('select-desktop-tool', $event)"
     @close-tab="emit('close-desktop-tool', $event)"
     @open-tab="emit('open-desktop-tool', $event)"
   >
-    <div class="chat-file-workspace relative flex h-full w-full overflow-hidden">
+    <div style="container-type: inline-size" class="chat-file-workspace relative flex h-full w-full overflow-hidden">
     <!-- Main Chat Area -->
     <div 
       class="chat-file-main relative flex h-full min-w-0 flex-1 flex-col"
@@ -491,12 +484,9 @@ useChatWindowLifecycle({
               :code-session="props.codeSession"
               :locale="locale"
               :quota-notice="idx === displayMessages.length - 1 ? activeQuotaNotice : null"
-              :intervention="idx === displayMessages.length - 1 ? activeIntervention : null"
               :evidence-visible="shouldShowEvidenceTrigger(idx, msg)"
               :evidence-label="evidenceTriggerTextForMessage(msg)"
               @resolve-permission="(requestId, decision) => onPermissionResolve(msg, requestId, decision)"
-              @complete-intervention="handleLocalInterventionDone"
-              @show-browser="openBrowserForIntervention"
               @download-artifact-path="path => downloadMessageArtifact(msg, path)"
               @open-file="path => emit('open-code-file', path)"
               @image-preview="({ src, alt }) => openImagePreview(src, alt, msg)"
@@ -508,6 +498,7 @@ useChatWindowLifecycle({
               @artifact-preview="onArtifactPreviewHtml"
               @artifact-download="onArtifactDownload"
               @open-evidence="openLatestEvidenceDrawer(msg)"
+              @open-citation="openCitation(msg, $event)"
             />
             <UserMessageContent
               v-else
@@ -553,6 +544,15 @@ useChatWindowLifecycle({
 
     <!-- New composer-area features should be mounted as child components or slot content here. -->
     <div ref="composerContainer" class="shrink-0">
+      <component
+        :is="productUiExtension.conversationActivity"
+        v-if="productUiExtension.conversationActivity && props.sessionId"
+        :session-id="props.sessionId"
+        :active="props.active"
+        :running="props.running"
+        @refresh="emit('refresh-session')"
+        @blocking-change="productActivityBlocked = $event"
+      />
       <QuotaNoticeCard v-if="activeQuotaNotice" :kind="activeQuotaNotice" :running="isLoading" :interrupted="!isLoading && !props.quotaNotice" />
       <ChatTurnInterruptions
         :questions="questionControl"
@@ -567,13 +567,17 @@ useChatWindowLifecycle({
         @refresh-session="emit('refresh-session')"
         @code-approval="(approvalId, decision, scope) => emit('code-approval', approvalId, decision, scope)"
       />
-      <CodeHistoryRestoringNotice v-if="props.codeHistoryRestoring" />
+      <CuaPermissionGuideCard :events="props.codeEvents" :active="props.active" />
+      <CodeHistoryRestoringNotice v-if="props.codeHistoryRestoring && props.codeHistoryReadOnly" />
+      <div v-if="props.checkingHistory && props.codeHistoryReadOnly" role="status" class="mx-auto max-w-4xl px-4 pb-3 text-xs text-slate-500">
+        {{ t('code.history.checking') }}
+      </div>
       <CodeHistoryReadOnlyNotice
         v-else-if="props.codeHistoryReadOnly && props.codeHistoryLocation"
         :execution-location="props.codeHistoryLocation"
         :project="props.codeHistoryProject"
         :local-folder-unavailable="props.codeHistoryLocalFolderUnavailable"
-        :can-start-local="capabilities.localWorkspacePicker"
+        :can-start-local="capabilities.localWorkspacePicker && Boolean(props.codeHistoryProject)"
         @start-local="emit('start-local-code-task')"
       />
       <ChatComposer
@@ -582,12 +586,13 @@ useChatWindowLifecycle({
         :session-id="props.sessionId"
         :active="props.active"
         :running="isLoading"
-        :blocked="Boolean(props.foreignRun || props.foreignRunFinished || props.serverRunUnattached)"
+        :blocked="Boolean((props.codeHistoryRestoring && props.preparingText === undefined) || props.foreignRun || props.foreignRunFinished || props.serverRunUnattached || productActivityBlocked)"
         :stopping="Boolean(props.stopping)"
         :is-new-session-view="isNewSessionView"
         :welcome-title="welcomeTitle"
         :chat-models="chatModels"
         :selected-model-id="selectedModelId"
+        :auth-token="props.authToken"
         :model-selector-label="modelSelectorLabel"
         :model-load-error="modelLoadError"
         :doc-icon="resolveArtifactIcon"
@@ -599,15 +604,16 @@ useChatWindowLifecycle({
         @stop="emit('stop')"
         @select-model="selectChatModel"
         @image-preview="({ src, alt }) => openImagePreview(src, alt)"
-        @document-preview="filePreview.showPending"
+        @document-preview="item => { if (desktopActiveTab?.kind === 'side') emit('close-code-panel'); filePreview.showPending(item) }"
         @knowledge-source="setKnowledgeSourceSummary"
       >
         <template #model-actions>
-          <CodePermissionPicker v-if="capabilities.codeExecution && (props.codeWorkspace || props.codeSession)"
+          <CodePermissionPicker v-if="(capabilities.codeExecution && (props.codeWorkspace || props.codeSession)) || (useNativeBrowserWorkspace && (allowBrowser || allowCode))"
             :model-value="props.codePermissionMode || 'ask'" :disabled="isLoading || props.codeWorkspaceBusy"
             @update:model-value="(mode) => emit('code-permission-mode', mode)" />
         </template>
         <template #context>
+          <CodeHistoryRestoringNotice v-if="props.codeHistoryRestoring && props.preparingText === undefined" />
           <CodeDraftContextBar
             v-if="allowCode && isNewSessionView && capabilities.localWorkspacePicker"
             :workspace="props.codeWorkspace || null"
@@ -650,9 +656,13 @@ useChatWindowLifecycle({
       @close="closeEvidenceDrawer"
       @open-source="openKnowledgeSourceFromDrawer"
     />
+    <SessionInspector v-if="props.active && !props.sideBranch && !isNewSessionView && props.sessionId" :key="props.sessionId" @open-side="emit('open-side-tab', $event)" :session-id="props.sessionId"
+      :messages="messages" :locale="locale === 'en' ? 'en' : 'zh'" :running="!!(isLoading || props.foreignRun)"
+      :workspace="props.codeWorkspace?.title" :local="!!(props.codeWorkspace || props.codeSession || props.nativeSession || props.codeHistoryLocation || props.codeHistoryProject)"
+      :shared="props.shared" :auth-token="props.authToken" :user-id="props.userId" :main-id="props.mainId" />
   </div>
     <ProjectWorkspacePanel
-      v-if="capabilities.codeInspector && props.codeSession && hasDesktopCodeTabs"
+      v-if="capabilities.codeInspector && (props.codeSession || props.codeHistoryProject) && hasDesktopCodeTabs"
       v-show="Boolean(desktopCodePanelMode)"
       :session="props.codeSession"
       :active-id="props.desktopActiveTool || ''"
@@ -672,7 +682,7 @@ useChatWindowLifecycle({
       @workspace-change="emit('code-workspace-change')"
     />
     <ChatFilePreviewPanel
-      :open="filePreview.open.value && (Boolean(filePreview.pending.value) || !capabilities.embeddedBrowser || Boolean(activePreviewTab))"
+      :open="filePreview.open.value && (Boolean(filePreview.pending.value) || Boolean(activePreviewTab))"
       :embedded="Boolean(activePreviewTab) && !filePreview.pending.value"
       :tabs="props.desktopToolTabs || []"
       :active-tool="props.desktopActiveTool"
@@ -711,7 +721,7 @@ useChatWindowLifecycle({
     @close="closeImagePreview"
   />
 
-  </BrowserWorkspace>
+  </EmbeddedBrowserSplitWorkspace>
 
   <!-- Presentation Editor Overlay -->
   <PresentationEditor

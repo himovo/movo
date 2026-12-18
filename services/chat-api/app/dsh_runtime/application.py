@@ -13,6 +13,7 @@ from app.core.db import get_db
 from app.dsh_runtime.bindings import KernelBindingRepository
 from app.dsh_runtime.chat_service import DshChatService
 from app.dsh_runtime.profile.attachment_transfer import SeedAttachmentTransfer
+from app.dsh_runtime.presentation_profile import PresentationProfileProvisioner
 from app.dsh_runtime.conversation import ConversationRepository
 from app.dsh_runtime.events import KernelEventRepository
 from app.dsh_runtime.events.turn_channel import TurnEventRegistry
@@ -145,13 +146,17 @@ class DshRuntimeApplication:
         self.desktop_bindings = DesktopCodeBindingService(
             conversations, bindings, publisher, kernel_version=self.KERNEL_VERSION
         )
+        runtime_storage_root = (
+            Path(settings.DSH_RUNTIME_STORAGE_ROOT)
+            if settings.DSH_RUNTIME_STORAGE_ROOT
+            else Path(__file__).resolve().parents[2] / "dsh" / "storage"
+        )
         coordinator = RuntimeCoordinator(
             gateway, bindings,
             events=events,
+            presentation_profile=PresentationProfileProvisioner(runtime_storage_root),
             attachment_transfer=SeedAttachmentTransfer(
-                Path(settings.DSH_RUNTIME_STORAGE_ROOT)
-                if settings.DSH_RUNTIME_STORAGE_ROOT
-                else Path(__file__).resolve().parents[2] / "dsh" / "storage",
+                runtime_storage_root,
                 workspace_root=Path(os.environ.get("MOVO_SANDBOX_WORKSPACE_ROOT", "/workspaces"))
                 if os.environ.get("MOVO_SANDBOX_MANAGER_URL", "").strip() else None,
             ),
@@ -188,6 +193,7 @@ class DshRuntimeApplication:
             events=events,
             profiles=publisher,
             authoritative_deliveries=authoritative_deliveries,
+            coordinator=coordinator,
         )
         await self.claim_recovery.reconcile_all_active_claims()
 

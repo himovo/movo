@@ -1,3 +1,4 @@
+import { withDesktopArtifacts } from './desktop-plugin-artifacts.mjs'
 import { randomBytes } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { request as httpRequest } from 'node:http'
@@ -6,6 +7,7 @@ import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 import { pluginUserHome } from './plugin-user-home.mjs'
+import { RuntimeIdleReaper } from './runtime-idle-reaper.mjs'
 import { SharedOperation } from './shared-operation.mjs'
 
 const HOST_ENTRY = resolve(dirname(fileURLToPath(import.meta.url)), 'host.mjs')
@@ -15,6 +17,7 @@ export function pluginChildEnvironment(token, home) {
   const names = [
     'PATH', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'SYSTEMROOT',
     'TEMP', 'TMP', 'TMPDIR', 'NODE_ENV', 'DSH_TELEMETRY_DISABLED',
+    'MOVO_RUNTIME_EXTENSION_MODULE',
   ]
   const env = Object.fromEntries(names.filter(name => process.env[name] !== undefined)
     .map(name => [name, process.env[name]]))
@@ -66,10 +69,10 @@ function waitForReady(child) {
   })
 }
 
-function requestJson(port, token, method, path, body) {
+function requestJson(port, token, method, path, body, signal) {
   return new Promise((resolveRequest, rejectRequest) => {
     const request = httpRequest({
-      hostname: '127.0.0.1', port, path, method,
+      hostname: '127.0.0.1', port, path, method, signal,
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     }, response => {
       let text = ''
@@ -88,13 +91,19 @@ function requestJson(port, token, method, path, body) {
 
 export class IsolatedPluginRuntimePool {
   #creation = new SharedOperation()
+  #reaper = new RuntimeIdleReaper({
+    idleMs: 900_000,
+    canRetire: async entry => (await requestJson(entry.port, entry.token, 'GET',
+      `/v1/runtimes/${entry.runtime.runtimeId}/idle`, undefined, AbortSignal.timeout(2500))).idle === true,
+    onIdle: entry => this.dispose(entry.runtime.runtimeId),
+  })
   #byRuntime = new Map()
   #byIsolation = new Map()
 
   constructor(storageRoot) { this.storageRoot = storageRoot }
 
   async create(body) {
-    return this.#creation.run(body.isolationKey, () => this.#create(body))
+    return this.#creation.run(body.isolationKey, () => withDesktopArtifacts(this.storageRoot, body, () => this.#create(body)))
   }
 
   async #create(body) {
@@ -115,9 +124,11 @@ export class IsolatedPluginRuntimePool {
       child.stderr.on('data', () => {})
       this.#byRuntime.set(runtime.runtimeId, entry)
       this.#byIsolation.set(body.isolationKey, entry)
+      this.#reaper.add(entry)
       child.once('exit', () => {
+        this.#reaper.delete(entry)
         this.#byRuntime.delete(runtime.runtimeId)
-        this.#byIsolation.delete(body.isolationKey)
+        if (this.#byIsolation.get(body.isolationKey) === entry) this.#byIsolation.delete(body.isolationKey)
       })
       return runtime
     } catch (error) {
@@ -134,22 +145,22 @@ export class IsolatedPluginRuntimePool {
   findByIsolation(isolationKey) { return this.#byIsolation.get(isolationKey)?.runtime }
   inventory() { return [...this.#byRuntime.values()].map(entry => entry.runtime) }
 
-  async exportCompletedSeed(runtimeId, sessionId) {
+  async exportCompletedSeed(runtimeId, sessionId, side) {
     const entry = this.get(runtimeId)
     if (!entry) throw new Error(`runtime not found: ${runtimeId}`)
-    const result = await requestJson(entry.port, entry.token, 'POST',
-      `/v1/runtimes/${runtimeId}/seed-export`, { sessionId })
+    const result = await this.#reaper.use(entry, () => requestJson(entry.port, entry.token, 'POST',
+      `/v1/runtimes/${runtimeId}/seed-export`, { sessionId, side }))
     return result.seed
   }
 
   async createSession(entry, body) {
-    return await requestJson(entry.port, entry.token, 'POST',
-      `/v1/runtimes/${entry.runtime.runtimeId}/trusted-session`, body)
+    return await this.#reaper.use(entry, () => requestJson(entry.port, entry.token, 'POST',
+      `/v1/runtimes/${entry.runtime.runtimeId}/trusted-session`, body))
   }
 
   async forward(entry, request, response) {
     const target = new URL(request.url, `http://127.0.0.1:${entry.port}`)
-    await new Promise((resolveForward, rejectForward) => {
+    await this.#reaper.forward(entry, request, () => new Promise((resolveForward, rejectForward) => {
       let finished = false
       const finish = error => {
         if (finished) return
@@ -169,12 +180,13 @@ export class IsolatedPluginRuntimePool {
       upstream.once('error', finish)
       response.once('close', () => { upstream.destroy(); finish() })
       request.pipe(upstream)
-    })
+    }))
   }
 
   async dispose(runtimeId, { purge = false } = {}) {
     const entry = this.#byRuntime.get(runtimeId)
     if (!entry) throw new Error(`runtime not found: ${runtimeId}`)
+    this.#reaper.delete(entry)
     this.#byRuntime.delete(runtimeId)
     this.#byIsolation.delete(entry.runtime.isolationKey)
     try { await requestJson(entry.port, entry.token, 'DELETE', `/v1/runtimes/${runtimeId}${purge ? '?purge=1' : ''}`) }
@@ -182,6 +194,7 @@ export class IsolatedPluginRuntimePool {
   }
 
   async disposeAll() {
+    this.#reaper.stop()
     await this.#creation.drain()
     await Promise.allSettled([...this.#byRuntime.keys()].map(runtimeId => this.dispose(runtimeId)))
   }

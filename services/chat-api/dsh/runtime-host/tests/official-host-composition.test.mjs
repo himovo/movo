@@ -25,7 +25,7 @@ import {
 import { readPluginInventory } from '../src/official-host/inventory-compat.mjs'
 
 const REQUIRED_HOST_MODULES = new Set([
-  '@deepseek-ai/dsh-session',
+  '@deepseek-ai/dsh-session-store',
   '@deepseek-ai/dsh-session-persistence-jsonl',
   '@deepseek-ai/dsh-sandbox-local',
   '@deepseek-ai/dsh-sandbox-policy',
@@ -188,7 +188,7 @@ function enterpriseCodeKernel(root) {
         gatewayUrl: 'http://127.0.0.1:9/tools',
         accessToken: 'EPHEMERAL_TOOL_TOKEN_MUST_NOT_PERSIST',
         tools: [descriptor],
-        nativeReplacements: [],
+        nativeReplacements: ['external_search'],
       },
     },
   })
@@ -237,6 +237,19 @@ test('official Host boots the pinned Base, Workspace, inventory, and shipped pre
   })
 })
 
+test('enterprise search retains the native fetch provider on a real host', async () => {
+  await withTempRoot(async root => {
+    const host = new OfficialDshHostComposition({ storageRoot: root, webSearchProvider: 'askai-enterprise' })
+    try {
+      const ctx = await host.start()
+      assert.equal(ctx.web.config.searchProvider.get(), 'askai-enterprise')
+      assert.equal(ctx.web.selectFetchProvider().id, 'http')
+    } finally {
+      await host.dispose()
+    }
+  })
+})
+
 test('ordinary and code sessions use isolated official preset capability surfaces', async () => {
   await withTempRoot(async root => {
     const runtime = kernel(root)
@@ -271,7 +284,7 @@ test('ordinary and code sessions use isolated official preset capability surface
         '@deepseek-ai/dsh-tool-jobs',
         '@deepseek-ai/dsh-skill-filesystem',
         '@deepseek-ai/dsh-tool-present',
-        '@deepseek-ai/dsh-tool-executor-native',
+        '@deepseek-ai/dsh-tool-registry-native',
       ]) assert.ok(mountedModules.has(moduleName), moduleName)
 
       assert.ok((await runtime.describeLiveSession('ordinary')).capabilityTools.includes('ask_user_question'))

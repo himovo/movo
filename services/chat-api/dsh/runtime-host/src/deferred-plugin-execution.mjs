@@ -18,7 +18,7 @@ export async function executePluginInvocation(ctx, agent, plugins, name, args, s
   }
   if (operation !== 'tool') throw new Error('Unknown plugin invocation operation')
   if (plugins?.filter(plugin => plugin.tool_names?.includes(name)).length !== 1 ||
-      !ctx.tools.executable(name, scopeOf(agent.ctx))) {
+      !ctx.tools.get(name, scopeOf(agent.ctx))) {
     throw new Error('Plugin tool is outside the Runtime profile')
   }
   return executeDeferredTool(ctx, agent, name, args, signal)

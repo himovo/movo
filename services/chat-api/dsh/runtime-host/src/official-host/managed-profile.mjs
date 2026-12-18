@@ -20,7 +20,7 @@ export async function prepareManagedProfile({ appBoot, installation, moduleHome,
     startedBundles: profile.layers.map(layer => layer.packageName),
     cwd: process.cwd(),
     home: moduleHome,
-    overlays,
+    overlayPaths: [],
     packageManager: {
       command: process.execPath,
       args: [PACKAGE_MANAGER],
@@ -36,7 +36,7 @@ export async function prepareManagedProfile({ appBoot, installation, moduleHome,
   return {
     context,
     resolution,
-    patches: appBoot.readProfilePatches('askai-dsh-host', context, profile),
+    patches: [...appBoot.readProfilePatches('askai-dsh-host', context, profile), ...overlays],
     basePatches: profile.layers.find(layer => layer.packageName === '@deepseek-ai/dsh-base')?.patches ?? [],
     root: join(dir, 'cordis.yml'),
   }

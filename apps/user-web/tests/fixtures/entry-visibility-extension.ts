@@ -1,3 +1,3 @@
 import { ref } from 'vue'
 import type { EntryVisibility } from '../../src/product/contracts'
-export default { entryVisibility: ref<EntryVisibility | undefined>(undefined) }
+export default { teamSpacesPage: undefined as object | undefined, entryVisibility: ref<EntryVisibility | undefined>(undefined) }

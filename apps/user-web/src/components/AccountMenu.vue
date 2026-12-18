@@ -63,11 +63,7 @@ function formatTokenCount(value: number, locale: Locale) {
             </div>
             <div class="min-w-0 flex-1">
               <div class="truncate font-semibold text-gray-900">{{ displayName }}</div>
-              <div class="mt-0.5 text-xs text-gray-500">
-                {{ maskedPhone || accountTierLabel }}
-                <span v-if="maskedPhone" class="mx-1 text-gray-300">·</span>
-                <span v-if="maskedPhone">{{ accountTierLabel }}</span>
-              </div>
+              <div v-if="maskedPhone" class="mt-0.5 text-xs text-gray-500">{{ maskedPhone }}</div>
             </div>
             <button
                type="button"
@@ -94,7 +90,7 @@ function formatTokenCount(value: number, locale: Locale) {
                  <div v-else class="mt-1 text-sm font-medium text-slate-500">{{ t('ui.quota_unavailable') }}</div>
                </div>
                <div v-if="billingSummary" class="text-right text-[11px] leading-5 text-slate-500">
-                 <div :title="`${formatExactTokenAmount(quotaTotal, locale)} Token`">{{ quotaTotalLabel }} {{ formatTokenCount(quotaTotal, locale) }}</div>
+                 <div :title="`${formatExactTokenAmount(quotaTotal, locale)} Token`">{{ t('ui.quota_total') }} {{ formatTokenCount(quotaTotal, locale) }}</div>
                  <div>{{ t('ui.quota_used') }} {{ quotaUsedPercentLabel }}%</div>
                </div>
              </div>
@@ -117,7 +113,6 @@ function formatTokenCount(value: number, locale: Locale) {
            </div>
 
            <div class="px-1 py-1">
-             <div class="mb-1 text-[10px] font-bold text-gray-400 uppercase tracking-widest">{{ t('app.organization') }}</div>
              <div v-if="availableTenants.length" class="space-y-1 max-h-40 overflow-auto pr-1">
                <div
                  v-for="tenant in availableTenants"
@@ -132,9 +127,6 @@ function formatTokenCount(value: number, locale: Locale) {
                    @click="emit('switch-tenant', tenant.mainId)"
                  >
                    <span class="block whitespace-normal break-words font-medium">{{ tenant.orgName || tenant.mainId }}</span>
-                   <span v-if="isEnterpriseTenant(tenant)" class="mt-0.5 block text-[11px] font-normal text-slate-400">
-                     {{ t('ui.enterprise_space') }}
-                   </span>
                  </button>
                  <button
                    v-if="canAccessAdmin(tenant)"
@@ -207,3 +199,23 @@ function formatTokenCount(value: number, locale: Locale) {
           </div>
         </Teleport>
 </template>
+
+<style scoped>
+:global(html.theme-dark:not(.platform-windows) [data-user-menu] button:is(:hover, :focus-visible)) {
+  background-color: #253044 !important;
+}
+:global(html.theme-dark:not(.platform-windows) [data-user-menu] button:focus-visible) {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+:global(html.theme-dark:not(.platform-windows) [data-user-menu] button.bg-blue-50:is(:hover, :focus-visible)),
+:global(html.theme-dark:not(.platform-windows) [data-user-menu] button[class*="hover:bg-blue-"]:is(:hover, :focus-visible)) {
+  background-color: #1e3a5f !important;
+}
+:global(html.theme-dark:not(.platform-windows) [data-user-menu] button[class*="hover:bg-red-"]) {
+  color: #fda4af;
+}
+:global(html.theme-dark:not(.platform-windows) [data-user-menu] button[class*="hover:bg-red-"]:is(:hover, :focus-visible)) {
+  background-color: #462b39 !important;
+}
+</style>

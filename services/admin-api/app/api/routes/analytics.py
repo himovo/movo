@@ -1,24 +1,21 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from datetime import datetime, timezone
 from typing import Any
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
+from app.core.report_capacity import report_slot
 from app.api.deps import get_current_admin_user
 from app.core.db import get_db
 from app.repositories.directory_repository import DEPARTMENT_COLLECTION, USER_COLLECTION, USER_ORG_REL_COLLECTION
 from app.services.token_usage_analytics_helpers import (
     extract_user_question_from_prompt,
-    load_execution_statuses,
     load_user_request_texts,
 )
 from app.services.token_usage_chat_history import load_visible_turn
-from app.services.token_usage_status import REQUEST_STATUS_VALUES, normalize_request_status
-from app.services.model_pricing import calculate_cost, load_model_prices, serialize_costs
 from app.services.directory_scope import department_user_ids
 
 router = APIRouter()
@@ -39,21 +36,6 @@ def _resolve_main_scope(current_user: dict[str, Any], requested_main_id: str) ->
     return {"main_id": own_main_id}, own_main_id
 
 
-def _summary_defaults() -> dict[str, Any]:
-    return {
-        "totalCalls": 0,
-        "totalTokens": 0,
-        "promptTokens": 0,
-        "completionTokens": 0,
-        "avgTokens": 0,
-        "lastCalledAt": None,
-        "last24hCalls": 0,
-        "last24hTokens": 0,
-        "activeUsers": 0,
-        "activeDepartments": 0,
-    }
-
-
 def _normalize_utc_datetime(value: Any) -> datetime | None:
     if not isinstance(value, datetime):
         return None
@@ -69,7 +51,7 @@ def _format_utc_datetime(value: Any) -> str | None:
     return normalized.isoformat().replace("+00:00", "Z")
 
 
-@router.get("/token-usage")
+@router.get("/token-usage", dependencies=[Depends(report_slot)])
 async def list_token_usage(
     current_user: dict[str, Any] = Depends(get_current_admin_user),
     mainId: str = Query(default=""),
@@ -135,77 +117,16 @@ async def list_token_usage(
             ]
         }
 
-    if groupBy in {"user_request", "session"}:
-        group_id_expr = {
-            "$cond": {
-                "if": {"$or": [{"$eq": ["$user_request_id", ""]}, {"$not": ["$user_request_id"]}]},
-                "then": "$request_id",
-                "else": "$user_request_id"
-            }
-        }
-        # 1. Count grouped rows.
-        count_pipeline = [
-            {"$match": match},
-            {"$group": {"_id": group_id_expr}},
-            {"$count": "count"}
-        ]
-        count_res = await usage_coll.aggregate(count_pipeline).to_list(length=1)
-        total = count_res[0]["count"] if count_res else 0
+    from app.services.token_report import report
+    from app.product.extensions import get_admin_product_extension
 
-        # 2. Fetch the requested page.
-        data_pipeline = [
-            {"$match": match},
-            {"$sort": {"created_at": 1}},
-            {"$group": {
-                "_id": group_id_expr,
-                "session_id": {"$first": "$session_id"},
-                "user_request_id": {"$first": "$user_request_id"},
-                "trace_id": {"$first": "$trace_id"},
-                "request_id": {"$first": "$request_id"},
-                "main_id": {"$first": "$main_id"},
-                "user_id": {"$first": "$user_id"},
-                "stage": {"$first": "$stage"},
-                "intent": {"$first": "$intent"},
-                "node_id": {"$first": "$node_id"},
-                "failed_count": {"$sum": {"$cond": [{"$eq": ["$status", "failed"]}, 1, 0]}},
-                "error_text": {"$first": {"$ifNull": ["$response_payload.error", "$push_error"]}},
-                "model_name": {"$first": "$model_name"},
-                "usage_parts": {"$push": {"model_id": "$model_id", "model_name": "$model_name", "prompt_tokens": "$prompt_tokens", "completion_tokens": "$completion_tokens"}},
-                "request_title_zh": {"$first": "$request_title_zh"},
-                "request_title_en": {"$first": "$request_title_en"},
-                "prompt": {"$first": "$prompt"},
-                "start_time": {"$min": "$start_time"},
-                "end_time": {"$max": "$end_time"},
-                "total_tokens": {"$sum": {"$ifNull": ["$total_tokens", 0]}},
-                "prompt_tokens": {"$sum": {"$ifNull": ["$prompt_tokens", 0]}},
-                "completion_tokens": {"$sum": {"$ifNull": ["$completion_tokens", 0]}},
-                "created_at": {"$min": "$created_at"},
-                "updated_at": {"$max": "$updated_at"},
-                "calls": {"$sum": 1}
-            }},
-            {"$sort": {"created_at": -1}},
-        ]
-        rows = await usage_coll.aggregate(data_pipeline).to_list(length=50000)
-        execution_statuses = await load_execution_statuses(rows, resolved_main_id)
-        for row in rows:
-            group_key = str(row.get("_id") or "").strip()
-            row["status"] = normalize_request_status(
-                execution_status=execution_statuses.get(group_key, ""),
-                failed_count=row.get("failed_count"),
-                error_text=row.get("error_text"),
-            )
-        if requested_status in REQUEST_STATUS_VALUES:
-            rows = [row for row in rows if str(row.get("status") or "") == requested_status]
-        filtered_rows = rows
-        total = len(filtered_rows)
-        rows = filtered_rows[offset : offset + limit]
-    else:
-        total = int(await usage_coll.count_documents(match))
-        cursor = usage_coll.find(match).sort([("end_time", -1), ("created_at", -1)]).skip(offset).limit(limit)
-        rows = await cursor.to_list(length=limit)
-        for row in rows:
-            row["calls"] = 1
-        filtered_rows = rows
+    grouped = groupBy in {"user_request", "session"}
+    reader = get_admin_product_extension().token_report_reader
+    cached = None
+    if reader and grouped and match == scope_match and not requested_status:
+        cached = await reader(db, resolved_main_id, offset, limit)
+    rows, total, summary = cached or await report(
+        db, match, grouped, requested_status, resolved_main_id, offset, limit)
 
     user_ids = list({str(row.get("user_id") or "").strip() for row in rows if str(row.get("user_id") or "").strip()})
     user_oid_map = {uid: ObjectId(uid) for uid in user_ids if ObjectId.is_valid(uid)}
@@ -290,97 +211,16 @@ async def list_token_usage(
             }
         )
 
-    prices = await load_model_prices(db, resolved_main_id)
-    total_calls = 0
-    total_tokens = 0
-    prompt_tokens = 0
-    completion_tokens = 0
-    costs = {"CNY": Decimal(0), "USD": Decimal(0)}
-    recent_costs = {"CNY": Decimal(0), "USD": Decimal(0)}
-    priced_calls = {"CNY": 0, "USD": 0}
-    unpriced_calls = 0
-    last_called_at = None
-    all_active_users = set()
-    all_active_user_requests = set()
-    recent_calls = 0
-    recent_tokens = 0
-    now = datetime.now(timezone.utc)
-    recent_threshold = now - timedelta(days=1)
-
-    for row in filtered_rows:
-        row_prompt = int(row.get("prompt_tokens") or 0)
-        row_comp = int(row.get("completion_tokens") or 0)
-        row_total = int(row.get("total_tokens") or 0)
-        row_calls = int(row.get("calls") or 1)
-
-        total_calls += row_calls
-        total_tokens += row_total
-        prompt_tokens += row_prompt
-        completion_tokens += row_comp
-        for part in row.get("usage_parts") or [row]:
-            price_result = calculate_cost(part, prices)
-            if price_result is None:
-                unpriced_calls += 1
-                continue
-            currency, amount = price_result
-            costs[currency] += amount
-            priced_calls[currency] += 1
-            if _normalize_utc_datetime(row.get("created_at")) and _normalize_utc_datetime(row.get("created_at")) >= recent_threshold:
-                recent_costs[currency] += amount
-
-        row_last = _normalize_utc_datetime(row.get("created_at"))
-        if row_last:
-            if last_called_at is None or row_last > last_called_at:
-                last_called_at = row_last
-
-        row_user_id = str(row.get("user_id") or "").strip()
-        if row_user_id:
-            all_active_users.add(row_user_id)
-        row_request_id = str(row.get("user_request_id") or row.get("_id") or row.get("request_id") or "").strip()
-        if row_request_id:
-            all_active_user_requests.add(row_request_id)
-        if isinstance(row_last, datetime) and row_last >= recent_threshold:
-            recent_calls += row_calls
-            recent_tokens += row_total
-
-    active_user_ids = list(all_active_users)
-    active_dept_count = 0
-    if active_user_ids:
-        dept_match: dict[str, Any] = {"user_id": {"$in": active_user_ids}}
-        if resolved_main_id:
-            dept_match["main_id"] = resolved_main_id
-        distinct_depts = await user_org_rel_coll.distinct("org_id", dept_match)
-        active_dept_count = len([dept_id for dept_id in distinct_depts if str(dept_id or "").strip()])
-
-    request_count = len(all_active_user_requests)
-    avg_tokens = 0.0
-    if request_count > 0:
-        avg_tokens = float(total_tokens) / request_count
-
-    summary = {
-        "totalCalls": total_calls,
-        "totalTokens": total_tokens,
-        "promptTokens": prompt_tokens,
-        "completionTokens": completion_tokens,
-        "avgTokens": round(avg_tokens, 1),
-        "lastCalledAt": _format_utc_datetime(last_called_at),
-        "last24hCalls": recent_calls,
-        "last24hTokens": recent_tokens,
-        "activeUsers": len(active_user_ids),
-        "activeDepartments": int(active_dept_count),
-        "costsByCurrency": serialize_costs(costs),
-        "pricedCallsByCurrency": priced_calls,
-        "avgCostsByCurrency": serialize_costs({key: value / request_count if request_count else Decimal(0) for key, value in costs.items()}),
-        "last24hCostsByCurrency": serialize_costs(recent_costs),
-        "unpricedCalls": unpriced_calls,
-    }
-
-    enterprise_scope_match = dict(scope_match)
-    enterprises = sorted([str(item or "") for item in await usage_coll.distinct("main_id", enterprise_scope_match) if str(item or "").strip()])
-    model_scope_match = dict(scope_match)
-    if resolved_main_id:
-        model_scope_match["main_id"] = resolved_main_id
-    models = sorted([str(item or "") for item in await usage_coll.distinct("model_name", model_scope_match) if str(item or "").strip()])[:200]
+    enterprises = [resolved_main_id] if total else []
+    if not total and (match != scope_match or requested_status):
+        if await usage_coll.find_one(scope_match, {"_id": 1}):
+            enterprises = [resolved_main_id]
+    models = summary.get("_modelOptions")
+    if models is not None:
+        summary = {k: v for k, v in summary.items() if k != "_modelOptions"}
+    else:
+        models = sorted(str(item) for item in await usage_coll.distinct("model_name", scope_match)
+                        if str(item or "").strip())[:200]
     statuses = ["completed", "user_cancelled", "runtime_error", "network_error"]
 
     return {

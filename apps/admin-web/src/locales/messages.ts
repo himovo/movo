@@ -1,3 +1,4 @@
+import {previewMessages} from './modules/preview';
 import { presentationAvailabilityMessages } from './modules/presentationAvailability';
 import { auditExportMessages } from './modules/auditExport';
 import { additionalMessages } from './additionalMessages';
@@ -9,12 +10,17 @@ import { deploymentStatusMessages } from './modules/deploymentStatus';
 import { skillDependencyMessages } from './modules/skillDependencies';
 import { offlinePackageMessages } from './modules/offlinePackages';
 import { departmentImportMessages } from './modules/departmentImport';
+import { wikiMessages } from './modules/wiki';
+import { connectorMessages } from './modules/connectors';
 
 export type Locale = 'zh-CN' | 'en-US';
 export type MessageKey = keyof typeof messages;
 export type LabelMap = Record<Locale, string>;
 
 export const messages = {
+  ...previewMessages,
+  ...wikiMessages,
+  ...connectorMessages,
   ...departmentImportMessages,
   ...presentationAvailabilityMessages,
   ...auditExportMessages,
@@ -1461,4 +1467,7 @@ export const messages = {
   'legacy.create_an_application_bot_with_web_access_enabled': { 'zh-CN': '创建启用了联网能力的应用 Bot', 'en-US': 'Create an application Bot with web access enabled' },
   'legacy.enter_the_api_key_and_the_bot_application_id': { 'zh-CN': '将 API Key 与 bot- 开头的应用 ID 填入 MOVO', 'en-US': 'Enter the API Key and the bot- application ID in MOVO' },
   'legacy.an_api_key_alone_is_not_enough_enter_a': { 'zh-CN': '仅有 API Key 不够，还需要填写已启用联网能力的 Bot Model。', 'en-US': 'An API Key alone is not enough; enter a web-enabled Bot Model as well.' },
+  'knowledge.learningStatus': { 'zh-CN': '学习状态', 'en-US': 'Learning Status' },
+  'directory.departmentLeaders': { 'zh-CN': '部门负责人', 'en-US': 'Department Leaders' },
+  'directory.selectDepartmentLeaders': { 'zh-CN': '搜索并选择部门负责人（可多选）', 'en-US': 'Search and select department leaders' },
 } as const;

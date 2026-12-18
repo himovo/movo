@@ -346,3 +346,11 @@ outputs/*
 /apps/user-web/pnpm-workspace.yaml
 /apps/admin-web/.askai-vite-*.config.mjs
 /apps/user-web/.askai-vite-*.config.mjs
+
+# Optional desktop build outputs and signing material
+apps/desktop-electron/release/
+apps/desktop-electron/*.p12
+apps/desktop-electron/*.p8
+apps/desktop-electron/*.pem
+
+!.github/workflows/desktop-checks.yml

@@ -86,6 +86,9 @@ def test_completed_run_has_no_answerable_question(monkeypatch):
     monkeypatch.setattr(endpoint, "member_conversation", conversation)
     monkeypatch.setattr(endpoint, "get_db", lambda: object())
     monkeypatch.setattr(endpoint, "SessionParticipantsRepository", lambda _db: object())
+    conversation_id = str(ObjectId())
+    assert asyncio.run(endpoint.pending_questions(conversation_id, "Bearer token")) == {"questions": []}
+    reply = endpoint.QuestionReply(answers=[endpoint.QuestionAnswer(id="q", selected=["A"])])
     with pytest.raises(HTTPException) as error:
-        asyncio.run(endpoint.pending_questions(str(ObjectId()), "Bearer token"))
+        asyncio.run(endpoint.answer_question(conversation_id, "call", reply, "Bearer token"))
     assert error.value.status_code == 404

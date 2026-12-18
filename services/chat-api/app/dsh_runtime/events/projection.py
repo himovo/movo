@@ -6,6 +6,9 @@ import json
 from typing import Any, Mapping
 
 from app.dsh_runtime.contracts import KernelEventEnvelope
+from .failure_details import public_failure_message, terminal_failure
+
+
 class KernelEventProjector:
     """Project native kernel events into ASKAI's stable enterprise UI model.
 
@@ -143,10 +146,14 @@ class KernelEventProjector:
                 "status": "succeeded" if ok else "failed",
                 "ok": ok,
             }
+            if name == "run_script" and isinstance(result_value, dict):
+                receipt = result_value.get("execution_environment")
+                if isinstance(receipt, dict):
+                    payload["execution_environment"] = receipt
             if summary:
                 payload["result_summary"] = summary
             if error:
-                payload["error"] = error
+                payload["error"] = public_failure_message(error)
             evidence = self._tool_evidence(name, result_value, call_id)
             if evidence is not None:
                 payload["evidence_bundle"] = evidence
@@ -169,7 +176,7 @@ class KernelEventProjector:
             )
             payload = {
                 "code": str(event.payload.get("code") or "dsh_runtime_failed"),
-                "message": str(event.payload.get("message") or "DSH execution failed"),
+                "message": public_failure_message(str(event.payload.get("message") or "DSH execution failed")),
                 "retryable": bool(event.payload.get("retryable")),
             }
         elif event_type == "turn.completed":
@@ -181,7 +188,7 @@ class KernelEventProjector:
                 projected_type = "run.failed"
             else:
                 projected_type = "run.completed"
-            payload = {"reason": reason_kind}
+            payload = {"reason": reason_kind, **terminal_failure(reason)}
         else:
             return None
 
@@ -314,7 +321,7 @@ class KernelEventProjector:
             projected.get("sources") or projected.get("confirmed_facts")
         ):
             return {"id": f"evidence-{call_id}", **dict(projected)}
-        if name != "knowledge_search":
+        if name != "knowledge_search" or value.get("retrieval_mode") == "unified":
             return None
         language = str(value.get("language") or "zh")
         fallback_title = "Internal knowledge" if language.lower().startswith("en") else "内部知识"

@@ -8,7 +8,7 @@ export const DEFERRED_PLUGIN_PREFIX = 'deferred-plugin:'
 export function registerDeferredTools(ctx, plugins, invoke) {
   if (!plugins?.length) return () => {}
   if (!invoke) throw new Error('Deferred plugin executor is unavailable')
-  const unregister = deferredToolOwners(plugins, ctx.tools.schemas().map(tool => tool.name)).map(({ plugin, tool }) =>
+  const unregister = deferredToolOwners(plugins, ctx.tools.getAll().map(tool => tool.name)).map(({ plugin, tool }) =>
     ctx.tools.register({
       name: tool.name,
       description: tool.description,
@@ -29,7 +29,7 @@ export function registerDeferredTools(ctx, plugins, invoke) {
 }
 
 export async function invokeDeferredTool(pool, prepareProfile, body, plugin, name, args, execution) {
-  const { signal, context, operation } = execution
+  const { signal, context, operation, governancePermitId } = execution
   signal?.throwIfAborted()
   const { runtimePlacement, deferredPlugins, ...profile } = body.modelProfile
   const { deferred_tool_contracts, ...declaration } = plugin
@@ -39,11 +39,12 @@ export async function invokeDeferredTool(pool, prepareProfile, body, plugin, nam
   const runtime = pool.findByIsolation(isolationKey) ?? await pool.create({ ...body, isolationKey, modelProfile })
   pool.get(runtime.runtimeId).profile = modelProfile
   signal?.throwIfAborted()
-  return await pool.callDeferredTool(runtime.runtimeId, { name, args, context, operation }, signal)
+  return await pool.callDeferredTool(runtime.runtimeId, { name, args, context, operation,
+    ...(governancePermitId?{governancePermitId}:{}) }, signal)
 }
 
 export async function executeDeferredTool(ctx, agent, name, args, signal) {
-  if (!ctx.tools.executable(name, scopeOf(agent.ctx))) throw new Error('Deferred plugin tool is unavailable')
+  if (!ctx.tools.get(name, scopeOf(agent.ctx))) throw new Error('Deferred plugin tool is unavailable')
   const batch = await ctx.tools.execute({
     agent,
     signal,

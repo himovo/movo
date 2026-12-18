@@ -11,11 +11,14 @@ from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
+from app.core.report_capacity import report_slot
 from app.api.deps import get_current_admin_user
 from app.api.time_utils import utc_iso
 from app.core.config import settings
 from app.core.db import get_db
+from app.services.department_counts import member_counts
 from app.core.product_edition import assert_member_capacity
+from app.product.extensions import get_admin_product_extension
 from app.core.quota_policy import USER_QUOTA_OVERRIDE_COLLECTION, USER_QUOTA_POLICY_COLLECTION
 from app.core.security import hash_password
 from app.repositories.directory_repository import (
@@ -89,21 +92,79 @@ async def _write_audit(main_id: str, operator: str, action: str, target_type: st
 async def _all_departments(main_id: str) -> list[dict]:
     db = get_db()
     cursor = db[DEPARTMENT_COLLECTION].find({"main_id": main_id}).sort("created_at", 1)
-    return await cursor.to_list(length=5000)
+    return await cursor.to_list(length=None)
 
 
-def _dept_tree(rows: list[dict], user_count_map: dict[str, int]) -> list[dict[str, Any]]:
+def _extract_leader_ids(row: dict[str, Any]) -> list[str]:
+    raw = row.get("leader_user_ids")
+    if isinstance(raw, list):
+        items = [str(item).strip() for item in raw if str(item).strip()]
+    else:
+        single = str(row.get("leader_user_id") or row.get("manager_id") or "").strip()
+        items = [single] if single else []
+    return list(dict.fromkeys(items))
+
+
+async def _resolve_leader_names(db, main_id: str, leader_ids: set[str]) -> dict[str, str]:
+    if not leader_ids:
+        return {}
+    lookup_values: list[Any] = []
+    for item in leader_ids:
+        lookup_values.append(item)
+        if ObjectId.is_valid(item):
+            lookup_values.append(ObjectId(item))
+    names: dict[str, str] = {}
+    for collection in (USER_COLLECTION, "admin_accounts"):
+        cursor = db[collection].find(
+            {"main_id": main_id, "_id": {"$in": lookup_values}},
+            {"_id": 1, "name": 1, "display_name": 1, "username": 1, "login_name": 1},
+        )
+        async for row in cursor:
+            key = str(row["_id"])
+            label = str(row.get("name") or row.get("display_name") or row.get("username") or row.get("login_name") or key)
+            names.setdefault(key, label)
+    return names
+
+
+async def _validate_leader_user_ids(db, main_id: str, raw_ids: list[str]) -> list[str]:
+    cleaned = list(dict.fromkeys(str(item).strip() for item in (raw_ids or []) if str(item).strip()))
+    if not cleaned:
+        return []
+    lookup_values: list[Any] = []
+    for item in cleaned:
+        lookup_values.append(item)
+        if ObjectId.is_valid(item):
+            lookup_values.append(ObjectId(item))
+    valid_ids: set[str] = set()
+    for collection in (USER_COLLECTION, "admin_accounts"):
+        cursor = db[collection].find({"main_id": main_id, "_id": {"$in": lookup_values}, "status": "active"}, {"_id": 1})
+        async for row in cursor:
+            valid_ids.add(str(row["_id"]))
+    missing = [item for item in cleaned if item not in valid_ids]
+    if missing:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or inactive department leader")
+    return cleaned
+
+
+def _dept_tree(rows: list[dict], user_count_map: dict[str, int], leader_name_map: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    name_lookup = leader_name_map or {}
     node_map: dict[str, dict[str, Any]] = {}
     roots: list[dict[str, Any]] = []
     for row in rows:
         node_id = str(row["_id"])
+        leader_ids = _extract_leader_ids(row)
         node_map[node_id] = {
             "id": node_id,
             "name": row.get("name", ""),
             "code": row.get("code", ""),
             "status": row.get("status", "active"),
+            "source": row.get("source", "local"),
+            "sourceDeptId": row.get("source_dept_id", ""),
+            "connectorId": row.get("connector_id", ""),
             "parentId": row.get("parent_id"),
             "userCount": user_count_map.get(node_id, 0),
+            "leaderUserIds": leader_ids,
+            "leaderNames": [name_lookup.get(uid, uid) for uid in leader_ids],
             "children": [],
         }
     for node in node_map.values():
@@ -153,11 +214,13 @@ class DepartmentCreatePayload(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     parentId: str | None = None
     status: str = Field(default="active", pattern=r"^(active|disabled)$")
+    leaderUserIds: list[str] = Field(default_factory=list, max_length=20)
 
 
 class DepartmentUpdatePayload(BaseModel):
     name: str = Field(min_length=1, max_length=64)
     status: str = Field(default="active", pattern=r"^(active|disabled)$")
+    leaderUserIds: list[str] = Field(default_factory=list, max_length=20)
 
 
 class DepartmentMovePayload(BaseModel):
@@ -169,8 +232,9 @@ class UserCreatePayload(BaseModel):
     mobile: str = Field(min_length=1, max_length=32)
     email: str = Field(min_length=1, max_length=128)
     status: str = Field(default="active", pattern=r"^(active|disabled)$")
-    source: str = Field(default="local", pattern=r"^(local|dingtalk|wecom|feishu)$")
+    source: str = Field(default="local", pattern=r"^[a-z0-9_-]{2,32}$")
     sourceUserId: str = Field(default="", max_length=128)
+    employeeNo: str = Field(default="", max_length=64)
     primaryDepartmentId: str = Field(min_length=1)
     departmentIds: list[str] = Field(default_factory=list)
     loginName: str = Field(default="", max_length=64)
@@ -184,8 +248,9 @@ class UserUpdatePayload(BaseModel):
     mobile: str = Field(min_length=1, max_length=32)
     email: str = Field(min_length=1, max_length=128)
     status: str = Field(default="active", pattern=r"^(active|disabled)$")
-    source: str = Field(default="local", pattern=r"^(local|dingtalk|wecom|feishu)$")
+    source: str = Field(default="local", pattern=r"^[a-z0-9_-]{2,32}$")
     sourceUserId: str = Field(default="", max_length=128)
+    employeeNo: str = Field(default="", max_length=64)
     primaryDepartmentId: str = Field(min_length=1)
     departmentIds: list[str] = Field(default_factory=list)
     loginName: str = Field(default="", max_length=64)
@@ -211,13 +276,16 @@ class UserCustomValuesPayload(BaseModel):
 
 
 class UserIdentityPayload(BaseModel):
-    provider: str = Field(pattern=r"^(dingtalk|wecom|feishu)$")
+    provider: str = Field(pattern=r"^[a-z0-9_-]{2,32}$")
+    connectorId: str = Field(default="", max_length=64)
+    connectorName: str = Field(default="", max_length=80)
     providerUserId: str = Field(min_length=1, max_length=128)
+    externalName: str = Field(default="", max_length=80)
     unionId: str = Field(default="", max_length=128)
     corpId: str = Field(default="", max_length=128)
     tenantKey: str = Field(default="", max_length=128)
     isPrimary: bool = False
-    bindStatus: str = Field(default="bound", pattern=r"^(bound|pending|conflict)$")
+    bindStatus: str = Field(default="bound", pattern=r"^(bound|pending|conflict|inactive)$")
 
 
 class OrgInviteCreatePayload(BaseModel):
@@ -225,6 +293,7 @@ class OrgInviteCreatePayload(BaseModel):
     expiresHours: int | None = Field(default=None, ge=1, le=24 * 30)
     primaryRoleId: str = ""
     roleIds: list[str] = Field(default_factory=list)
+    accessPolicy: dict[str, Any] | None = None
 
 
 class InviteAcceptPayload(BaseModel):
@@ -240,25 +309,33 @@ async def get_department_tree(current_user: dict = Depends(get_current_admin_use
     main_id = _main_id(current_user)
     db = get_db()
     departments = await _all_departments(main_id)
-    rel_rows = await db[USER_ORG_REL_COLLECTION].find({"main_id": main_id}).to_list(length=20000)
-    dept_scope_map = {
-        str(department.get("_id")): {
-            str(department.get("_id")),
-            *(str(row.get("_id")) for row in departments if str(department.get("_id")) in (row.get("path_ids") or [])),
-        }
-        for department in departments
-    }
-    user_ids_by_dept: dict[str, set[str]] = {dept_id: set() for dept_id in dept_scope_map}
-    for rel in rel_rows:
-        org_id = str(rel.get("org_id", ""))
-        user_id = str(rel.get("user_id") or "")
-        if not org_id or not user_id:
-            continue
-        for dept_id, scoped_dept_ids in dept_scope_map.items():
-            if org_id in scoped_dept_ids:
-                user_ids_by_dept.setdefault(dept_id, set()).add(user_id)
-    user_count_map = {dept_id: len(user_ids) for dept_id, user_ids in user_ids_by_dept.items()}
-    return _dept_tree(departments, user_count_map)
+    rel_rows = await db[USER_ORG_REL_COLLECTION].find({"main_id": main_id}, {"org_id": 1, "user_id": 1}).to_list(length=None)
+    user_count_map = member_counts(departments, rel_rows)
+    all_leader_ids = {uid for dept in departments for uid in _extract_leader_ids(dept)}
+    leader_name_map = await _resolve_leader_names(db, main_id, all_leader_ids)
+    return _dept_tree(departments, user_count_map, leader_name_map)
+
+
+@router.get("/leader-candidates")
+async def list_leader_candidates(
+    keyword: str = Query(default="", max_length=100),
+    current_user: dict = Depends(get_current_admin_user),
+) -> list[dict[str, str]]:
+    import re
+    main_id = _main_id(current_user)
+    db = get_db()
+    selector: dict[str, Any] = {"main_id": main_id, "status": "active"}
+    if keyword.strip():
+        pattern = re.compile(re.escape(keyword.strip()), re.I)
+        selector["$or"] = [{field: pattern} for field in ("name", "display_name", "username", "login_name", "mobile", "email")]
+    options: dict[str, dict[str, str]] = {}
+    for collection in (USER_COLLECTION, "admin_accounts"):
+        cursor = db[collection].find(selector, {"_id": 1, "name": 1, "display_name": 1, "username": 1, "login_name": 1}).limit(80)
+        async for row in cursor:
+            uid = str(row["_id"])
+            label = str(row.get("name") or row.get("display_name") or row.get("username") or row.get("login_name") or uid)
+            options.setdefault(uid, {"value": uid, "label": label})
+    return list(options.values())[:80]
 
 
 @router.post("/departments", status_code=status.HTTP_201_CREATED)
@@ -277,6 +354,7 @@ async def create_department(payload: DepartmentCreatePayload, current_user: dict
     while await db[DEPARTMENT_COLLECTION].find_one({"main_id": main_id, "code": code}):
         suffix += 1
         code = f"{code_base}_{suffix}"
+    leader_ids = await _validate_leader_user_ids(db, main_id, payload.leaderUserIds)
     now = _now()
     result = await db[DEPARTMENT_COLLECTION].insert_one(
         {
@@ -287,6 +365,8 @@ async def create_department(payload: DepartmentCreatePayload, current_user: dict
             "path_ids": path_ids,
             "path_names": path_names,
             "status": payload.status,
+            "leader_user_ids": leader_ids,
+            "leader_user_id": leader_ids[0] if leader_ids else "",
             "source": "local",
             "source_dept_id": "",
             "created_at": now,
@@ -301,6 +381,7 @@ async def create_department(payload: DepartmentCreatePayload, current_user: dict
         "code": created.get("code", ""),
         "parentId": created.get("parent_id"),
         "status": created.get("status", "active"),
+        "leaderUserIds": leader_ids,
     }
 
 
@@ -316,10 +397,19 @@ async def update_department(
     existing = await db[DEPARTMENT_COLLECTION].find_one({"_id": dep_oid, "main_id": main_id})
     if existing is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="部门不存在")
+    leader_ids = await _validate_leader_user_ids(db, main_id, payload.leaderUserIds)
     old_name = existing.get("name", "")
     updated = await db[DEPARTMENT_COLLECTION].find_one_and_update(
         {"_id": dep_oid, "main_id": main_id},
-        {"$set": {"name": payload.name.strip(), "status": payload.status, "updated_at": _now()}},
+        {
+            "$set": {
+                "name": payload.name.strip(),
+                "status": payload.status,
+                "leader_user_ids": leader_ids,
+                "leader_user_id": leader_ids[0] if leader_ids else "",
+                "updated_at": _now(),
+            }
+        },
         return_document=ReturnDocument.AFTER,
     )
     if updated is None:
@@ -421,14 +511,17 @@ async def delete_department(department_id: str, current_user: dict = Depends(get
     return {"success": True}
 
 
-@router.get("/users")
+@router.get("/users", dependencies=[Depends(report_slot)])
 async def list_users(
     current_user: dict = Depends(get_current_admin_user),
     departmentId: str | None = Query(default=None),
     keyword: str | None = Query(default=None),
     statusFilter: str | None = Query(default=None),
     sourceFilter: str | None = Query(default=None),
-) -> list[dict[str, Any]]:
+    page: int | None = Query(None, ge=1),
+    pageSize: int = Query(20, ge=1, le=200),
+) -> list[dict[str, Any]] | dict[str, Any]:
+    from app.services.member_page import literal_search, members
     main_id = _main_id(current_user)
     db = get_db()
     query: dict[str, Any] = {"main_id": main_id}
@@ -437,22 +530,22 @@ async def list_users(
     if sourceFilter:
         query["source"] = sourceFilter
     if keyword:
-        regex = {"$regex": keyword.strip(), "$options": "i"}
-        query["$or"] = [{"name": regex}, {"mobile": regex}, {"email": regex}, {"login_name": regex}]
+        regex = literal_search(keyword)
+        query["$or"] = [{"name": regex}, {"mobile": regex}, {"email": regex}, {"login_name": regex}, {"employee_no": regex}]
     if departmentId:
         dept_filter_ids = [departmentId]
         child_rows = await db[DEPARTMENT_COLLECTION].find(
             {"main_id": main_id, "path_ids": departmentId},
             {"_id": 1},
-        ).to_list(length=5000)
+        ).to_list(length=None)
         dept_filter_ids.extend(str(row["_id"]) for row in child_rows)
-        rel_rows = await db[USER_ORG_REL_COLLECTION].find({"main_id": main_id, "org_id": {"$in": dept_filter_ids}}).to_list(length=20000)
+        rel_rows = await db[USER_ORG_REL_COLLECTION].find({"main_id": main_id, "org_id": {"$in": dept_filter_ids}}).to_list(length=None)
         user_ids = [row.get("user_id") for row in rel_rows]
         query["_id"] = {"$in": [ObjectId(uid) for uid in user_ids if ObjectId.is_valid(uid)]} if user_ids else {"$in": []}
-    users = await db[USER_COLLECTION].find(query).sort("updated_at", -1).to_list(length=5000)
-    deps = await db[DEPARTMENT_COLLECTION].find({"main_id": main_id}).to_list(length=5000)
+    users, total = await members(db[USER_COLLECTION], query, page, pageSize)
+    deps = await db[DEPARTMENT_COLLECTION].find({"main_id": main_id}).to_list(length=None)
     dep_map = {str(item["_id"]): item.get("name", "") for item in deps}
-    rel_rows = await db[USER_ORG_REL_COLLECTION].find({"main_id": main_id}).to_list(length=20000)
+    rel_rows = await db[USER_ORG_REL_COLLECTION].find({"main_id": main_id, "user_id": {"$in": [str(u["_id"]) for u in users]}}).to_list(length=None)
     primary_map: dict[str, str] = {}
     for rel in rel_rows:
         if rel.get("is_primary"):
@@ -460,7 +553,7 @@ async def list_users(
     user_ids = [str(row["_id"]) for row in users]
     role_assignments = await db[USER_ROLE_COLLECTION].find({"main_id": main_id, "user_id": {"$in": user_ids}}).to_list(length=50000) if user_ids else []
     role_ids = list({str(row.get("role_id") or "") for row in role_assignments if row.get("role_id")})
-    role_rows = await db[POSITION_ROLE_COLLECTION].find({"main_id": main_id, "_id": {"$in": role_ids}}).to_list(length=5000) if role_ids else []
+    role_rows = await db[POSITION_ROLE_COLLECTION].find({"main_id": main_id, "_id": {"$in": role_ids}}).to_list(length=None) if role_ids else []
     role_name_map = {str(row.get("_id")): str(row.get("name") or "") for row in role_rows}
     roles_by_user: dict[str, list[dict[str, Any]]] = {user_id: [] for user_id in user_ids}
     for assignment in role_assignments:
@@ -471,6 +564,7 @@ async def list_users(
             "isPrimary": bool(assignment.get("is_primary")),
         })
     custom_value_map: dict[str, dict[str, Any]] = {user_id: {} for user_id in user_ids}
+    identities_by_user: dict[str, list[dict[str, Any]]] = {user_id: [] for user_id in user_ids}
     if user_ids:
         value_rows = await db[USER_FIELD_VALUE_COLLECTION].find(
             {"main_id": main_id, "user_id": {"$in": user_ids}},
@@ -480,12 +574,30 @@ async def list_users(
             field_key = str(value_row.get("field_key") or "")
             if user_id and field_key:
                 custom_value_map.setdefault(user_id, {})[field_key] = value_row.get("value")
-    return [
+        identity_rows = await db[USER_IDENTITY_COLLECTION].find(
+            {"main_id": main_id, "user_id": {"$in": user_ids}},
+        ).to_list(length=50000)
+        for id_row in identity_rows:
+            uid = str(id_row.get("user_id") or "")
+            if uid:
+                identities_by_user.setdefault(uid, []).append(
+                    {
+                        "id": str(id_row["_id"]),
+                        "provider": str(id_row.get("provider") or ""),
+                        "connectorId": str(id_row.get("connector_id") or ""),
+                        "connectorName": str(id_row.get("connector_name") or ""),
+                        "providerUserId": str(id_row.get("provider_user_id") or ""),
+                        "externalName": str(id_row.get("external_name") or ""),
+                        "bindStatus": str(id_row.get("bind_status") or "bound"),
+                    }
+                )
+    rows = [
         {
             "id": str(row["_id"]),
             "name": row.get("name", ""),
             "mobile": row.get("mobile", ""),
             "email": row.get("email", ""),
+            "employeeNo": row.get("employee_no", ""),
             "status": row.get("status", "active"),
             "source": row.get("source", "local"),
             "sourceUserId": row.get("source_user_id", ""),
@@ -493,12 +605,14 @@ async def list_users(
             "primaryDepartmentId": primary_map.get(str(row["_id"]), row.get("primary_org_id", "")),
             "primaryDepartmentName": dep_map.get(primary_map.get(str(row["_id"]), row.get("primary_org_id", "")), ""),
             "customFields": custom_value_map.get(str(row["_id"]), {}),
+            "identities": identities_by_user.get(str(row["_id"]), []),
             "positionRoles": roles_by_user.get(str(row["_id"]), []),
             "pendingPositionRole": not bool(roles_by_user.get(str(row["_id"]), [])),
             "updatedAt": _fmt_time(row.get("updated_at")),
         }
         for row in users
     ]
+    return rows if total is None else {"items": rows, "total": total}
 
 
 async def _upsert_user_relations(main_id: str, user_id: str, primary_dept_id: str, department_ids: list[str]) -> None:
@@ -561,6 +675,7 @@ async def create_user(payload: UserCreatePayload, current_user: dict = Depends(g
         "name": payload.name.strip(),
         "mobile": mobile,
         "email": email,
+        "employee_no": payload.employeeNo.strip(),
         "status": payload.status,
         "source": payload.source,
         "source_user_id": payload.sourceUserId.strip(),
@@ -640,6 +755,7 @@ async def update_user(user_id: str, payload: UserUpdatePayload, current_user: di
         "name": payload.name.strip(),
         "mobile": mobile,
         "email": email,
+        "employee_no": payload.employeeNo.strip(),
         "status": payload.status,
         "source": payload.source,
         "source_user_id": payload.sourceUserId.strip(),
@@ -702,6 +818,9 @@ async def delete_user(user_id: str, current_user: dict = Depends(get_current_adm
     await db[USER_ROLE_COLLECTION].delete_many({"main_id": main_id, "user_id": user_id})
     await db[USER_QUOTA_POLICY_COLLECTION].delete_many({"main_id": main_id, "scope_type": "user", "scope_id": user_id})
     await db[USER_QUOTA_OVERRIDE_COLLECTION].delete_many({"main_id": main_id, "user_id": user_id})
+    invite_policy = get_admin_product_extension().invite_access_policy
+    if invite_policy is not None:
+        await invite_policy.on_user_deleted(db, main_id=main_id, user_id=user_id)
     await _write_audit(main_id, str(current_user.get("username", "")), "delete", "user", user_id, {"name": exists.get("name", "")})
     return {"success": True}
 
@@ -777,7 +896,21 @@ async def create_org_invite_link(
         "primary_role_id": payload.primaryRoleId,
         "role_ids": role_ids,
     }
-    await db[USER_INVITE_COLLECTION].insert_one(invite_doc)
+    invite_access_policy = get_admin_product_extension().invite_access_policy
+    validated_access_policy = None
+    if invite_access_policy is not None and payload.accessPolicy is not None:
+        validated_access_policy = invite_access_policy.validate_invite_policy(payload.accessPolicy, request)
+    invite_insert = await db[USER_INVITE_COLLECTION].insert_one(invite_doc)
+    saved_access_policy = None
+    if invite_access_policy is not None and validated_access_policy is not None:
+        saved_access_policy = await invite_access_policy.save_invite_policy(
+            db,
+            main_id=main_id,
+            invite_id=str(invite_insert.inserted_id),
+            token=token,
+            policy=validated_access_policy,
+            created_by=str(current_user.get("username", "")),
+        )
     await _write_audit(
         main_id,
         str(current_user.get("username", "")),
@@ -786,12 +919,15 @@ async def create_org_invite_link(
         token,
         {"expiresHours": ttl_hours, "defaultDepartmentId": default_department_id, "primaryRoleId": payload.primaryRoleId, "roleIds": role_ids},
     )
-    return {
+    response_payload: dict[str, Any] = {
         "inviteUrl": invite_url,
         "token": token,
         "purpose": "register",
         "expiresAt": _fmt_time(expires_at),
     }
+    if saved_access_policy is not None:
+        response_payload["accessPolicy"] = saved_access_policy
+    return response_payload
 
 
 async def _find_active_invite(token: str) -> dict[str, Any]:
@@ -834,7 +970,7 @@ async def get_invite_link_detail(token: str) -> dict[str, Any]:
 
 
 @router.post("/invite-links/{token}/accept")
-async def accept_invite_link(token: str, payload: InviteAcceptPayload) -> dict[str, bool]:
+async def accept_invite_link(token: str, payload: InviteAcceptPayload, request: Request) -> dict[str, bool]:
     db = get_db()
     invite = await _find_active_invite(token)
     main_id = str(invite.get("main_id", "default"))
@@ -846,96 +982,113 @@ async def accept_invite_link(token: str, payload: InviteAcceptPayload) -> dict[s
     await validate_invite_placement(db, main_id, invite.get("default_department_id"), invite_primary_role_id, invite_role_ids, role_service)
     if invite.get("user_id"):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="当前邀请策略仅支持新用户注册，请联系管理员重置密码")
-    user_id = str(invite.get("user_id", "") or "")
-    user: dict[str, Any] | None = None
-    user_oid: ObjectId | None = None
-    if user_id:
-        user_oid = _safe_oid(user_id, "邀请数据异常")
-        user = await db[USER_COLLECTION].find_one({"_id": user_oid, "main_id": main_id})
-        if user is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="邀请用户不存在")
+    invite_access_policy = get_admin_product_extension().invite_access_policy
+    reservation = None
+    if invite_access_policy is not None:
+        reservation = await invite_access_policy.reserve_invite_usage(db, token=token, request=request)
+    try:
+        user_id = str(invite.get("user_id", "") or "")
+        user: dict[str, Any] | None = None
+        user_oid: ObjectId | None = None
+        if user_id:
+            user_oid = _safe_oid(user_id, "邀请数据异常")
+            user = await db[USER_COLLECTION].find_one({"_id": user_oid, "main_id": main_id})
+            if user is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="邀请用户不存在")
 
-    purpose = str(invite.get("purpose", "register"))
-    current_login = str((user or {}).get("login_name", "") or "").strip()
-    next_login = payload.loginName.strip()
-    if purpose == "register":
-        if current_login:
-            next_login = current_login
-        elif not next_login:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="请填写登录名")
-    else:
-        next_login = current_login or next_login
-        if not next_login:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="当前用户未配置登录名")
-
-    if next_login != current_login:
-        duplicate = await db[USER_COLLECTION].find_one({"main_id": main_id, "login_name": next_login})
-        if duplicate and str(duplicate["_id"]) != user_id:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="登录名已存在")
-
-    if not payload.name.strip():
-        raise HTTPException(status_code=400, detail="请填写姓名")
-    password_hash, password_salt = hash_password(payload.password)
-    if user is None:
-        await assert_member_capacity(main_id)
-        default_department_id = str(invite.get("default_department_id") or "")
-        if default_department_id:
-            dep = await db[DEPARTMENT_COLLECTION].find_one(
-                {"_id": _safe_oid(default_department_id, "默认部门ID无效"), "main_id": main_id, "status": "active"}
-            )
-            if dep is None:
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="默认部门不存在或已停用，请联系管理员重发邀请")
-            primary_department_id = default_department_id
+        purpose = str(invite.get("purpose", "register"))
+        current_login = str((user or {}).get("login_name", "") or "").strip()
+        next_login = payload.loginName.strip()
+        if purpose == "register":
+            if current_login:
+                next_login = current_login
+            elif not next_login:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="请填写登录名")
         else:
-            root_dep = await db[DEPARTMENT_COLLECTION].find_one({"main_id": main_id, "code": "root"})
-            if root_dep is None:
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="企业部门初始化异常，请联系管理员")
-            primary_department_id = str(root_dep["_id"])
-        now = _now()
-        create_doc = {
-            "main_id": main_id,
-            **employee_tenant_fields(main_id, str(invite.get("org_name") or "")),
-            "name": payload.name.strip(),
-            "mobile": payload.mobile.strip(),
-            "email": payload.email.strip(),
-            "status": "active",
-            "source": "local",
-            "source_user_id": "",
-            "primary_org_id": primary_department_id,
-            "login_name": next_login,
-            "password_hash": password_hash,
-            "password_salt": password_salt,
-            "created_at": now,
-            "updated_at": now,
-        }
-        try:
-            result = await db[USER_COLLECTION].insert_one(create_doc)
-        except DuplicateKeyError as exc:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="登录名已存在") from exc
-        user_id = str(result.inserted_id)
-        await _upsert_user_relations(main_id, user_id, primary_department_id, [primary_department_id])
-    else:
-        await db[USER_COLLECTION].update_one(
-            {"_id": user_oid, "main_id": main_id},
-            {
-                "$set": {
-                    "name": payload.name.strip() or user.get("name", ""),
-                    "mobile": payload.mobile.strip() or user.get("mobile", ""),
-                    "email": payload.email.strip() or user.get("email", ""),
-                    "login_name": next_login,
-                    "password_hash": password_hash,
-                    "password_salt": password_salt,
-                    "status": "active",
-                    "updated_at": _now(),
-                }
-            },
-        )
-    await role_service.repository.replace_user_roles(main_id, user_id, invite_role_ids, invite_primary_role_id, actor="invite")
-    if await record_invite_acceptance(db, main_id=main_id, invite_id=str(invite["_id"]), user_id=user_id):
-        await db[USER_INVITE_COLLECTION].update_one(
-            {"_id": invite["_id"], "status": "active"},
-            {"$inc": {"accepted_count": 1}, "$set": {"last_accepted_at": _now(), "updated_at": _now()}},
-        )
+            next_login = current_login or next_login
+            if not next_login:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="当前用户未配置登录名")
+
+        if next_login != current_login:
+            duplicate = await db[USER_COLLECTION].find_one({"main_id": main_id, "login_name": next_login})
+            if duplicate and str(duplicate["_id"]) != user_id:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="登录名已存在")
+
+        if not payload.name.strip():
+            raise HTTPException(status_code=400, detail="请填写姓名")
+        password_hash, password_salt = hash_password(payload.password)
+        if user is None:
+            await assert_member_capacity(main_id)
+            default_department_id = str(invite.get("default_department_id") or "")
+            if default_department_id:
+                dep = await db[DEPARTMENT_COLLECTION].find_one(
+                    {"_id": _safe_oid(default_department_id, "默认部门ID无效"), "main_id": main_id, "status": "active"}
+                )
+                if dep is None:
+                    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="默认部门不存在或已停用，请联系管理员重发邀请")
+                primary_department_id = default_department_id
+            else:
+                root_dep = await db[DEPARTMENT_COLLECTION].find_one({"main_id": main_id, "code": "root"})
+                if root_dep is None:
+                    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="企业部门初始化异常，请联系管理员")
+                primary_department_id = str(root_dep["_id"])
+            now = _now()
+            create_doc = {
+                "main_id": main_id,
+                **employee_tenant_fields(main_id, str(invite.get("org_name") or "")),
+                "name": payload.name.strip(),
+                "mobile": payload.mobile.strip(),
+                "email": payload.email.strip(),
+                "status": "active",
+                "source": "local",
+                "source_user_id": "",
+                "primary_org_id": primary_department_id,
+                "login_name": next_login,
+                "password_hash": password_hash,
+                "password_salt": password_salt,
+                "created_at": now,
+                "updated_at": now,
+            }
+            try:
+                result = await db[USER_COLLECTION].insert_one(create_doc)
+            except DuplicateKeyError as exc:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="登录名已存在") from exc
+            user_id = str(result.inserted_id)
+            await _upsert_user_relations(main_id, user_id, primary_department_id, [primary_department_id])
+        else:
+            await db[USER_COLLECTION].update_one(
+                {"_id": user_oid, "main_id": main_id},
+                {
+                    "$set": {
+                        "name": payload.name.strip() or user.get("name", ""),
+                        "mobile": payload.mobile.strip() or user.get("mobile", ""),
+                        "email": payload.email.strip() or user.get("email", ""),
+                        "login_name": next_login,
+                        "password_hash": password_hash,
+                        "password_salt": password_salt,
+                        "status": "active",
+                        "updated_at": _now(),
+                    }
+                },
+            )
+        await role_service.repository.replace_user_roles(main_id, user_id, invite_role_ids, invite_primary_role_id, actor="invite")
+        if await record_invite_acceptance(db, main_id=main_id, invite_id=str(invite["_id"]), user_id=user_id):
+            await db[USER_INVITE_COLLECTION].update_one(
+                {"_id": invite["_id"], "status": "active"},
+                {"$inc": {"accepted_count": 1}, "$set": {"last_accepted_at": _now(), "updated_at": _now()}},
+            )
+        if invite_access_policy is not None and reservation is not None:
+            await invite_access_policy.commit_invite_usage(
+                db,
+                reservation,
+                main_id=main_id,
+                user_id=user_id,
+                invite_doc_id=invite["_id"],
+            )
+    except Exception:
+        if invite_access_policy is not None and reservation is not None:
+            await invite_access_policy.release_invite_reservation(db, reservation)
+        raise
     await role_service.repository.audit(
         main_id,
         "invite",
@@ -1116,9 +1269,12 @@ async def list_user_identities(user_id: str, current_user: dict = Depends(get_cu
     rows = await db[USER_IDENTITY_COLLECTION].find({"main_id": main_id, "user_id": user_id}).to_list(length=100)
     return [
         {
-            "id": str(row["_id"]),
+        "id": str(row["_id"]),
             "provider": row.get("provider", ""),
+            "connectorId": row.get("connector_id", ""),
+            "connectorName": row.get("connector_name", ""),
             "providerUserId": row.get("provider_user_id", ""),
+            "externalName": row.get("external_name", ""),
             "unionId": row.get("union_id", ""),
             "corpId": row.get("corp_id", ""),
             "tenantKey": row.get("tenant_key", ""),
@@ -1148,8 +1304,11 @@ async def add_user_identity(
             {
                 "main_id": main_id,
                 "user_id": user_id,
+                "connector_id": payload.connectorId.strip(),
+                "connector_name": payload.connectorName.strip(),
                 "provider": payload.provider,
-                "provider_user_id": payload.providerUserId,
+                "provider_user_id": payload.providerUserId.strip(),
+                "external_name": payload.externalName.strip(),
                 "union_id": payload.unionId,
                 "corp_id": payload.corpId,
                 "tenant_key": payload.tenantKey,

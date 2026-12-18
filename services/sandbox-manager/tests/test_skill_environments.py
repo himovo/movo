@@ -313,3 +313,21 @@ def test_package_error_does_not_switch_source(tmp_path: Path, monkeypatch):
     with pytest.raises(DependencyPreparationError):
         SkillEnvironments(engine).ready_image(digest)
     assert len(engine.environments) == 1
+
+
+def test_removed_image_is_rebuilt_once_after_a_completed_future(tmp_path, monkeypatch):
+    digest = "d" * 64
+    root = tmp_path / "skill-cache" / digest
+    root.mkdir(parents=True)
+    (root / "SKILL.md").write_text("example")
+    (root / "requirements.txt").write_text("example")
+    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "test-workspaces")
+    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "base:latest")
+    engine = ImageEngine()
+    env = SkillEnvironments(engine)
+    image = env.ready_image(digest)
+    del engine.images[image]
+    assert env.status(digest) in ("preparing", "ready")
+    assert env.ready_image(digest) == image
+    assert env.metrics() == {"skill_builds": 2, "skill_preparing": 0, "skill_failed": 0}

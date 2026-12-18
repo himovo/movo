@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from datetime import datetime, timezone, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -122,10 +124,14 @@ async def sum_usage(main_id: str, *, user_id: str = "", start_at: datetime, end_
     }
     if user_id:
         match["user_id"] = user_id
-    rows = await db[TOKEN_USAGE_COLLECTION].aggregate(
-        [{"$match": match}, {"$group": {"_id": None, "tokens": {"$sum": {"$ifNull": ["$total_tokens", 0]}}}}],
-    ).to_list(length=1)
-    return int(rows[0].get("tokens") or 0) if rows else 0
+    from app.core.usage_balance import total
+
+    async def raw():
+        rows = await db[TOKEN_USAGE_COLLECTION].aggregate(
+            [{"$match": match}, {"$group": {"_id": None, "tokens": {"$sum": {"$ifNull": ["$total_tokens", 0]}}}}],
+        ).to_list(length=1)
+        return int(rows[0].get("tokens") or 0) if rows else 0
+    return await total(db, match, raw)
 
 
 async def resolve_user_policy(main_id: str, user_id: str) -> dict[str, Any]:
@@ -144,6 +150,8 @@ async def resolve_user_policy(main_id: str, user_id: str) -> dict[str, Any]:
 
 async def sum_active_overrides(main_id: str, user_id: str, now: datetime | None = None) -> int:
     db = get_db()
+    if os.getenv("MOVO_APPLY_QUOTA_OVERRIDES", "0") != "1":
+        return 0
     current = now or utc_now()
     rows = await db[USER_QUOTA_OVERRIDE_COLLECTION].aggregate(
         [
@@ -155,7 +163,7 @@ async def sum_active_overrides(main_id: str, user_id: str, now: datetime | None 
                     "$or": [{"expires_at": {"$exists": False}}, {"expires_at": None}, {"expires_at": {"$gt": current}}],
                 }
             },
-            {"$group": {"_id": None, "tokens": {"$sum": {"$ifNull": ["extra_tokens", 0]}}}},
+            {"$group": {"_id": None, "tokens": {"$sum": {"$ifNull": ["$extra_tokens", 0]}}}},
         ],
     ).to_list(length=1)
     return int(rows[0].get("tokens") or 0) if rows else 0

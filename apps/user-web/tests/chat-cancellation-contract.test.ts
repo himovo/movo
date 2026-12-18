@@ -24,7 +24,7 @@ assert.ok(
   cancellation.indexOf('const cancelled = await cancelChat') < cancellation.lastIndexOf('releaseStoppedPane(pane, setRunning)'),
   'the composer may unlock only after cancellation is acknowledged',
 )
-assert.ok(appChatPane.includes(':stopping="pane.stopping || codeState.stopping"'), 'chat and Code stopping state must reach the visible composer')
+assert.ok(appChatPane.includes(':stopping="pane.stopping || codeState.stopping || nativeState.stopping"'), 'chat, Code and desktop native stopping state must reach the visible composer')
 assert.match(actionButton, /v-if="running" class="composer-action__ring"/, 'a running task must render the outer progress ring')
 assert.match(actionButton, /width: 40px;[\s\S]*width: 32px;/, 'the progress ring must remain visible outside the stop button')
 assert.match(executionView, /class="execution-v3-thinking">\{\{ t\('execution\.v3\.thinking'\) \}\}<\/span>/, 'a live task without activity rows must show an explicit thinking label')
@@ -208,4 +208,18 @@ test('a failed stream without a server identity releases local running state', a
   assert.equal(pane.stopping, false)
   assert.equal(wasAborted(), true)
   assert.deepEqual(runningStates, [false])
+})
+
+test('late history writes are rechecked without following a newer turn', async () => {
+  const { reconcileFinishedTurn } = await import('../src/composables/chatRuntimeRefresh')
+  let current: string | undefined = 'old'
+  let count = 0
+  const refresh = async () => { if (++count === 2) current = undefined }
+  await reconcileFinishedTurn(() => current, refresh, async () => {})
+  assert.equal(count, 2)
+  current = 'old'
+  await reconcileFinishedTurn(() => current, refresh, async () => { current = 'new' })
+  assert.equal(count, 2)
+  await reconcileFinishedTurn(() => current, refresh, async () => {})
+  assert.equal(count, 5)
 })

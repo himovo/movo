@@ -7,5 +7,5 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'; import { NButton,NForm,NFormItem,NInput,NModal,NSpace,useMessage } from 'naive-ui'; import { publishSkill,type SkillItem } from '@/api/skills'; import { t } from '@/composables/i18n';
 const props=defineProps<{show:boolean;skill:SkillItem|null}>(); const emit=defineEmits<{ 'update:show':[boolean]; published:[SkillItem] }>(); const version=ref(''),notes=ref(''),busy=ref(false),message=useMessage(); watch(()=>props.show,v=>{if(v){version.value='';notes.value=''}});
-async function submit(){if(!props.skill)return;busy.value=true;try{const out=await publishSkill(props.skill.id,version.value,notes.value);emit('published',out.skill);emit('update:show',false);message.success(t('legacy.skill_published'))}catch(e:any){message.error(e?.response?.data?.detail||t('legacy.publish_failed'))}finally{busy.value=false}}
+async function submit(){if(!props.skill)return;busy.value=true;try{const out=await publishSkill(props.skill.id,version.value,notes.value);if(out.status==='pending_approval'){emit('update:show',false);message.info(t('automation.requestSubmitted'));return}emit('published',out.skill);emit('update:show',false);message.success(t('legacy.skill_published'))}catch(e:any){message.error(e?.response?.data?.detail||t('legacy.publish_failed'))}finally{busy.value=false}}
 </script>

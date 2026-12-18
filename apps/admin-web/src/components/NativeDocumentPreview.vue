@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { renderWikiInlineMarkdown, type WikiInlineLink } from '@/views/knowledge/wikiInlineLinks'
 
 interface PreviewBlock {
   key: string
@@ -13,7 +14,9 @@ const props = defineProps<{
   kind: string
   content: string
   highlightTexts?: string[]
+  inlineLinks?: WikiInlineLink[]
 }>()
+const emit = defineEmits<{ linkClick: [id: string] }>()
 
 const rootRef = ref<HTMLElement | null>(null)
 
@@ -23,7 +26,7 @@ const normalizedTargets = computed(() => (props.highlightTexts || [])
 
 const blocks = computed<PreviewBlock[]>(() => {
   if (props.kind === 'html') return []
-  if (props.kind === 'markdown') return markdownBlocks(props.content, normalizedTargets.value)
+  if (props.kind === 'markdown') return markdownBlocks(props.content, normalizedTargets.value, props.inlineLinks || [])
   return textBlocks(props.content, normalizedTargets.value)
 })
 
@@ -98,14 +101,11 @@ function splitTableCells(line: string): string[] {
   return line.replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim())
 }
 
-function renderInlineMarkdown(value: string): string {
-  return escapeHtml(value)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+function renderInlineMarkdown(value: string, links: WikiInlineLink[]): string {
+  return renderWikiInlineMarkdown(value, links)
 }
 
-function markdownBlocks(content: string, targets: string[]): PreviewBlock[] {
+function markdownBlocks(content: string, targets: string[], links: WikiInlineLink[]): PreviewBlock[] {
   const lines = String(content || '').split(/\r?\n/)
   const output: PreviewBlock[] = []
   let index = 0
@@ -150,13 +150,13 @@ function markdownBlocks(content: string, targets: string[]): PreviewBlock[] {
       const rowHtml = rows.map((row) => {
         const text = row.join(' ')
         const cls = isTargetMatch(text, targets) ? ' class="native-preview-row-highlight"' : ''
-        return `<tr${cls}>${row.map((cell) => `<td>${renderInlineMarkdown(cell)}</td>`).join('')}</tr>`
+        return `<tr${cls}>${row.map((cell) => `<td>${renderInlineMarkdown(cell, links)}</td>`).join('')}</tr>`
       }).join('')
       const text = [header.join(' '), ...rows.map((row) => row.join(' '))].join('\n')
       output.push({
         key: `table-${start}`,
         type: 'markdown',
-        html: `<div class="native-table-wrap"><table><thead><tr>${header.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join('')}</tr></thead><tbody>${rowHtml}</tbody></table></div>`,
+        html: `<div class="native-table-wrap"><table><thead><tr>${header.map((cell) => `<th>${renderInlineMarkdown(cell, links)}</th>`).join('')}</tr></thead><tbody>${rowHtml}</tbody></table></div>`,
         text,
         highlighted: isTargetMatch(text, targets),
       })
@@ -170,7 +170,7 @@ function markdownBlocks(content: string, targets: string[]): PreviewBlock[] {
       output.push({
         key: `heading-${index}`,
         type: 'markdown',
-        html: `<h${level}>${renderInlineMarkdown(text)}</h${level}>`,
+        html: `<h${level}>${renderInlineMarkdown(text, links)}</h${level}>`,
         text,
         highlighted: isTargetMatch(text, targets),
       })
@@ -189,7 +189,7 @@ function markdownBlocks(content: string, targets: string[]): PreviewBlock[] {
       output.push({
         key: `list-${start}`,
         type: 'markdown',
-        html: `<ul>${items.map((item) => `<li>${renderInlineMarkdown(item)}</li>`).join('')}</ul>`,
+        html: `<ul>${items.map((item) => `<li>${renderInlineMarkdown(item, links)}</li>`).join('')}</ul>`,
         text,
         highlighted: isTargetMatch(text, targets),
       })
@@ -207,12 +207,22 @@ function markdownBlocks(content: string, targets: string[]): PreviewBlock[] {
     output.push({
       key: `p-${start}`,
       type: 'markdown',
-      html: `<p>${renderInlineMarkdown(text)}</p>`,
+      html: `<p>${renderInlineMarkdown(text, links)}</p>`,
       text,
       highlighted: isTargetMatch(text, targets),
     })
   }
   return output
+}
+
+function onPreviewClick(event: MouseEvent) {
+  if (!props.inlineLinks?.length) return
+  const target = event.target as HTMLElement | null
+  const link = target?.closest<HTMLAnchorElement>('a[data-wiki-page-id]')
+  if (!link || !rootRef.value?.contains(link)) return
+  event.preventDefault()
+  const id = link.dataset.wikiPageId
+  if (id && props.inlineLinks?.some(item => item.id === id)) emit('linkClick', id)
 }
 
 function sanitizeHtmlDocument(content: string): string {
@@ -260,7 +270,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div ref="rootRef" class="native-preview" :class="`native-preview-${kind}`">
+  <div ref="rootRef" class="native-preview" :class="`native-preview-${kind}`" @click="onPreviewClick">
     <div v-if="kind === 'html'" class="native-preview-html" v-html="sanitizedHtml"></div>
     <template v-else>
       <div
@@ -283,6 +293,8 @@ onMounted(() => {
   color: #0f172a;
   line-height: 1.75;
 }
+.native-preview :deep(.wiki-inline-link) { color: #3867f6; text-decoration: none; border-bottom: 1px solid rgba(56, 103, 246, .35); }
+.native-preview :deep(.wiki-inline-link:hover) { border-bottom-color: #3867f6; }
 
 .native-preview-block,
 .native-preview-html :deep(p),

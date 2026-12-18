@@ -86,13 +86,16 @@ async def monitor_installed_environments() -> None:
         return
     headers = {"Authorization": f"Bearer {token}"}
     previous: tuple[str, str] | None = None
+    next_audit = 0.0
     async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
         while True:
             try:
                 identity = await _manager_identity(client, base, headers)
-                if identity[0] and identity[1] and identity != previous:
+                now = asyncio.get_running_loop().time()
+                if identity[0] and identity[1] and (identity != previous or now >= next_audit):
                     if await reconcile_installed(client, base, headers):
                         previous = identity
+                        next_audit = now + 900
             except asyncio.CancelledError:
                 raise
             except Exception:

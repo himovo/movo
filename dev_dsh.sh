@@ -28,9 +28,7 @@ find_node() {
         "$(command -v node 2>/dev/null || true)" \
         "/Users/jack/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node"; do
         if [ -n "$candidate" ] && [ -x "$candidate" ]; then
-            local major
-            major="$($candidate --version | sed 's/^v//' | cut -d. -f1)"
-            if [ "$major" -ge 22 ] 2>/dev/null; then
+            if "$candidate" -e 'const [a,b,c]=process.versions.node.split(".").map(Number);process.exit(a>26||(a===26&&(b>13||b===13&&c>=1))||(a===24&&(b>22||b===22&&c>=3))?0:1)'; then
                 echo "$candidate"
                 return 0
             fi
@@ -84,7 +82,7 @@ trap cleanup SIGINT SIGTERM EXIT
 
 NODE_BIN="$(find_node || true)"
 if [ -z "$NODE_BIN" ]; then
-    echo "Node.js 22.19+ or 24+ is required by the pinned DSH runtime."
+    echo "Node.js ^24.22.3 or >=26.13.1 is required by the pinned DSH runtime."
     exit 1
 fi
 export PATH="$(dirname "$NODE_BIN"):$PATH"

@@ -31,11 +31,12 @@ class SkillProfileCompiler:
         styles = tuple(self._compile_style(row) for row in rows if is_writing_style(row))
         style_refs = self._style_ref_aliases(styles)
         skills: list[DshSkillDefinition] = []
+        decisions: dict[str, bool] = {}
         for row in rows:
             if is_writing_style(row):
                 continue
             if not await skill_execution_is_allowed(
-                row=row, tenant_id=tenant_id, user_id=user_id,
+                row=row, tenant_id=tenant_id, user_id=user_id, decisions=decisions,
             ):
                 continue
             try:

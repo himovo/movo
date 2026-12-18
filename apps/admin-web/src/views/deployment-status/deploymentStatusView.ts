@@ -1,6 +1,6 @@
 import type { DeploymentService, DeploymentStatus } from '@/api/deployment-status'
 
-export const INFRASTRUCTURE = new Set(['mongo', 'redis', 'weaviate'])
+export const INFRASTRUCTURE = new Set(['mongo', 'redis', 'weaviate', 'neo4j'])
 
 export function serviceTone(service: DeploymentService): 'good' | 'warning' | 'muted' {
   if (service.status === 'disabled') return 'muted'

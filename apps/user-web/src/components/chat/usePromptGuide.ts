@@ -145,15 +145,19 @@ export function usePromptGuide(options: PromptGuideOptions) {
     else options.openTools()
   }
 
+  let shortcutRevision = 0
   async function loadPromptGuideShortcuts() {
+    const current = ++shortcutRevision
     if (!options.authToken() || !options.userId()) {
       effectivePromptGuideCategories.value = promptGuideCategories
       return
     }
     try {
       const result = await fetchEffectiveShortcuts()
+      if (current !== shortcutRevision) return
       effectivePromptGuideCategories.value = resolveShortcutGuideCategories(effectiveShortcutEntries(result), result.configured, result.groups)
     } catch {
+      if (current !== shortcutRevision) return
       effectivePromptGuideCategories.value = promptGuideCategories
     }
   }

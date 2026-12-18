@@ -30,6 +30,11 @@ class SkillPackageInstaller:
         user_id: str = "",
         package_source: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        from app.product.operations import guard_operation
+        from .operation_scope import operation_resource
+        await guard_operation('skill.install.requested', main_id=main_id, user_id=user_id,
+            resource=operation_resource(package, scope),
+            payload={'package': package, 'scope': scope, 'source': package_source or {}})
         result = await self._persist(
             package, scope=scope, main_id=main_id, user_id=user_id,
             package_source=package_source,

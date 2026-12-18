@@ -5,9 +5,9 @@
       <span>{{ t('knowledge.directory') }}</span>
     </div>
     <template v-else>
-    <div class="directory-head"><strong>{{ t('knowledge.personal_directories') }}</strong><div class="head-actions"><n-button text size="small" :title="t('knowledge.create_root_directory')" :aria-label="t('knowledge.create_root_directory')" @click="createAt('')"><template #icon><n-icon><AddOutline /></n-icon></template></n-button><n-button text size="small" :title="t('knowledge.collapse_directories')" :aria-label="t('knowledge.collapse_directories')" @click="collapsed=true"><template #icon><n-icon><ChevronBackOutline /></n-icon></template></n-button></div></div>
+    <div class="directory-head"><strong>{{ title || t('knowledge.personal_directories') }}</strong><div class="head-actions"><n-button text size="small" :title="t('knowledge.create_root_directory')" :aria-label="t('knowledge.create_root_directory')" @click="createAt('')"><template #icon><n-icon><AddOutline /></n-icon></template></n-button><n-button text size="small" :title="t('knowledge.collapse_directories')" :aria-label="t('knowledge.collapse_directories')" @click="collapsed=true"><template #icon><n-icon><ChevronBackOutline /></n-icon></template></n-button></div></div>
     <button class="directory-row special" :class="{ active: !sharedActive && modelValue === 'all' }" @click="emit('update:modelValue', 'all')"><span class="nav-label"><n-icon><LibraryOutline /></n-icon><span>{{ t('knowledge.all') }}</span></span></button>
-    <button class="directory-row special" :class="{ active: sharedActive }" @click="emit('selectShared')">
+    <button v-if="!hideShared" class="directory-row special" :class="{ active: sharedActive }" @click="emit('selectShared')">
       <span class="nav-label"><n-icon><ShareSocialOutline /></n-icon><span>{{ t('knowledge.shared_with_me') }}</span></span>
       <span v-if="sharedUnreadCount" class="shared-unread">{{ sharedUnreadCount > 99 ? '99+' : sharedUnreadCount }}</span>
     </button>
@@ -43,7 +43,7 @@ import ShareSocialOutline from '@vicons/ionicons5/es/ShareSocialOutline'
 import TrashOutline from '@vicons/ionicons5/es/TrashOutline'
 import type { KnowledgeDirectory } from '../../api/personalKnowledge'
 import { t } from '../../composables/i18n'
-const props = defineProps<{ modelValue: string; sharedActive: boolean; sharedUnreadCount: number; items: KnowledgeDirectory[]; rootCount: number }>()
+const props = defineProps<{ modelValue: string; sharedActive: boolean; sharedUnreadCount: number; items: KnowledgeDirectory[]; rootCount: number; title?: string; hideShared?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [id: string]; selectShared: []; create: [parentId: string]; rename: [item: KnowledgeDirectory]; move: [item: KnowledgeDirectory]; remove: [item: KnowledgeDirectory] }>()
 const dialog = useDialog()
 const collapsed = ref(false)

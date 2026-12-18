@@ -45,12 +45,20 @@ const drawerOpen = ref(false)
 const drawerName = ref('')
 const drawerUrl = ref('')
 let revision = 0
+let emptyUntil = 0
 
 async function refresh() {
   const current = ++revision
   if (!props.sessionId || !props.userId || !props.mainId) { plugins.value = []; legacy.value = []; return }
   try {
-    const [items, allowed] = await Promise.all([listDshPlugins(), getPluginExecutionAccess()])
+    if (Date.now() < emptyUntil) return
+    const items = await listDshPlugins()
+    if (current !== revision) return
+    if (!items.length) {
+      emptyUntil = Date.now() + 30_000
+      return
+    }
+    const allowed = await getPluginExecutionAccess()
     if (current !== revision) return
     const eligible = allowed ? items.filter(item => item.enabled && item.execution_allowed !== false &&
       item.availability?.capabilities?.clientModules?.length &&
@@ -84,6 +92,7 @@ async function onPopover(show: boolean) {
 
 async function open(plugin: DshPlugin) {
   if (openingId.value) return
+  const current = revision
   openingId.value = plugin.id
   try {
     const { url, kernelSessionId } = await launchDshPluginUi(plugin.id, props.sessionId)
@@ -91,7 +100,9 @@ async function open(plugin: DshPlugin) {
     const target = new URL(url)
     target.searchParams.set('locale', getLocale())
     drawerName.value = plugin.name
-    drawerUrl.value = await localizePluginUiUrl(target.toString())
+    const localized = await localizePluginUiUrl(target.toString())
+    if (current !== revision) return
+    drawerUrl.value = localized
     drawerOpen.value = true
   } catch {
     message.error(t('plugins.conversationViewsUnavailable'))
@@ -101,7 +112,10 @@ async function open(plugin: DshPlugin) {
 }
 
 onMounted(refresh)
-watch(() => [props.sessionId, props.userId, props.mainId], () => {
+watch([() => props.sessionId, () => props.userId, () => props.mainId], ([, user, main], [, oldUser, oldMain]) => {
+  if (user !== oldUser || main !== oldMain) emptyUntil = 0
+  plugins.value = []
+  legacy.value = []
   drawerOpen.value = false
   checking.value = false
   void refresh()

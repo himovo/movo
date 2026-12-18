@@ -3,17 +3,20 @@ import type { UserProfile } from '../api/auth'
 import type { SessionSummary } from '../api/sessions'
 import type { DshWorkspace } from '../platform/types'
 import { projectHistoryVisibility } from './code/projectHistoryVisibility'
+import { useConversationGroups } from './useConversationGroups'
 
 const sidebarHistoryStateKey = 'askai.sidebar-history-state'
 
 export function useSidebarHistory(options: {
   profile: Ref<UserProfile | null>
+  authToken?: Ref<string>
   sessions: Ref<SessionSummary[]>
   sharedSessions: Ref<SessionSummary[]>
   workspaces: Ref<DshWorkspace[]>
   workspaceTitles: Ref<Record<string, string>>
   canUseCode: Ref<boolean>
   supportsLocalCodeProjects: boolean
+  removedWorkspaceIds?: Ref<ReadonlySet<string>>
 }) {
   const saved = (() => {
     try { return JSON.parse(localStorage.getItem(sidebarHistoryStateKey) || '{}') as Record<string, any> }
@@ -50,7 +53,7 @@ export function useSidebarHistory(options: {
       || options.sharedSessions.value.find(session => session.id === id))
     .filter((session): session is SessionSummary => Boolean(session)))
   const visibleProjectHistory = computed(() => projectHistoryVisibility(
-    options.sessions.value, options.workspaces.value, options.workspaceTitles.value,
+    options.sessions.value, options.workspaces.value, options.workspaceTitles.value, options.removedWorkspaceIds?.value,
   ))
   const historyItems = computed(() => visibleProjectHistory.value.ordinary)
   const projectHistoryGroups = computed(() => visibleProjectHistory.value.projects)
@@ -58,9 +61,17 @@ export function useSidebarHistory(options: {
     return options.supportsLocalCodeProjects && visibleProjectHistory.value.unavailableIds.has(sessionId)
   }
 
-  watch([normalHistoryExpanded, sharedHistoryExpanded, pinnedHistoryExpanded, pinnedSessionIds, collapsedProjectHistory],
-    ([normal, shared, pinnedExpanded, pinnedIds, projects]) => {
-      localStorage.setItem(sidebarHistoryStateKey, JSON.stringify({ normal, shared, pinnedExpanded, projects }))
+  const groupManager = useConversationGroups({
+    profile: options.profile,
+    authToken: options.authToken,
+    ordinarySessions: historyItems,
+    isSessionPinned,
+    initialCollapsed: saved.conversationGroups || {},
+  })
+
+  watch([normalHistoryExpanded, sharedHistoryExpanded, pinnedHistoryExpanded, pinnedSessionIds, collapsedProjectHistory, groupManager.collapsedConversationGroups],
+    ([normal, shared, pinnedExpanded, pinnedIds, projects, conversationGroups]) => {
+      localStorage.setItem(sidebarHistoryStateKey, JSON.stringify({ normal, shared, pinnedExpanded, projects, conversationGroups }))
       if (pinnedStorageKey.value) localStorage.setItem(pinnedStorageKey.value, JSON.stringify(pinnedIds))
     }, { deep: true })
   watch(pinnedStorageKey, key => {
@@ -76,5 +87,6 @@ export function useSidebarHistory(options: {
     pinnedSessionIds, pinnedSessions, collapsedProjectHistory,
     isSessionPinned, toggleSessionPin, projectHistoryExpanded, toggleProjectHistory,
     historyItems, projectHistoryGroups, isUnavailableProjectHistory,
+    ...groupManager,
   }
 }

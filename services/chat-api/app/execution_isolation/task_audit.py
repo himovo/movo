@@ -32,7 +32,7 @@ def _archive(workspace: Path) -> tuple[bytes, list[dict], list[dict]]:
     memory = io.BytesIO()
     with zipfile.ZipFile(memory, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
         for path in sorted(workspace.rglob("*")):
-            if path.is_symlink():
+            if path.relative_to(workspace).parts[0] == "environments" or path.is_symlink():
                 continue
             if not path.is_file():
                 continue

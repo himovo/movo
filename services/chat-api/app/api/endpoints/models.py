@@ -20,13 +20,16 @@ from app.services.image_generation import generate_image_asset
 from app.services.model_vision_probe import probe_model_vision
 from app.llm.types import Message, Role
 from app.api.principal import ApiPrincipal, require_api_principal
+from .reasoning_preferences import router as preferences_router
 from app.api.model_test_messages import model_test_config_error, model_test_failure, model_test_message
 from app.product.extensions import get_product_extension
 
 router = APIRouter(dependencies=[Depends(require_api_principal)])
+router.include_router(preferences_router)
 
 
 class ModelTestPayload(BaseModel):
+    preview: dict | None = None
     prompt: str = Field(default="Reply in one sentence to test the current model connection.", max_length=500)
     main_id: str = Field(default="default")
 
@@ -87,19 +90,25 @@ async def available_image_models(
 
 
 @router.post("/models/{model_id}/test/stream")
-async def stream_model_test(model_id: str, payload: Optional[ModelTestPayload] = None, accept_language: str | None = Header(default=None)) -> StreamingResponse:
+async def stream_model_test(model_id: str, payload: Optional[ModelTestPayload] = None, accept_language: str | None = Header(default=None),
+                            principal: ApiPrincipal = Depends(require_api_principal)) -> StreamingResponse:
+    preview = payload.preview if payload else None
+    if preview is not None and (not isinstance(principal, ApiPrincipal) or principal.kind != "admin_service"):
+        raise HTTPException(403, "admin_required")
     main_id = resolve_main_id((payload.main_id if payload else "") or "default")
     prompt = (payload.prompt if payload else "") or "Reply in one sentence to test the current model connection."
 
     async def event_stream():
         final_text = ""
         try:
-            await update_model_health(model_id, main_id, "unknown", "")
+            if preview is None:
+                await update_model_health(model_id, main_id, "unknown", "")
             yield _sse({"type": "start", "message": model_test_message("connecting", accept_language)})
             client = await get_llm_client_by_model_id(
                 model_id,
                 main_id=main_id,
                 streaming=True,
+                **({"reasoning_preview": preview} if preview is not None else {}),
                 intent="chat",
                 stage="model_connectivity_test",
                 output_spec={"main_id": main_id, "model_id": model_id},
@@ -113,14 +122,17 @@ async def stream_model_test(model_id: str, payload: Optional[ModelTestPayload] =
                 if text:
                     final_text += text
                     yield _sse({"type": "delta", "content": text})
-            await update_model_health(model_id, main_id, "healthy", "")
+            if preview is None:
+                await update_model_health(model_id, main_id, "healthy", "")
             yield _sse({"type": "done", "message": final_text or model_test_message("connected", accept_language)})
         except ModelConfigError as exc:
-            await update_model_health(model_id, main_id, "failed", str(exc))
+            if preview is None:
+                await update_model_health(model_id, main_id, "failed", str(exc))
             yield _sse({"type": "error", "message": model_test_config_error(exc, accept_language, "model_failed")})
         except Exception as exc:
             message = f"模型连接测试失败: {exc}"
-            await update_model_health(model_id, main_id, "failed", message)
+            if preview is None:
+                await update_model_health(model_id, main_id, "failed", message)
             yield _sse({"type": "error", "message": model_test_failure("model_failed", exc, accept_language)})
 
     return StreamingResponse(

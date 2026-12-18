@@ -1,12 +1,12 @@
 # MOVO DSH dependency lock policy (format 1)
-# Updated for the DSH 0.2.2-rc.2 candidate on 2026-11-12.
+# Updated for the DSH 0.3.0-rc.2 candidate on 2026-12-14.
 # This file records approved direct artifacts; pnpm-lock.yaml and the SBOM pin
 # the resolved graph, and the release gate rejects a mixed DSH release train.
 
 [upstream]
 repository = "https://github.com/deepseek-ai/deepseek-harness"
-reviewed_commit = "ddac96760b6edf8fa0fe17cbdcf0b512f4c12b2c"
-reviewed_commit_root_version = "0.2.2-rc.2"
+reviewed_commit = "3c8592f5417a5cb74e52832ac656260f3a3b58ee"
+reviewed_commit_root_version = "0.3.0-rc.2"
 default_branch = "master"
 deploy_from_branch = false
 allow_floating_versions = false
@@ -15,57 +15,57 @@ allow_floating_versions = false
 # installable release train, so source-to-package provenance remains explicitly
 # unverified until DeepSeek publishes that mapping.
 [release_train]
-version = "0.2.2-rc.2"
+version = "0.3.0-rc.2"
 source_mapping = "unverified-by-upstream"
-policy = "all @deepseek-ai/dsh and @deepseek-ai/dsh-* packages must resolve exactly to 0.2.2-rc.2"
+policy = "all @deepseek-ai/dsh and @deepseek-ai/dsh-* packages must resolve exactly to 0.3.0-rc.2"
 
 [[artifact]]
 name = "@deepseek-ai/dsh"
-version = "0.2.2-rc.2"
+version = "0.3.0-rc.2"
 registry = "https://registry.npmjs.org"
-tarball = "https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-0.2.2-rc.2.tgz"
-integrity = "sha512-J727r2C471x2cYXGjqZ0D9T1ZyaYQDFH/Ynx8iq+85oslM4nky5YTBnbAuTtxMhW7nhY8wuAEfjjFCQ+K6Swgw=="
-shasum = "ff003ca75f37975c40b800fb925df70b38841fd4"
+tarball = "https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-0.3.0-rc.2.tgz"
+integrity = "sha512-BJ0uIr5IzKTt3ngON6wwzl1SNTTmU4PMFmPO3lpaxOGgfk7Mrk765Xie+Wptmm7lK9wWVs004+iVaTmuPkAM/A=="
+shasum = "f19e4255471072c554905f569602cefe385b07e6"
 
 [[artifact]]
 name = "@deepseek-ai/cordis"
-version = "4.1.0"
+version = "4.2.0"
 registry = "https://registry.npmjs.org"
-integrity = "sha512-CJrjNyBkKn1SfvBQUcgFYKFnLjS+uKrhdMsbHU60xabvi12d+xQ+IQSNlME5Z+B+4Zi6n4BDknKY94tEPeo47w=="
-shasum = "c4c62a252d8042cea30360c6a90368f3241e23c7"
+integrity = "sha512-NOniEv7DkGADqTlj/EOFE/UwEWE+JGDGhp1km3jNjFBnQ6lDvHIFPp5v07FfMWxjAc5gMi2s5qShVUr4HB4Pig=="
+shasum = "e37911336418279b0ef953dcbf2c6154d6383d71"
 
 [[artifact]]
 name = "@deepseek-ai/cordis-plugin-loader"
-version = "1.1.0"
+version = "1.2.0"
 registry = "https://registry.npmjs.org"
-integrity = "sha512-154u0LnADauDvOdQ41QtoOrRFQtvP2Ih68aYYaXzI/l7gRPwX/5MDtDDsJWeDffQA3ELn2xt3MUYsyizi+O9KA=="
-shasum = "15e25f16548fb0f23d80a4e324e7b753fae82d0a"
+integrity = "sha512-XiaU9pEP9T0wXTfa4UKGg0y7jkbIIPfAH5B4uEc8LwybWrkc8KSIiJZj2pNBkupuR1v3YNoRZ8i1bPMFsNIaPQ=="
+shasum = "d858745d70b144594f8a60650ebe0b57497a64f3"
 
 [[artifact]]
 name = "@deepseek-ai/cordis-plugin-include"
-version = "1.1.0"
+version = "1.2.0"
 registry = "https://registry.npmjs.org"
-integrity = "sha512-tD5JTHTDU1j1bkjgTK150UUSzypBSVhHoEl7/vgpYiDt7Czg43++IFUKaRlwXHMl5WC51S8T2V7p2IHpJ1Ny0A=="
-shasum = "700a6d1a204b48e9e042d8b6d6ba6a3c57322ae3"
+integrity = "sha512-8Z0pHyXfORoMWSSKmb4PWejoNSHNgMpsuWWddgDfSh3dgjEcZnNJ5B5e+WY7ODi2WCBQd4xoJyD+ngef/DmrKA=="
+shasum = "c51cc33a4ad3e2604d2573a412a84f0591290f5a"
 
 [[artifact]]
 name = "@deepseek-ai/cordis-plugin-group"
-version = "1.1.0"
+version = "1.2.0"
 registry = "https://registry.npmjs.org"
-integrity = "sha512-VVGcw29YWG83D9YqYsivyfIkcPdd+tgrc/Lj4GkxS5n0i6++jpY6nNSKM/6JU7F7phUT/Q5Y9o30rcYbE1pW4w=="
-shasum = "046f48b1a54e58ff3a93b833e320de1320171274"
+integrity = "sha512-SpkmeBcyFk4HxMXcHAD8rYMun6B7Ze/vjXpE/2yXJN8p18K/OSH8wiDFSzIc+KB1DGdp2nHP/hIFQy+mg26owg=="
+shasum = "6eb7f5042837d6edd6be0571698250df32250d17"
 
 [[artifact]]
 name = "@deepseek-ai/cordis-plugin-timer"
-version = "1.2.0"
+version = "1.3.0"
 registry = "https://registry.npmjs.org"
-integrity = "sha512-DTFp2IcK4Xnp0BWG546fwgeKjrBcSm9a9QjCtaV5Ko9hxiB/Cg03FINSNiR7OEbeg7/s4Y7QBxgQYFVYRl9V+g=="
-shasum = "af10b9b4028604e2cd7f3355b0222106d2009fde"
+integrity = "sha512-96EUW38xXmuPtluamy2JpxWggw+xWXE0uCQAjOEJ0eqN2lai8OT7wfwCzh+qjSqNU8dZkqWMhiHVrplne9AVog=="
+shasum = "cbad34bdcc20824cf65aa0fb9d7202890207f53d"
 
 [license_evidence]
 license = "MIT"
 license_sha256 = "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
-third_party_notices_sha256 = "4bd8832885ca31daf3e480fb950b9e849446438c0089b05fab67d6c2673fa2ef"
+third_party_notices_sha256 = "bfec7ef19267a374b551bdc66cdc8797d3eb8f887a1d75b91c4887657d55ed50"
 
 [step_2_requirements]
 generate_pnpm_lock = true

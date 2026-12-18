@@ -1,7 +1,12 @@
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
+import { scopeOf } from '@deepseek-ai/dsh-scope'
 
 import { ASKAI_ENTERPRISE_PRESET_ID } from './overlay.mjs'
+import {
+  ASKAI_DESKTOP_NATIVE_PRESET_ID,
+  DESKTOP_LEGACY_DENIED_TOOLS,
+} from '../desktop-native/desktop-native-preset.mjs'
 import { normalizePersistedPreset, resolveNativePreset } from './api-compat.mjs'
 import { readPersistedSession } from './session-state.mjs'
 import { PLUGIN_SKILL_RESOURCE_TOOL } from '../deferred-skill-resources.mjs'
@@ -48,6 +53,14 @@ export function eligibleEnterpriseTools(enterpriseTools, plugins, { hasWorkspace
   return enterpriseTools.filter(name => !workspaceRequired.has(name))
 }
 
+export function registeredEnterpriseTools(names, plugins, isRegistered) {
+  const declaredPluginTools = new Set(plugins.flatMap(plugin => plugin.tool_names ?? []))
+  // Installation snapshots can outlive conditional plugin registrations. Omit
+  // unavailable optional capabilities without widening the declared allowlist.
+  // Required platform tools still fail admission when missing.
+  return names.filter(name => !declaredPluginTools.has(name) || isRegistered(name))
+}
+
 export class OfficialSessionComposer {
   constructor(ctx, { agentOptions, enterpriseTools, plugins = [] }) {
     this.ctx = ctx
@@ -73,8 +86,14 @@ export class OfficialSessionComposer {
           assembled: undefined,
         })
         await presets.mount(agentCtx, preset.id)
+        if (preset.id !== ASKAI_DESKTOP_NATIVE_PRESET_ID) agentCtx.tools.restrict({ deny: ['cua', 'cua_run_code'] })
         if (preset.id === ASKAI_ENTERPRISE_PRESET_ID) {
           this.#restrictEnterpriseSession(agentCtx, hasWorkspace)
+        } else if (preset.id === ASKAI_DESKTOP_NATIVE_PRESET_ID) {
+          const deny = DESKTOP_LEGACY_DENIED_TOOLS.filter(
+            name => agentCtx.tools.get(name, scopeOf(agentCtx)) !== undefined,
+          )
+          if (deny.length > 0) agentCtx.tools.restrict({ deny })
         }
       },
     }
@@ -96,7 +115,9 @@ export class OfficialSessionComposer {
     // visible from the Host/root catalog. Restrict against the declared Runtime
     // Profile names directly; pre-filtering through the root catalog silently
     // removed scoped tools such as DSH's native web_search.
-    const allow = eligibleEnterpriseTools(this.enterpriseTools, this.plugins, { hasWorkspace })
+    const eligible = eligibleEnterpriseTools(this.enterpriseTools, this.plugins, { hasWorkspace })
+    const allow = registeredEnterpriseTools(eligible, this.plugins,
+      name => agentCtx.tools.get(name, scopeOf(agentCtx)) !== undefined)
     agentCtx.tools.restrict({ allow })
   }
 }

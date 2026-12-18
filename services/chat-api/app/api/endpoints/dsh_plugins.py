@@ -15,6 +15,7 @@ from app.dsh_runtime.plugin_management.archive_store import delete_archive, save
 from app.core.db import get_db
 from app.utils.uploads import read_upload_with_limit
 from app.product.extensions import get_product_extension
+from app.product.operations import guard_operation
 from app.product.resource_access import filter_allowed_resource_ids
 from app.dsh_runtime.profile.plugins import MongoPluginCatalog
 from app.dsh_runtime.profile.plugin_skill_selection import selection_id
@@ -279,6 +280,8 @@ async def install_plugin(
         raise HTTPException(status_code=400, detail="plugin_source_must_be_prebuilt")
     if owner and not is_safe_personal_source(body.spec):
         raise HTTPException(status_code=400, detail="personal_plugin_source_must_be_public")
+    await guard_operation('plugin.install.requested', main_id=principal.main_id, user_id=owner,
+        resource={'id': body.spec, 'name': body.spec, 'scope': scope}, payload={'spec': body.spec})
     try:
         package = await DshPluginInstaller().inspect_and_install(body.spec)
     except PluginInstallError as exc:
@@ -299,6 +302,9 @@ async def upload_plugin(
     content = await read_upload_with_limit(file, max_bytes=MAX_ARCHIVE_BYTES, label="Plugin archive")
     if not content.startswith(b"\x1f\x8b"):
         raise HTTPException(status_code=400, detail="plugin_archive_must_be_gzip")
+    await guard_operation('plugin.install.requested', main_id=principal.main_id, user_id=owner,
+        resource={'id': str(file.filename or 'uploaded-plugin'), 'name': str(file.filename or 'uploaded-plugin'), 'scope': scope},
+        payload={'spec': str(file.filename or 'uploaded-plugin'), 'content': content})
     archive_id, digest = await save_archive(get_db(), content, main_id=principal.main_id)
     try:
         package = await DshPluginInstaller().inspect_and_install(

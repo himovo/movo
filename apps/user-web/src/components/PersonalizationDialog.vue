@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import MemoryIcon from './settings/MemoryIcon.vue'
 import { ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
 import { AppsOutline, SettingsOutline } from '@vicons/ionicons5'
+import MemoryPanel from './settings/MemoryPanel.vue'
+import { labels } from '../locales/memory'
 import ShortcutPreferencesPanel from './settings/ShortcutPreferencesPanel.vue'
 import { t, type Locale } from '../composables/i18n'
 import { appLanguageOptions } from '../locales/legacyIdentityValues'
@@ -25,7 +28,7 @@ const emit = defineEmits<{
   (e: 'select-timezone', timezone: string): void
   (e: 'select-theme', mode: ThemeMode): void
 }>()
-const section = ref<'general' | 'shortcuts'>('general')
+const section = ref<'general' | 'shortcuts' | 'memory'>('general')
 const languageOptions = appLanguageOptions
 watch(() => props.open, (open) => {
   if (open) section.value = 'general'
@@ -65,6 +68,10 @@ watch(() => props.open, (open) => {
           <button type="button" class="personalization-nav-item" :class="{ active: section === 'shortcuts' }" :aria-current="section === 'shortcuts' ? 'page' : undefined" @click="section = 'shortcuts'">
             <AppsOutline class="personalization-nav-icon" aria-hidden="true" />
             <span>{{ t('shortcuts.title') }}</span>
+          </button>
+          <button type="button" class="personalization-nav-item" :class="{ active: section === 'memory' }" @click="section = 'memory'">
+            <MemoryIcon class="personalization-nav-icon" aria-hidden="true" />
+            <span>{{ labels[locale].title }}</span>
           </button>
         </nav>
 
@@ -134,6 +141,7 @@ watch(() => props.open, (open) => {
       <div v-if="section === 'shortcuts'" class="mt-5">
         <ShortcutPreferencesPanel :user-id="userId" :main-id="mainId" />
       </div>
+          <MemoryPanel v-if="section === 'memory'" :key="mainId + ':' + userId" />
         </main>
       </div>
     </div>

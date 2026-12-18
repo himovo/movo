@@ -36,10 +36,12 @@ class OrganizationSkillLifecycle:
             "has_unpublished_changes": digest(draft_data) != str(baseline.get("published_digest") or row.get("published_digest") or "")}})
         return await db.skills.find_one(query) or row
 
-    async def publish(self, *, main_id: str, skill_id: str, version: str = "", notes: str = "") -> tuple[dict[str, Any], dict[str, Any]]:
+    async def publish(self, *, main_id: str, skill_id: str, version: str = "", notes: str = "", expected_draft_digest: str | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
         db = get_db(); query = {"_id": skill_id, "main_id": main_id}; row = await db.skills.find_one(query)
         if row is None: raise LookupError("技能不存在")
         draft = dict(row.get("draft") or snapshot(row)); current = str(row.get("published_version") or "")
+        if expected_draft_digest is not None and digest(draft) != expected_draft_digest:
+            raise ValueError('skill_draft_snapshot_changed')
         next_version = self._version(version) if version else self._next(current)
         if await db[RELEASE_COLLECTION].find_one({"main_id": main_id, "skill_id": skill_id, "version": next_version}):
             raise FileExistsError("该版本号已存在")

@@ -31,7 +31,7 @@ def _extract_used_chunk_ids(raw: str) -> list[str]:
     match = re.search(r"[\"']?usedChunkIds[\"']?\s*:\s*\[([^\]]*)]", text, flags=re.I | re.S)
     if not match:
         return []
-    return re.findall(r"(?:[0-9a-f]{24,64}:)?chunk_[0-9A-Za-z_-]+", match.group(1), flags=re.I)
+    return re.findall(r"(?:[0-9a-f]{24,64}:)?(?:g_[0-9a-f]{32}_)?chunk_[0-9A-Za-z_-]+", match.group(1), flags=re.I)
 
 
 class KnowledgeQAAgent:

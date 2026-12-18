@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from app.dsh_runtime.desktop_rotation import DesktopSuccessor, rotate_desktop
 from app.knowledge_references.models import KnowledgeReference
 
 import os
@@ -17,7 +18,11 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.endpoints.auth import _resolve_session_user
-from app.api.dsh_access_messages import code_capability_denied
+from app.api.dsh_access_messages import (
+    code_capability_denied,
+    desktop_automation_capability_denied,
+)
+from app.enterprise_capabilities.availability.errors import ProfileDependencyUnavailable
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.quota_policy import QuotaExceededError, assert_quota_available
@@ -63,6 +68,33 @@ async def _require_code_capability(tenant_id: str, user_id: str, accept_language
         )
 
 
+async def _require_desktop_preset_capability(
+    tenant_id: str,
+    user_id: str,
+    preset_id: str,
+    accept_language: str | None = None,
+) -> None:
+    if preset_id != "askai-desktop-native":
+        await _require_code_capability(tenant_id, user_id, accept_language)
+        return
+    policy = await MongoEmployeePolicyResolver().resolve(tenant_id, user_id)
+    if policy.allows_capability("browser_automation") or policy.allows_capability("code_generation"):
+        return
+    await record_position_policy_event(
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="capability.denied",
+        target="browser_automation",
+    )
+    raise HTTPException(
+        status_code=403,
+        detail={
+            "code": "position_role_denied",
+            "message": desktop_automation_capability_denied(accept_language),
+        },
+    )
+
+
 class Attachment(BaseModel):
     object_path: str | None = None
     url: str | None = None
@@ -84,6 +116,7 @@ class ChatRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     messages: list[Message]
+    reasoning_level: str | None = Field(default=None, alias="reasoningLevel", pattern=r"^[a-z]{1,16}$")
     model: str | None = None
     model_id: str | None = Field(default=None, alias="modelId")
     output_spec: dict[str, Any] | None = None
@@ -126,7 +159,19 @@ class DesktopSessionCommitRequest(BaseModel):
     title: str = Field(default="Code task", max_length=500)
 
 
+class DesktopNativeSessionCommitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    runtime_id: str = Field(min_length=1, max_length=256)
+    kernel_session_id: str = Field(min_length=1, max_length=256)
+    profile_version: str = Field(min_length=1, max_length=256)
+    model_instance_id: str = Field(min_length=1, max_length=256)
+    device_id: str = Field(min_length=1, max_length=256)
+    title: str = Field(default="Desktop task", max_length=500)
+
+
 class DesktopTurnStartRequest(BaseModel):
+    reasoning_level: str | None = Field(default=None, pattern=r"^[a-z]{1,16}$")
     model_config = ConfigDict(extra="forbid")
     device_id: str = Field(min_length=1, max_length=256)
     message_id: str = Field(min_length=1, max_length=256)
@@ -154,6 +199,7 @@ class DesktopTurnCancelRequest(BaseModel):
 
 
 class DesktopRuntimeRebindRequest(BaseModel):
+    successor: DesktopSuccessor | None = None
     model_config = ConfigDict(extra="forbid")
     device_id: str = Field(min_length=1, max_length=256)
     runtime_id: str = Field(min_length=1, max_length=256)
@@ -238,6 +284,9 @@ async def _start_chat_completions(
     ):
         raise HTTPException(status_code=400, detail="plugin_command_attachments_not_supported")
     conversation_id = str(output_spec.get("task_id") or output_spec.get("session_id") or "").strip() or None
+    from app.product.operations import govern_chat_selection
+    await govern_chat_selection(request, main_id=tenant_id, user_id=user_id,
+                               selection=skill_selection, user_message_id=user_message_id)
     # F2 re-admission (no new client contract): the stable claim token is
     # derived from the already-validated, already-echoed X-User-Message-Id —
     # a retry of the same client message re-admits the same turn
@@ -253,6 +302,7 @@ async def _start_chat_completions(
             text=text,
             model_instance_id=str(request.model_id or output_spec.get("model_id") or "").strip() or None,
             timezone_name=request.timezone,
+            **({"reasoning_level": request.reasoning_level} if request.reasoning_level else {}),
             images=[item.model_dump(mode="json") for item in list(latest.images or [])],
             documents=[item.model_dump(mode="json") for item in list(latest.documents or [])],
             knowledge_references=[item.model_dump() for item in latest.knowledge_references],
@@ -329,9 +379,13 @@ async def desktop_runtime_profile(
 ) -> ApiResponse:
     """Issue an authenticated, short-lived Runtime Profile for Electron main only."""
     tenant_id, user_id, user = await _identity(authorization)
-    await _require_code_capability(tenant_id, user_id, accept_language)
+    preset_id = "code" if payload.local_workspace else "askai-desktop-native"
+    await _require_desktop_preset_capability(tenant_id, user_id, preset_id, accept_language)
     await record_position_policy_event(
-        tenant_id=tenant_id, user_id=user_id, action="capability.used", target="code_generation",
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="capability.used",
+        target="code_generation" if payload.local_workspace else "browser_automation",
     )
     try:
         await assert_quota_available(tenant_id, user)
@@ -340,8 +394,15 @@ async def desktop_runtime_profile(
             user_id=user_id,
             model_instance_id=str(payload.model_id or "").strip() or None,
             requested_profile_version=str(payload.profile_version or "").strip() or None,
-            local_workspace=payload.local_workspace,
+            # Both Electron presets run locally. Capability checks above use the requested preset.
+            local_workspace=True,
         )
+    except ProfileDependencyUnavailable as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "runtime_profile_dependency_unavailable", "message": str(exc)},
+            headers={"Retry-After": "5"},
+        ) from exc
     except QuotaExceededError as exc:
         raise HTTPException(
             status_code=402,
@@ -355,6 +416,7 @@ async def desktop_runtime_profile(
     except (LookupError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return ApiResponse(code=0, message="ok", data={
+        "tenant_id": tenant_id,
         "profile_version": prepared.profile_version,
         "model_instance_id": prepared.model_instance_id,
         "model_profile": prepared.model_profile,
@@ -410,6 +472,44 @@ async def desktop_session_commit(
     })
 
 
+@router.post("/desktop/dsh/native-sessions/commit", response_model=ApiResponse)
+async def desktop_native_session_commit(
+    payload: DesktopNativeSessionCommitRequest,
+    authorization: str | None = Header(default=None),
+    accept_language: str | None = Header(default=None),
+) -> ApiResponse:
+    tenant_id, user_id, _ = await _identity(authorization)
+    await _require_desktop_preset_capability(
+        tenant_id, user_id, "askai-desktop-native", accept_language
+    )
+    try:
+        binding = await dsh_runtime_application.require_desktop_bindings().commit(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            identity=DesktopSessionIdentity(
+                runtime_id=payload.runtime_id,
+                kernel_session_id=payload.kernel_session_id,
+                dsh_workspace_id="",
+                profile_version=payload.profile_version,
+                model_instance_id=payload.model_instance_id,
+                device_id=payload.device_id,
+                source_workspace_id="",
+                preset_id="askai-desktop-native",
+                execution_mode="local",
+                worktree=False,
+            ),
+            title=payload.title,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return ApiResponse(code=0, message="ok", data={
+        "conversation_id": str(binding["conversation_id"]),
+        "binding_id": str(binding["binding_id"]),
+        "execution_location": "desktop",
+        "preset_id": "askai-desktop-native",
+    })
+
+
 @router.post("/desktop/dsh/sessions/{kernel_session_id}/git-state", response_model=ApiResponse)
 async def desktop_git_state(
     kernel_session_id: str,
@@ -441,7 +541,19 @@ async def desktop_turn_start(
     accept_language: str | None = Header(default=None),
 ) -> ApiResponse:
     tenant_id, user_id, _ = await _identity(authorization)
-    await _require_code_capability(tenant_id, user_id, accept_language)
+    desktop_bindings = dsh_runtime_application.require_desktop_bindings()
+    preset_id = "code"
+    if hasattr(desktop_bindings, "binding_preset"):
+        try:
+            preset_id = await desktop_bindings.binding_preset(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                device_id=payload.device_id,
+                kernel_session_id=kernel_session_id,
+            )
+        except (LookupError, ValueError):
+            preset_id = "code"
+    await _require_desktop_preset_capability(tenant_id, user_id, preset_id, accept_language)
     try:
         await dsh_runtime_application.require_topic_admission().require(
             main_id=tenant_id, user_id=user_id, text=payload.text,
@@ -452,6 +564,7 @@ async def desktop_turn_start(
         data = await dsh_runtime_application.require_desktop_bindings().start_turn(
             tenant_id=tenant_id, user_id=user_id, device_id=payload.device_id,
             kernel_session_id=kernel_session_id, text=payload.text,
+            **({"reasoning_level": payload.reasoning_level} if payload.reasoning_level else {}),
             message_id=payload.message_id,
         )
     except LookupError as exc:
@@ -480,8 +593,8 @@ async def desktop_conversation_binding(
     return ApiResponse(code=0, message="ok", data={
         "runtime_id": str(binding["runtime_id"]),
         "kernel_session_id": str(binding["kernel_session_id"]),
-        "dsh_workspace_id": str(binding["dsh_workspace_id"]),
-        "preset_id": "code",
+        "dsh_workspace_id": str(binding.get("dsh_workspace_id") or ""),
+        "preset_id": str(binding.get("preset_id") or "code"),
         "profile_version": str(binding["profile_version"]),
         "model_instance_id": str(binding["model_instance_id"]),
         "conversation_id": str(binding["conversation_id"]),
@@ -514,6 +627,13 @@ async def desktop_conversation_runtime_rebind(
             },
         )
     try:
+        if payload.successor:
+            result = await rotate_desktop(
+                dsh_runtime_application.require_desktop_bindings(), dsh_runtime_application.require_desktop_bootstrap(),
+                tenant_id=tenant_id, user_id=user_id, conversation_id=conversation_id, request=payload,
+                authorize=_require_desktop_preset_capability,
+            )
+            return ApiResponse(code=0, message="ok", data=result)
         await dsh_runtime_application.require_desktop_bindings().rebind_runtime(
             tenant_id=tenant_id, user_id=user_id, device_id=payload.device_id,
             conversation_id=conversation_id, profile_version=payload.profile_version,
@@ -534,9 +654,21 @@ async def desktop_turn_events(
     accept_language: str | None = Header(default=None),
 ) -> ApiResponse:
     tenant_id, user_id, _ = await _identity(authorization)
-    await _require_code_capability(tenant_id, user_id, accept_language)
+    desktop_bindings = dsh_runtime_application.require_desktop_bindings()
+    preset_id = "code"
+    if hasattr(desktop_bindings, "binding_preset"):
+        try:
+            preset_id = await desktop_bindings.binding_preset(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                device_id=payload.device_id,
+                kernel_session_id=kernel_session_id,
+            )
+        except (LookupError, ValueError):
+            preset_id = "code"
+    await _require_desktop_preset_capability(tenant_id, user_id, preset_id, accept_language)
     try:
-        data = await dsh_runtime_application.require_desktop_bindings().project_events(
+        data = await desktop_bindings.project_events(
             tenant_id=tenant_id, user_id=user_id, device_id=payload.device_id,
             kernel_session_id=kernel_session_id, message_id=payload.message_id,
             events=payload.events,
@@ -754,3 +886,22 @@ async def upload_chat_document(
         "content_type": file.content_type,
         "size": len(content),
     })
+
+
+@router.get("/dsh/conversations/{conversation_id}/sides")
+async def side_list(conversation_id: str, authorization: str | None = Header(default=None)):
+    tenant, user, _ = await _identity(authorization)
+    return ApiResponse(data=await dsh_runtime_application.require_chat().sides.children(conversation_id, tenant, user))
+
+
+@router.post("/dsh/conversations/{conversation_id}/sides")
+async def side_fork(conversation_id: str, authorization: str | None = Header(default=None)):
+    tenant, user, _ = await _identity(authorization)
+    try:
+        return ApiResponse(data=await dsh_runtime_application.require_chat().sides.fork(conversation_id, tenant, user))
+    except LookupError as exc:
+        raise HTTPException(404, "private_conversation_required") from exc
+    except ValueError as exc:
+        raise HTTPException(409, "unsupported_side_source") from exc
+    except DshRuntimeError as exc:
+        raise HTTPException(503, "side_runtime_unavailable") from exc

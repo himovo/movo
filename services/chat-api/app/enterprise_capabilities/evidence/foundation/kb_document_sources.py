@@ -73,6 +73,14 @@ def _normalize_document_source(source: Dict[str, Any], *, fallback_id: str, lang
     if isinstance(source_anchor, dict):
         row["source_anchor"] = source_anchor
     metadata = source.get("metadata")
+    channels = source.get("retrieval_channels")
+    if not channels and isinstance(metadata, dict):
+        channels = metadata.get("retrieval_channels", [])
+    if isinstance(channels, list):
+        channels = list(dict.fromkeys(value for value in channels if isinstance(value, str) and value in {"original", "wiki", "graph"}))
+        if channels:
+            row["retrieval_channels"] = channels
+            row["citation_status"] = "candidate"
     if isinstance(metadata, dict):
         anchor = metadata.get("sourceAnchor")
         if isinstance(anchor, dict) and "source_anchor" not in row:
@@ -124,7 +132,7 @@ def extract_kb_document_sources(item: Dict[str, Any], *, language: str = "zh") -
     tool = _text(item.get("tool")).lower()
     meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
     provider = _text(meta.get("provider")).lower()
-    if tool not in {"kb_search", "knowledge_search"} and "knowledge" not in provider:
+    if tool not in {"kb_search", "knowledge_search", "knowledge_read_document"} and "knowledge" not in provider:
         return []
 
     candidates: List[Dict[str, Any]] = []

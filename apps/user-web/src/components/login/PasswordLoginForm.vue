@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { loginWithPassword, selectTenantAndLogin, type TenantCandidate, type UserProfile } from '../../api/auth'
 import { t } from '../../composables/i18n'
+import SsoConnectorButtons from './SsoConnectorButtons.vue'
 
 const props = defineProps<{
   suggestedUsername?: string
@@ -18,6 +19,7 @@ const isSubmitting = ref(false)
 const challengeToken = ref('')
 const tenantCandidates = ref<TenantCandidate[]>([])
 const selectedMainId = ref('')
+const allowPasswordLogin = ref(true)
 const pendingSelection = computed(() => Boolean(challengeToken.value) && tenantCandidates.value.length > 0)
 
 watch(
@@ -73,6 +75,7 @@ async function submit() {
 
 <template>
   <form class="space-y-4" @submit.prevent="submit">
+    <template v-if="allowPasswordLogin">
     <div class="space-y-2">
       <label for="movo-login-username" class="text-sm font-medium text-slate-700">{{ t('login.username_label') }}</label>
       <input
@@ -126,8 +129,23 @@ async function submit() {
     >
       {{ isSubmitting ? t('phase.verifying') : pendingSelection ? t('login.btn_enter_org') : t('login.password_submit') }}
     </button>
+    </template>
 
-    <p class="rounded-2xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-500">
+    <p v-else class="rounded-2xl bg-slate-50 px-3 py-2.5 text-xs leading-5 text-slate-600">
+      {{ t('login.sso.password_disabled') }}
+    </p>
+
+    <p v-if="!allowPasswordLogin && errorMessage" role="alert" class="rounded-2xl bg-rose-50 px-3 py-2 text-sm text-rose-600">
+      {{ errorMessage }}
+    </p>
+
+    <SsoConnectorButtons
+      @password-policy="allowPasswordLogin = $event"
+      @sso-error="errorMessage = $event"
+      @sso-login-success="emit('login-success', $event)"
+    />
+
+    <p v-if="allowPasswordLogin" class="rounded-2xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-500">
       {{ pendingSelection ? t('login.multiple_org_notice') : t('login.password_help') }}
     </p>
   </form>

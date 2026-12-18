@@ -1,6 +1,6 @@
 // Platform adapter: one API surface; picks Electron or web at runtime.
 
-import type { AgentStatus, BrowserBounds, BrowserOwner, BrowserPreviewFrame, BrowserPurpose, DesktopUpdateState, DshCodeSession, DshDirectoryEntry, DshExecutionEvent, DshFileDiff, DshFilePreview, DshGitBranchSnapshot, DshGitCommitResult, DshGitPushResult, DshPendingApproval, DshTaskChangeSet, DshTaskFileDiff, DshTerminalEvent, DshTurnCancelResult, DshWorkspace, DshWorkspaceInspection, DshWorkspaceSummary, EmbeddedBrowserState, EnterpriseConnectionResult, PlatformCapabilities, SaveResult, Settings } from './types'
+import type { BrowserBounds, BrowserPurpose, DesktopUpdateState, DshCodeSession, DshDirectoryEntry, DshExecutionEvent, DshFileDiff, DshFilePreview, DshGitBranchSnapshot, DshGitCommitResult, DshGitPushResult, DshPendingApproval, DshTaskChangeSet, DshTaskFileDiff, DshTerminalEvent, DshTurnCancelResult, DshWorkspace, DshWorkspaceInspection, DshWorkspaceSummary, EnterpriseConnectionResult, PlatformCapabilities, SaveResult, Settings } from './types'
 import * as web from './web'
 
 if (import.meta.env.DEV && new URLSearchParams(globalThis.location?.search || '').has('desktop-ui-contract')) {
@@ -14,8 +14,6 @@ function runningInElectron(): boolean {
   return typeof (globalThis as any)?.__ASKAI_ELECTRON__ !== 'undefined'
 }
 
-// Dynamically load the desktop implementation in Electron.
-// Top-level await keeps consumers synchronous after module init.
 if (runningInElectron()) {
   try {
     impl = (await import('./electron')) as unknown as typeof web
@@ -32,10 +30,6 @@ export const connectEnterpriseServer: (address: string) => Promise<EnterpriseCon
 export const getDesktopCompatibilityState: () => Promise<import('./types').DesktopCompatibilityState> = impl.getDesktopCompatibilityState
 export const checkDesktopCompatibility: () => Promise<import('./types').DesktopCompatibilityState> = impl.checkDesktopCompatibility
 export const onDesktopCompatibilityState: (listener: (state: import('./types').DesktopCompatibilityState) => void) => () => void = impl.onDesktopCompatibilityState
-export const getAgentStatus: () => Promise<AgentStatus> = impl.getAgentStatus
-export const startAgent: () => Promise<AgentStatus> = impl.startAgent
-export const stopAgent: () => Promise<AgentStatus> = impl.stopAgent
-export const restartAgent: () => Promise<AgentStatus> = impl.restartAgent
 export const getDesktopUpdateState: () => Promise<DesktopUpdateState> = impl.getDesktopUpdateState
 export const checkDesktopUpdate: () => Promise<DesktopUpdateState> = impl.checkDesktopUpdate
 export const downloadDesktopUpdate: () => Promise<DesktopUpdateState> = impl.downloadDesktopUpdate
@@ -49,13 +43,15 @@ export const listDshWorkspaceBranches: (workspaceId: string, modelId?: string) =
 export const switchDshWorkspaceBranch: (workspaceId: string, fullRef: string, modelId?: string) => Promise<DshGitBranchSnapshot> = impl.switchDshWorkspaceBranch
 export const createDshWorkspaceBranch: (workspaceId: string, name: string, sourceRef?: string, modelId?: string) => Promise<DshGitBranchSnapshot> = impl.createDshWorkspaceBranch
 export const createDshCodeSession: (workspaceId: string, draftId: string, title: string, modelId?: string, useWorktree?: boolean, sourceRef?: string, permissionMode?: import('./types').CodePermissionMode) => Promise<DshCodeSession> = impl.createDshCodeSession
-export const sendDshCodeTurn: (sessionId: string, text: string, permissionMode?: import('./types').CodePermissionMode, selectedSkillId?: string) => Promise<{ accepted: boolean; messageId: string }> = impl.sendDshCodeTurn
+export const sendDshCodeTurn: (sessionId: string, text: string, permissionMode?: import('./types').CodePermissionMode, selectedSkillId?: string, attachments?: Array<{ name: string; mediaType: string; data: Uint8Array }>, reasoningLevel?: string) => Promise<{ accepted: boolean; messageId: string }> = impl.sendDshCodeTurn
 export const openDshPresentedFile: (sessionId: string, artifactId: string) => Promise<{ opened: boolean }> = impl.openDshPresentedFile
 export const saveDshPresentedFile: (sessionId: string, artifactId: string) => Promise<{ saved: boolean }> = impl.saveDshPresentedFile
 export const readDshPresentedText: (sessionId: string, artifactId: string) => Promise<{ text: string; filename: string }> = impl.readDshPresentedText
 export const openDshCodePermissionConfig: () => Promise<string> = impl.openDshCodePermissionConfig
 export const validateDshCodePermissionConfig: () => Promise<string> = impl.validateDshCodePermissionConfig
-export const attachDshCodeConversation: (conversationId: string) => Promise<DshCodeSession | null> = impl.attachDshCodeConversation
+export const codeHistory = impl.codeHistory
+export const historyPreset = impl.historyPreset
+export const attachDshCodeConversation: (conversationId: string, model?: string, prepare?: boolean) => Promise<DshCodeSession | null> = impl.attachDshCodeConversation
 export const cancelDshCodeTurn: (sessionId: string) => Promise<DshTurnCancelResult> = impl.cancelDshCodeTurn
 export const subscribeDshCodeEvents: (sessionId: string, after?: number) => Promise<{ subscribed: boolean }> = impl.subscribeDshCodeEvents
 export const unsubscribeDshCodeEvents: (sessionId: string) => Promise<{ unsubscribed: boolean }> = impl.unsubscribeDshCodeEvents
@@ -79,27 +75,13 @@ export const resizeDshProjectTerminal: (terminalId: string, cols: number, rows: 
 export const closeDshProjectTerminal: (terminalId: string) => Promise<{ closed: boolean }> = impl.closeDshProjectTerminal
 export const onDshProjectTerminalEvent: (listener: (event: DshTerminalEvent) => void) => () => void = impl.onDshProjectTerminalEvent
 export const decideDshCodeApproval: (sessionId: string, approvalId: string, decision: 'approved' | 'rejected', grantScope: 'once' | 'session') => Promise<{ decided: boolean }> = impl.decideDshCodeApproval
-export const getEmbeddedBrowserState: () => Promise<EmbeddedBrowserState> = impl.getEmbeddedBrowserState
-export const captureEmbeddedBrowserPreview: (sessionId: string) => Promise<BrowserPreviewFrame | null> = impl.captureEmbeddedBrowserPreview
-export const selectEmbeddedBrowserSession: (sessionId: string) => Promise<void> = impl.selectEmbeddedBrowserSession
-export const activateEmbeddedBrowserSession: (sessionId: string) => Promise<void> = impl.activateEmbeddedBrowserSession
-export const attachEmbeddedBrowserSurface: (surfaceId: string, sessionId: string) => Promise<void> = impl.attachEmbeddedBrowserSurface
-export const showEmbeddedBrowserSurface: (surfaceId: string) => Promise<void> = impl.showEmbeddedBrowserSurface
-export const hideEmbeddedBrowserSurface: (surfaceId: string) => Promise<void> = impl.hideEmbeddedBrowserSurface
-export const setEmbeddedBrowserSurfaceBounds: (surfaceId: string, bounds: BrowserBounds) => Promise<void> = impl.setEmbeddedBrowserSurfaceBounds
-export const showEmbeddedBrowser: () => Promise<void> = impl.showEmbeddedBrowser
-export const hideEmbeddedBrowser: () => Promise<void> = impl.hideEmbeddedBrowser
-export const setEmbeddedBrowserBounds: (bounds: BrowserBounds) => Promise<void> = impl.setEmbeddedBrowserBounds
-export const openEmbeddedBrowser: (url: string, purpose: BrowserPurpose) => Promise<void> = impl.openEmbeddedBrowser
-export const navigateEmbeddedBrowserHistory: (direction: 'back' | 'forward') => Promise<void> = impl.navigateEmbeddedBrowserHistory
-export const reloadEmbeddedBrowser: () => Promise<void> = impl.reloadEmbeddedBrowser
-export const createEmbeddedBrowserTab: (url?: string) => Promise<void> = impl.createEmbeddedBrowserTab
-export const selectEmbeddedBrowserTab: (tabId: string) => Promise<void> = impl.selectEmbeddedBrowserTab
-export const closeEmbeddedBrowserTab: (tabId: string) => Promise<void> = impl.closeEmbeddedBrowserTab
-export const setEmbeddedBrowserOwner: (owner: BrowserOwner) => Promise<void> = impl.setEmbeddedBrowserOwner
-export const onEmbeddedBrowserState: (listener: (state: EmbeddedBrowserState) => void) => () => void = impl.onEmbeddedBrowserState
-export const onEmbeddedBrowserLayoutRequest: (listener: () => void) => () => void = impl.onEmbeddedBrowserLayoutRequest
 export const openResource: (url: string, purpose?: BrowserPurpose | 'external') => Promise<void> = impl.openResource
 export const saveBytes: (filename: string, bytes: Uint8Array) => Promise<SaveResult> = impl.saveBytes
 
-export type { AgentStatus, BrowserBounds, BrowserOwner, BrowserPreviewFrame, BrowserPurpose, DesktopCompatibilityState, DesktopUpdatePhase, DesktopUpdateState, DshCodeSession, DshDirectoryEntry, DshExecutionEvent, DshFileDiff, DshFilePreview, DshGitBranchRef, DshGitBranchSnapshot, DshGitCommitResult, DshGitPushResult, DshPendingApproval, DshTaskChangeSet, DshTaskFileDiff, DshTerminalEvent, DshTurnCancelResult, DshWorkspace, DshWorkspaceInspection, DshWorkspaceSummary, EmbeddedBrowserState, EnterpriseConnectionResult, PlatformCapabilities, SaveResult, Settings } from './types'
+export type { BrowserBounds, BrowserPurpose, DesktopCompatibilityState, DesktopUpdatePhase, DesktopUpdateState, DshCodeSession, DshDirectoryEntry, DshExecutionEvent, DshFileDiff, DshFilePreview, DshGitBranchRef, DshGitBranchSnapshot, DshGitCommitResult, DshGitPushResult, DshPendingApproval, DshTaskChangeSet, DshTaskFileDiff, DshTerminalEvent, DshTurnCancelResult, DshWorkspace, DshWorkspaceInspection, DshWorkspaceSummary, EnterpriseConnectionResult, PlatformCapabilities, SaveResult, Settings } from './types'
+export * from './nativeAutomationTypes'
+export * from './nativeAutomationBridge'
+
+export const desktopProjectSnapshot = impl.desktopProjectSnapshot
+export const relocateProject = impl.relocateProject
+export const prewarmDshWorkspace = impl.prewarmDshWorkspace

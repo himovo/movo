@@ -12,6 +12,7 @@ import {
   type ProjectionMessage,
 } from '../src/composables/sessionLiveProjection'
 import { ChatStreamHttpError, startChatStream } from '../src/composables/useChatStream'
+import { registerApiErrorPresenter } from '../src/api/errorPresentation'
 import { SessionLiveHttpError, startSessionLiveStream } from '../src/composables/useSessionLiveStream'
 import type { RuntimeMessage } from '../src/composables/useChatRuntimeStore'
 
@@ -205,6 +206,23 @@ for (const shape of CHAT_ERROR_SHAPES) {
 }
 
 const CHAT_STATUS_CATALOG = [400, 401, 403, 404, 408, 410, 422, 429, 500, 502, 503]
+
+test('product-owned deferred admission retains its status without transport retries', async () => {
+  registerApiErrorPresenter(() => ({title: 'Pending review', message: 'Track this request in your inbox.', disposition: 'deferred'}))
+  try {
+    const script = scriptedFetch([jsonResponse(409, {detail: {code: 'product_pending', message: 'Deferred'}})])
+    await withFetch(script.impl, async () => {
+      const handle = startChatStream({messages: []}, () => assert.fail('No runtime event before admission'), {})
+      const result = handle.done.catch((error: unknown) => error)
+      await handle.ready
+      const error = await result
+      assert.ok(error instanceof ChatStreamHttpError)
+      assert.equal(error.disposition, 'deferred')
+      assert.equal(error.code, 'product_pending')
+      assert.equal(script.calls.length, 1)
+    })
+  } finally { registerApiErrorPresenter(() => undefined) }
+})
 
 for (const status of CHAT_STATUS_CATALOG) {
   test(`chat-completions status ${status} is terminal with exactly one attempt`, async () => {

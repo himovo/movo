@@ -15,7 +15,7 @@ from .script_backend import task_workspace
 def record_call(
     call_dir: Path, *, action_id: str, skill_digest: str, duration_ms: int,
     status: str, stdout: str = "", stderr: str = "", error: str = "",
-    started_ns: int = 0, image_ref: str = "",
+    started_ns: int = 0, image_ref: str = "", environment: dict | None = None,
 ) -> None:
     task_root = call_dir.parents[2]
     audit_dir = task_root / "audit" / call_dir.name
@@ -42,6 +42,7 @@ def record_call(
     (audit_dir / "audit.json").write_text(json.dumps({
         "action_id": action_id,
         "skill_digest": skill_digest,
+        "execution_environment": environment,
         "image_ref": image_ref,
         "completed_at": datetime.now(timezone.utc).isoformat(),
         "duration_ms": duration_ms,

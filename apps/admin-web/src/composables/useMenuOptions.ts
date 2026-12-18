@@ -4,17 +4,26 @@ import type { RouteRecordRaw } from 'vue-router';
 import { computed, h, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { OrganizationUsersIcon } from '@/icons/OrganizationUsersIcon';
+import { KnowledgeDocumentsIcon } from '@/icons/KnowledgeDocumentsIcon';
 import { SystemAuditIcon } from '@/icons/SystemAuditIcon';
-import { ServerOutline } from '@vicons/ionicons5';
+import { ServerOutline, ShieldCheckmarkOutline } from '@vicons/ionicons5';
 import { appRoutes } from '@/router/routes';
 import { useLocale, translateSourceText } from '@/composables/i18n';
 import adminProductUiExtension from '@movo-admin-product-extension';
 import { useAuthStore } from '@/stores/auth';
 
 const builtInGroups = [{
+  key: 'knowledge',
+  label: 'wiki.knowledgeDocuments',
+  icon: KnowledgeDocumentsIcon,
+}, {
   key: 'organizations',
   label: 'legacy.organizations_users',
   icon: OrganizationUsersIcon,
+}, {
+  key: 'governance',
+  label: 'connectors.groupTitle',
+  icon: ShieldCheckmarkOutline,
 }, {
   key: 'operations',
   label: 'operations.title',

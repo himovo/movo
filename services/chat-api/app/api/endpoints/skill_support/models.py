@@ -15,7 +15,6 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Q
 from pydantic import AliasChoices, BaseModel, Field
 
 from app.api.time_utils import utc_iso
-from app.services.skill_assets.trajectory_distiller import distill_trajectory, refine_steps
 from app.services.skills import user_skill_service
 from app.services.org_skill_adapter import _workflow_markdown, _workflow_nodes, organization_skill_adapter
 from app.services.personal_knowledge.document_selection import validate_personal_workflow_documents
@@ -121,36 +120,6 @@ class AdminShapeSkillPayload(BaseModel):
 
 class SkillEnabledPayload(BaseModel):
     enabled: bool
-
-
-class RecordingEventModel(BaseModel):
-    type: str = Field(..., description="click | fill | navigate | select")
-    url: Optional[str] = Field(default="")
-    value: Optional[str] = Field(default="")
-    target: Optional[Dict[str, Any]] = Field(default_factory=dict)
-    instruction: Optional[str] = Field(default="")
-
-
-class RecordingEditModel(BaseModel):
-    op: str = Field(..., description="delete | set_instruction | set_variable")
-    index: int = Field(..., ge=0)
-    value: Optional[str] = Field(default=None)
-    field: Optional[str] = Field(default=None)
-    var: Optional[str] = Field(default=None)
-
-
-class SkillFromRecordingRequest(BaseModel):
-    user_id: str = Field(...)
-    main_id: Optional[str] = Field(None, validation_alias=AliasChoices("main_id", "mainId"))
-    name: str = Field(...)
-    description: Optional[str] = Field(default="")
-    triggers: Optional[List[str]] = Field(default_factory=list)
-    site_profile_id: Optional[str] = Field(default="")
-    events: List[RecordingEventModel] = Field(default_factory=list)
-    edits: Optional[List[RecordingEditModel]] = Field(default_factory=list)
-    variables: Optional[Dict[str, str]] = Field(default_factory=dict)
-    visibility: Optional[str] = Field(default="private")
-    is_active: Optional[bool] = Field(default=False)
 
 
 class SkillEnrichRequest(BaseModel):

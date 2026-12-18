@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import httpx
 from types import SimpleNamespace
 from typing import Any
 
@@ -14,10 +15,10 @@ from app.enterprise_capabilities.artifacts.resource_result import (
     parser_artifacts,
     public_resource_result,
 )
-from app.enterprise_capabilities.browser import browser_task
 from app.knowledge.retrieval.retrieval_client import KnowledgeRetrievalError
 from app.enterprise_capabilities.knowledge_result import unavailable_result
 from app.enterprise_capabilities.knowledge_source.result_messages import knowledge_result_message
+from app.enterprise_capabilities.knowledge_source.external_messages import external_message
 from app.services.runtime_parse_service import runtime_parse_service
 from app.services.rag_service.internal_knowledge_qa_service import internal_knowledge_qa_service
 from app.enterprise_capabilities.knowledge_source.config import get_knowledge_source
@@ -50,6 +51,7 @@ from app.enterprise_capabilities.evidence import (
 )
 from app.enterprise_capabilities.knowledge.document_reader import read_knowledge_document
 from app.enterprise_capabilities.knowledge.document_evidence import build_knowledge_document_evidence
+from app.enterprise_capabilities.knowledge.wiki_reader import search_wiki
 
 from .contracts import CapabilityExecutionContext
 from .registry import CapabilityHandlerRegistry
@@ -88,50 +90,14 @@ async def knowledge_search(arguments: dict[str, Any], context: CapabilityExecuti
             result["evidence_bundle"] = public_capability_evidence(bundle)
             result["_execution_evidence_bundle"] = bundle
             return result
+        except (httpx.HTTPError, TimeoutError):
+            return {"success": True, "retrieval_status": "service_unavailable", "retrieval_mode": "external",
+                    "message": external_message("service_unavailable", language), "answer": "",
+                    "evidence_available": False, "total": None, "items": []}
         except (ValueError, PermissionError) as exc:
             return {"success": False, "retrieval_status": "failed", "message": str(exc), "answer": ""}
-    try:
-        payload = await internal_knowledge_qa_service.answer(
-            query=query,
-            main_id=context.tenant_id,
-            user_id=context.user_id,
-            session_id=context.conversation_id,
-            knowledge_ids=selected,
-            top_k=int(arguments.get("top_n") or 8),
-            language=language,
-        )
-    except KnowledgeRetrievalError as exc:
-        return unavailable_result(query=query, error=exc, language=language)
-    used_chunks = list(payload.get("usedChunks") or [])
-    evidence_items = []
-    for chunk in used_chunks:
-        if not isinstance(chunk, dict):
-            continue
-        row = {
-            "documentId": chunk.get("documentId"),
-            "chunkId": chunk.get("chunkId"),
-            "text": chunk.get("text"),
-            "contextualText": chunk.get("text"),
-            "titlePath": chunk.get("titlePath") or [],
-            "pageNo": chunk.get("pageNo"),
-            "contentType": chunk.get("contentType"),
-            "score": chunk.get("rerankScore") if chunk.get("rerankScore") is not None else chunk.get("score"),
-            "metadata": dict(chunk.get("metadata") or {}),
-        }
-        evidence_items.append(row)
-    bundle = build_knowledge_evidence_bundle(query=query, items=evidence_items, language=language)
-    payload["success"] = bool(payload.get("ok", True))
-    payload["retrieval_status"] = "completed" if payload.get("retrievedCount") else "empty"
-    payload["retrieval_mode"] = "qa"
-    payload["language"] = language
-    payload["total"] = payload.get("retrievedCount", 0)
-    payload["items"] = used_chunks
-    payload["evidence_available"] = bool(used_chunks)
-    payload["message"] = knowledge_result_message("answer_completed" if used_chunks else "answer_empty", language)
-    if bundle and used_chunks:
-        payload["evidence_bundle"] = public_capability_evidence(bundle)
-        payload["_execution_evidence_bundle"] = bundle
-    return payload
+    from app.enterprise_capabilities.knowledge.unified_search import unified_search
+    return await unified_search(arguments, context)
 
 
 async def knowledge_read_document(arguments: dict[str, Any], context: CapabilityExecutionContext) -> dict[str, Any]:
@@ -152,7 +118,6 @@ async def knowledge_read_document(arguments: dict[str, Any], context: Capability
         result, language=str(context.turn_context.get("language") or "zh"),
     )
     if bundle:
-        result["evidence_bundle"] = public_capability_evidence(bundle)
         result["_execution_evidence_bundle"] = bundle
     return result
 
@@ -357,6 +322,5 @@ def build_default_registry() -> CapabilityHandlerRegistry:
     registry.register("image.generate@v1", generate_images)
     registry.register("document.transform@v1", document_transform)
     registry.register("document.fill_form@v1", document_fill)
-    registry.register("browser.task@v1", browser_task)
     registry.register("data.run_script@v1", run_script)
     return registry

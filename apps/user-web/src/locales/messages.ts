@@ -14,7 +14,6 @@ import { projectDialogMessages } from './projectDialogMessages'
 import { scheduledTaskErrorMessages } from './scheduledTaskErrorMessages'
 import { authResponseMessages } from './authResponseMessages'
 import { schemaDescriptionMessages } from './schemaDescriptionMessages'
-import { browserSurfaceMessages } from './browserSurfaceMessages'
 import { toolActivationMessages } from './toolActivationMessages'
 import { browserAutomationNodeMessages } from './browserAutomationNodeMessages'
 import { internalToolMessages } from './internalToolMessages'
@@ -25,18 +24,24 @@ import { skillDependencyMessages } from './skillDependencyMessages'
 import { pluginEnvironmentMessages } from './pluginEnvironmentMessages'
 import { conversationPluginMessages } from './conversationPluginMessages'
 import { chatFilePreviewMessages } from './chatFilePreviewMessages'
+import { diagramMessages } from './diagramMessages'
+import { passwordMessages } from './passwordMessages'
+import { ssoMessages } from './ssoMessages'
+import { desktopAutomationMessages } from './desktop-automation'
 
 export type Locale = 'zh' | 'en'
 export type MessageValue = string | Record<Locale, string>
 
 export const messages = {
+  ...passwordMessages,
+  ...ssoMessages,
+  ...diagramMessages,
   ...scriptAttemptMessages,
   ...knowledgeMentionMessages,
   ...projectDialogMessages,
   ...scheduledTaskErrorMessages,
   ...authResponseMessages,
   ...schemaDescriptionMessages,
-  ...browserSurfaceMessages,
   ...toolActivationMessages,
   ...browserAutomationNodeMessages,
   ...internalToolMessages,
@@ -45,6 +50,7 @@ export const messages = {
   ...chatFilePreviewMessages,
   ...workspaceContextMessages,
   ...skillDependencyMessages,
+  ...desktopAutomationMessages,
   'chat.question.title': { zh: '需要你的回答', en: 'Your input is needed' },
   'chat.question.subtitle': { zh: '回答后，助手会继续处理当前问题', en: 'The assistant will continue after you answer' },
   'chat.question.other': { zh: '填写其他答案', en: 'Enter another answer' },
@@ -74,8 +80,8 @@ export const messages = {
   'session.snapshot.create': { zh: '生成只读链接', en: 'Create read-only link' },
   'session.snapshot.createFailed': { zh: '生成链接失败，请检查用户端公开地址配置。', en: 'Could not create the link. Check the public user portal URL.' },
   'session.snapshot.revokeFailed': { zh: '撤销链接失败', en: 'Could not revoke the link' },
-  'invite.title': { zh: '加入企业', en: 'Join an organization' },
-  'invite.description': { zh: '填写邀请码，创建企业员工账号。', en: 'Enter an invitation code to create your employee account.' },
+  'invite.title': { zh: '注册账号', en: 'Create an account' },
+  'invite.description': { zh: '填写邀请码，创建账号。', en: 'Enter an invitation code to create your account.' },
   'invite.code': { zh: '邀请码', en: 'Invitation code' },
   'invite.verify': { zh: '验证', en: 'Verify' },
   'invite.username': { zh: '登录名', en: 'Username' },
@@ -87,11 +93,11 @@ export const messages = {
   'invite.password_rule': { zh: '密码至少 10 位，且两次输入必须一致', en: 'Password must be at least 10 characters and match the confirmation.' },
   'invite.invalid': { zh: '邀请码不可用', en: 'Invitation code is unavailable.' },
   'invite.join_org': { zh: '将加入：{org}', en: 'Joining: {org}' },
-  'invite.register': { zh: '注册并加入企业', en: 'Register and join' },
+  'invite.register': { zh: '注册账号', en: 'Create account' },
   'invite.submitting': { zh: '正在注册…', en: 'Registering…' },
   'invite.success': { zh: '注册成功，请使用新账号登录。', en: 'Registration succeeded. Sign in with your new account.' },
   'invite.back_login': { zh: '返回登录', en: 'Back to sign in' },
-  'invite.open_registration': { zh: '有邀请码？注册企业员工账号', en: 'Have an invitation code? Register' },
+  'invite.open_registration': { zh: '有邀请码？注册账号', en: 'Have an invitation code? Register' },
   'chat.external_knowledge_name': { zh: '仅基于{name}', en: '{name} only' },
   'evidence.external_knowledge': { zh: '外部知识库', en: 'External knowledge' },
   'evidence.open_external_document': { zh: '在原知识库打开', en: 'Open in source system' },
@@ -249,6 +255,9 @@ export const messages = {
   'execution.v3.browser_handoff': { zh: '等待浏览器操作', en: 'Waiting for browser input' },
   'execution.v3.blocked': { zh: '等待你的操作', en: 'Waiting for your input' },
   'execution.v3.cancelled': { zh: '已停止', en: 'Stopped' },
+  'execution.v3.script_timeout': { zh: '脚本执行超时。请先检查已保存的进度，避免重复写入。', en: 'Script execution timed out. Check saved progress before repeating any writes.' },
+  'execution.v3.model_switch_failed': { zh: '切换模型时无法准备历史上下文。请切回原模型，或请管理员检查目标模型的上下文容量和输出上限。', en: 'Could not prepare history for this model. Switch back or ask an administrator to check its context and output limits.' },
+  'execution.v3.provider_quota': { zh: '模型供应商额度已用尽，请更换模型或联系管理员。', en: 'Provider quota exhausted. Switch models or contact your administrator.' },
   'execution.v3.failed': { zh: '任务未正常完成', en: 'The task did not complete' },
   'chat.quota.enterprise_title': { zh: '\u4f01\u4e1a\u989d\u5ea6\u5df2\u7528\u5c3d', en: 'Enterprise allocation exhausted' },
   'chat.quota.enterprise_action': { zh: '\u8bf7\u8054\u7cfb\u4f01\u4e1a\u7ba1\u7406\u5458\u8c03\u6574\u989d\u5ea6\u540e\u53d1\u9001\u3002', en: 'Contact your enterprise administrator to adjust the allocation before sending.' },
@@ -259,6 +268,7 @@ export const messages = {
   'chat.quota.personal_running': { zh: '\u4e2a\u4eba\u989d\u5ea6\u5df2\u7528\u5c3d\uff0c\u5f53\u524d\u4efb\u52a1\u53ef\u80fd\u65e0\u6cd5\u7ee7\u7eed\u3002', en: 'The personal allocation is exhausted. This task may stop.' },
   'chat.quota.personal_interrupted': { zh: '\u672c\u6b21\u4efb\u52a1\u5df2\u505c\u6b62\u3002\u8bf7\u5347\u7ea7\u6216\u5207\u6362\u5230\u6709\u53ef\u7528\u989d\u5ea6\u7684\u7a7a\u95f4\u540e\u7ee7\u7eed\u3002', en: 'This task stopped. Upgrade or switch to a space with available balance before continuing.' },
   'execution.v3.connection_lost': { zh: '与服务端连接断开，任务状态待确认', en: 'Connection to the server lost. Task status is unconfirmed.' },
+  'execution.v3.service_connection_failed': { zh: '服务连接中断，请检查执行结果后再决定是否重试。', en: 'Service connection interrupted. Check the task results before retrying.' },
   'execution.v3.failed_network': { zh: '无法连接模型服务，请检查企业服务地址或网络连接', en: 'Could not reach the model service. Check the enterprise service address or network connection.' },
   'execution.v3.failed_session_missing': { zh: '历史会话的运行环境数据已丢失，本次任务未完成。历史消息仍可查看；重新发送后会建立新运行环境，模型可能需要你补充先前上下文。', en: 'The runtime data for this conversation is missing, so this task did not complete. Your messages remain available. Sending again starts a new runtime, and you may need to restate earlier context.' },
   'execution.v3.process': { zh: '执行过程', en: 'Activity' },
@@ -275,7 +285,7 @@ export const messages = {
   'evidence.summary_fallback': { zh: '本次生成使用了可追溯资料。', en: 'This answer used traceable source material.' },
   'evidence.summary_prefix': { zh: '本次生成参考了', en: 'This answer used' },
   'evidence.summary_suffix': { zh: '条资料', en: 'sources' },
-  'evidence.summary_with_fragments': { zh: '本次生成参考了 {sources} 个资料来源 · 命中 {fragments} 个引用片段', en: 'This answer used {sources} sources · {fragments} cited excerpts' },
+  'evidence.summary_with_fragments': { zh: '本轮检索获得 {sources} 个资料来源 · {fragments} 个原文片段', en: 'Retrieved {sources} sources · {fragments} original excerpts' },
   'evidence.total_sources': { zh: '资料来源', en: 'Sources' },
   'evidence.web': { zh: '网页资料', en: 'Web' },
   'evidence.internal': { zh: '内部资料', en: 'Internal' },
@@ -285,11 +295,18 @@ export const messages = {
   'evidence.document_source': { zh: '文档资料', en: 'Document source' },
   'evidence.confirmed_facts': { zh: '已确认的信息', en: 'Confirmed information' },
   'evidence.source_list': { zh: '来源列表', en: 'Source list' },
-  'evidence.fragment_list': { zh: '引用片段', en: 'Cited excerpts' },
-  'evidence.fragment_count': { zh: '{count} 个引用片段', en: '{count} cited excerpts' },
-  'evidence.fragment_number': { zh: '引用片段 {index}', en: 'Cited excerpt {index}' },
+  'evidence.fragment_list': { zh: '原文片段', en: 'Original excerpts' },
+  'evidence.fragment_count': { zh: '{count} 个原文片段', en: '{count} original excerpts' },
+  'evidence.channel_original': { zh: '普通搜索', en: 'Standard search' },
+  'evidence.channel_wiki': { zh: 'WIKI', en: 'Wiki' },
+  'evidence.channel_graph': { zh: '知识图谱', en: 'Knowledge graph' },
+  'evidence.source_count': { zh: '共 {count} 个资料来源', en: '{count} sources' },
+  'evidence.retrieved_via': { zh: '查找途径', en: 'Found via' },
+  'evidence.no_sources': { zh: '暂无资料来源', en: 'No sources available' },
+  'evidence.fragment_number': { zh: '原文片段 {index}', en: 'Original excerpt {index}' },
   'evidence.open_source': { zh: '打开来源', en: 'Open source' },
   'evidence.page_no': { zh: '第 {page} 页', en: 'Page {page}' },
+  'evidence.page_span': { zh: '片段跨第 {first}–{last} 页', en: 'Excerpt spans pages {first}–{last}' },
   'evidence.no_preview': { zh: '暂无可预览文档', en: 'No preview available' },
   'evidence.current_chunk': { zh: '命中的原文片段', en: 'Matched source chunk' },
   'evidence.table_row': { zh: '表格行', en: 'Table row' },
@@ -695,6 +712,7 @@ export const messages = {
   'chat.regenerate_failed': { zh: '重新生成失败，请重试。', en: 'Regeneration failed. Please retry.' },
   'chat.regenerate_source_warning': { zh: 'Word 已生成，但 Markdown 编辑稿保存失败。', en: 'Word was generated, but the Markdown edit source could not be saved.' },
   'chat.markdown_edit': { zh: 'Markdown 编辑', en: 'Markdown Edit' },
+  'evidence.source_version_changed': { zh: '来源文档已更新，请重新提问以获取当前版本的证据。', en: 'The source document has changed. Ask again to retrieve evidence from the current version.' },
   'chat.docx_edit_source_failed': { zh: '无法读取 Word 文档的可编辑内容，请重试。', en: 'Could not load editable Word content. Please retry.' },
   'chat.docx_edit_source_empty': { zh: 'Word 文档没有可编辑的内容。', en: 'This Word document has no editable content.' },
   'chat.preview_panel': { zh: '预览', en: 'Preview' },
@@ -758,17 +776,17 @@ export const messages = {
 
   // Login Modal
   'login.title': { zh: '登录 MOVO', en: 'Sign in to MOVO' },
-  'login.password_desc': { zh: '使用企业管理员分配的员工账号登录。', en: 'Use the employee account provided by your enterprise administrator.' },
+  'login.password_desc': { zh: '使用账号密码登录。', en: 'Sign in with your username and password.' },
   'login.method_label': { zh: '登录方式', en: 'Sign-in method' },
   'login.method.password': { zh: '账号密码', en: 'Username & Password' },
-  'login.username_label': { zh: '员工账号', en: 'Employee Username' },
-  'login.username_placeholder': { zh: '请输入员工账号', en: 'Enter employee username' },
+  'login.username_label': { zh: '账号', en: 'Username' },
+  'login.username_placeholder': { zh: '请输入账号', en: 'Enter username' },
   'login.password_label': { zh: '密码', en: 'Password' },
   'login.password_placeholder': { zh: '请输入密码', en: 'Enter password' },
-  'login.username_empty': { zh: '请输入员工账号', en: 'Enter your employee username' },
+  'login.username_empty': { zh: '请输入账号', en: 'Enter your username' },
   'login.password_empty': { zh: '请输入密码', en: 'Enter your password' },
   'login.password_submit': { zh: '登录', en: 'Sign In' },
-  'login.password_help': { zh: '账号由企业管理员创建或重置；密码不会保存在浏览器中。', en: 'Accounts are created or reset by your enterprise administrator. Passwords are not stored in the browser.' },
+  'login.password_help': { zh: '忘记密码请联系管理员。', en: 'Contact your administrator if you forgot your password.' },
   'login.close_aria': { zh: '关闭登录窗口', en: 'Close login window' },
   'login.server.current': { zh: '当前服务器', en: 'Current server' },
   'login.server.not_configured': { zh: '尚未配置', en: 'Not configured' },
@@ -1417,7 +1435,7 @@ export const messages = {
   // api/sessionSharing.ts has a catalogue entry under session.share.error_*.
   'session.share.title': { zh: '分享会话', en: 'Share session' },
   'session.share.link_label': { zh: '分享链接', en: 'Share link' },
-  'session.share.link_hint': { zh: '仅同一企业的账号可以加入。请确认接收者登录的是分享者所在企业。', en: 'Only accounts in the same organization can join. Ask recipients to sign in to the sharer\'s organization.' },
+  'session.share.link_hint': { zh: '历史回答可能包含个人记忆，请先检查。仅同一企业的账号可以加入。请确认接收者登录的是分享者所在企业。', en: 'Review earlier replies for personal memories before sharing. Only accounts in the same organization can join. Ask recipients to sign in to the sharer\'s organization.' },
   'session.share.link_reissue_hint': { zh: '重新生成链接会使之前的链接失效。', en: 'Creating a new link invalidates the previous one.' },
   'session.share.create': { zh: '生成分享链接', en: 'Create share link' },
   'session.share.expiry_7': { zh: '7 天', en: '7 days' },
@@ -1453,7 +1471,8 @@ export const messages = {
   'session.sharedWithMe.unread': { zh: '有新消息', en: 'New messages' },
   'session.sharedWithMe.badge': { zh: '共享', en: 'Shared' },
   'code.history_read_only.title': { zh: '项目会话历史（只读）', en: 'Project task history (read only)' },
-  'code.history_restoring': { zh: '正在连接本机项目…', en: 'Connecting to the local project…' },
+  'code.preparing_send': { zh: '正在准备执行环境，就绪后自动发送…', en: 'Preparing the environment. Your message will be sent automatically…' },
+  'code.history_restoring': { zh: '正在准备执行环境，草稿会保留…', en: 'Preparing the execution environment. Your draft is saved…' },
   'code.history_read_only.remote_detail': { zh: '该会话绑定到企业远程沙箱；当前客户端没有可用执行面，但历史记录和审计信息仍可查看。', en: 'This task is bound to an enterprise remote sandbox. No execution surface is available here, but history and audit remain readable.' },
   'code.history_read_only.local_detail': { zh: '该会话绑定到创建它的 MOVO Desktop 与本地项目。请在绑定的桌面端继续执行；Web 不会访问本地文件或命令。', en: 'This task is bound to its MOVO Desktop and local project. Continue on the bound desktop; Web never accesses local files or commands.' },
   'code.history_read_only.missing_folder_detail': { zh: '这台电脑没有原项目目录。历史记录可以查看；如需继续开发，请在本机选择目录，开始一个新会话。', en: 'The original project folder is unavailable on this device. You can read the history; choose a local folder to start a new task.' },

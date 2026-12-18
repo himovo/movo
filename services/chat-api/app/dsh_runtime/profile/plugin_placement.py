@@ -6,7 +6,8 @@ RESERVED_TOOL_NAMES = frozenset("""
     bash read write edit glob grep job_output job_list job_kill skill
     ask_user_question web_search web_fetch read_image present todo_write get_goal
     create_goal update_goal send_message interrupt_agent list_agents workflow ralph
-    exit_plan_mode subagent subagent_fork run_code
+    exit_plan_mode subagent subagent_fork run_code apply_patch pwsh wait_agent
+    list_subagent_models cua cua_run_code list_host change_host document_render document_convert document_recalculate
 """.split())
 
 

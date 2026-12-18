@@ -295,7 +295,9 @@ export function useStickyChatScroll<T extends StickyMessage>(options: {
     // Set lock for 1 second
     scrollLockUntil.value = Date.now() + 1000
 
-    const targetTop = Math.max(0, userMsgEl.offsetTop - 8)
+    const container = messagesContainer.value
+    const targetTop = Math.max(0, container.scrollTop + userMsgEl.getBoundingClientRect().top
+      - container.getBoundingClientRect().top - 8)
     isProgrammaticScroll.value = true
     messagesContainer.value.scrollTop = targetTop
     requestAnimationFrame(() => {

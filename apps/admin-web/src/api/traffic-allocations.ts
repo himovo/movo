@@ -82,8 +82,8 @@ export async function updateDefaultQuotaPolicy(payload: {
   return data;
 }
 
-export async function fetchUserAllocations(params: { keyword?: string; statusFilter?: string }) {
-  const { data } = await apiClient.get<UserAllocationItem[]>('/api/traffic-allocations/users', { params });
+export async function fetchUserAllocations(params: { page: number; pageSize: number; keyword?: string; statusFilter?: string }) {
+  const { data } = await apiClient.get<{ items: UserAllocationItem[]; total: number }>('/api/traffic-allocations/users', { params });
   return data;
 }
 

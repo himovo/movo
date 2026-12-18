@@ -74,20 +74,13 @@ test('runtime persona keeps short writing in DSH and uses semantic long-form rou
   assert.match(ASKAI_RUNTIME_PERSONA, /^You are an enterprise AI assistant/)
   assert.match(ASKAI_RUNTIME_PERSONA, /assistant name supplied by the deployment identity section/)
   assert.doesNotMatch(ASKAI_RUNTIME_PERSONA, /You are ASKAI/)
+  assert.doesNotMatch(ASKAI_RUNTIME_PERSONA, /browser_task/)
   assert.doesNotMatch(ASKAI_RUNTIME_PERSONA, /powered by.*DeepSeek/i)
   assert.match(ASKAI_RUNTIME_PERSONA, /execution framework does not determine your model or provider identity/)
 })
 
-test('trusted browser resume reveals only mission arguments', () => {
-  const context = normalizeTurnContext({
-    browser_resume: {
-      suspension_id: 'secret-suspension',
-      resume_signal: { resume_token: 'secret-token' },
-      mission: { objective: 'finish the form', operation: 'submit', target_name: 'CRM', target_url: 'https://crm.test' },
-    },
-  })
-  const prompt = renderTurnContext(context)
-  assert.match(prompt, /Call browser_task exactly once/)
-  assert.match(prompt, /finish the form/)
-  assert.doesNotMatch(prompt, /secret-suspension|secret-token/)
+test('legacy browser resume is rejected by the native browser context contract', () => {
+  assert.throws(() => normalizeTurnContext({
+    browser_resume: { suspension_id: 'legacy-suspension' },
+  }), /unknown fields: browser_resume/)
 })

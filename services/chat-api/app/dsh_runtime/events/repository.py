@@ -130,10 +130,19 @@ class KernelEventRepository:
         strictly ascending and distinct but NOT contiguous.
         """
         size = max(1, int(span))
-        row = await self._messages.find_one_and_update(
-            {"message_id": message_id},
-            {"$inc": {MESSAGE_STREAM_COUNTER: size}},
-            return_document=ReturnDocument.AFTER,
+        async def reserve():
+            return await self._messages.find_one_and_update(
+                {"message_id": message_id},
+                {"$inc": {MESSAGE_STREAM_COUNTER: size}},
+                return_document=ReturnDocument.AFTER,
+            )
+
+        # A timed-out increment may already have committed. Repeating it is
+        # safe here: the uncertain block is abandoned and ordinals may have gaps.
+        row = await retry_persistence(
+            reserve,
+            stage="kernel_event_ordinal_reservation",
+            context={"message_id": message_id, "span": size},
         )
         if row is None:
             raise StreamSequenceReservationError(message_id=message_id, span=size)

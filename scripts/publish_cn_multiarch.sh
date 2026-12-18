@@ -12,6 +12,7 @@ fi
 registry="registry.cn-beijing.aliyuncs.com/himovo-cn/movo"
 services=(user-web dsh-runtime-host chat-api admin-api document-parser admin-web gateway sandbox-manager sandbox-egress sandbox-script)
 infra=("mongo:6.0.20" "redis:7.4.2-alpine" "weaviate:1.25.7" "alpine:3.21")
+neo4j_image="${registry}-neo4j:5.26.33-community"
 
 require_platform() {
   local image="$1" arch="$2" manifest
@@ -31,6 +32,12 @@ if not ok:
     sys.exit(f"Missing linux/{arch}: {sys.argv[2]}")
 ' "${arch}" "${image}"
 }
+
+if ! docker buildx imagetools inspect "${neo4j_image}" >/dev/null 2>&1; then
+  MOVO_NEO4J_TARGET_IMAGE="${neo4j_image}" bash "$(dirname "${BASH_SOURCE[0]}")/sync_cn_neo4j.sh"
+fi
+require_platform "${neo4j_image}" amd64
+require_platform "${neo4j_image}" arm64
 
 stage() {
   local image="$1" amd="$2" arm="$3" staged="$4"

@@ -24,6 +24,10 @@ class Message(BaseModel):
             Role.TOOL: "tool",
         }.get(self.role, str(self.role))
 
+class EphemeralMessage(Message):
+    """Model-only context. Exclude the entire exchange from usage payloads."""
+
+
 class LLMResponse(BaseModel):
     message: Message
     raw_response: Any = None

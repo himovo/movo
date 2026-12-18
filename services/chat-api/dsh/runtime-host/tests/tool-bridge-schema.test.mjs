@@ -317,3 +317,33 @@ test('enterprise approval reaches the gateway before the desktop approval broker
     broker.dispose()
   }
 })
+
+test('approval pins script environment while the active Skill changes', async () => {
+  const hooks = {}
+  const sent = []
+  let registered
+  let current = 'first'
+  const bridge = new AskaiToolBridge({
+    tools: { register(spec) { registered = spec; return () => {} } },
+    on(name, fn) { hooks[name] = fn; return () => {} },
+  }, {
+    tools: [{ name: 'run_script', description: 'script', approval_required: true,
+      input_schema: { type: 'object', properties: { environment: { type: 'string' } } },
+      risk_level: 'dangerous', timeout_ms: 1000 }],
+    profileVersion: 'a', gatewayUrl: 'http://gateway.test', accessToken: 'test',
+  }, {
+    skillInvocations: { current: () => current },
+    requestJson: async (_, body) => {
+      sent.push(body.arguments)
+      return { ok: true, payload: { outcome: 'allowed-once', result: {} } }
+    },
+  })
+  const exec = { agent: { id: 's' }, callId: '1', name: 'run_script', arguments: {} }
+  await hooks['tools/pre-execute'](exec)
+  current = 'second'
+  await hooks['approval/request']({ ...exec, toolName: exec.name })
+  await registered.execute({}, exec)
+  await registered.execute({ environment: 'default' }, { ...exec, callId: '2' })
+  assert.deepEqual(sent, [{ environment: 'skill:first' }, { environment: 'skill:first' }, { environment: 'default' }])
+  bridge.dispose()
+})

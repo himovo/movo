@@ -220,6 +220,13 @@
   height: 16px;
 }
 
+:deep(.relearn-button-icon) {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
 .button-icon svg {
   width: 16px;
   height: 16px;

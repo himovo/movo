@@ -3,7 +3,7 @@
     <aside class="settings-nav" aria-label="settings sections">
       <button
         class="settings-nav-item"
-        :class="{ active: activeSection === 'general' }"
+        :class="{ active: !$slots.default && activeSection === 'general' }"
         type="button"
         @click="switchSection('general')"
       >
@@ -100,7 +100,17 @@
       </router-link>
     </aside>
 
-    <main v-if="activeSection === 'general'" class="settings-main">
+    <main v-if="$slots.default" class="settings-main">
+      <div class="settings-header">
+        <div>
+          <div class="settings-title"><slot name="title" /></div>
+          <div class="settings-subtitle"><slot name="subtitle" /></div>
+        </div>
+        <slot name="actions" />
+      </div>
+      <div class="general-settings-content"><slot /></div>
+    </main>
+    <main v-else-if="activeSection === 'general'" class="settings-main">
       <div class="settings-header">
         <div>
           <div class="settings-title">{{ t('legacy.general_settings') }}</div>
@@ -458,7 +468,10 @@
               <n-grid :cols="2" :x-gap="16" :y-gap="10">
                 <n-grid-item>
                   <n-form-item :label="t('legacy.retrieval_mode')">
-                    <n-select v-model:value="knowledgeForm.retrieval.mode" :options="retrievalModeOptions" />
+                    <div class="setting-control-stack">
+                      <n-select v-model:value="knowledgeForm.retrieval.mode" :options="retrievalModeOptions" />
+                      <div class="field-help">{{ t(knowledgeForm.retrieval.mode === 'hybrid' ? 'knowledgeRag.hybridRetrievalHelp' : 'knowledgeRag.vectorRetrievalHelp') }}</div>
+                    </div>
                   </n-form-item>
                 </n-grid-item>
                 <n-grid-item>
@@ -466,10 +479,29 @@
                     <n-input-number v-model:value="knowledgeForm.retrieval.topN" :min="1" :max="50" style="width: 100%" />
                   </n-form-item>
                 </n-grid-item>
+                <n-grid-item v-for="channel in ['wiki', 'graph'] as const" :key="channel">
+                  <n-form-item :label="t(`wiki.retrieval.${channel}`)">
+                    <div class="setting-control-stack">
+                      <n-switch v-if="channel === 'wiki'" v-model:value="knowledgeForm.retrieval.wikiEnabled" />
+                      <n-switch v-else v-model:value="knowledgeForm.retrieval.graphEnabled" />
+                      <div class="field-help">{{ t('wiki.retrieval.help') }}</div>
+                    </div>
+                  </n-form-item>
+                </n-grid-item>
+                <n-grid-item :span="2">
+                  <n-form-item :label="t('knowledgeRag.expandParents')">
+                    <div class="setting-control-stack">
+                      <n-switch v-model:value="knowledgeForm.context.expandParentChunks" />
+                      <div class="field-help">{{ t('knowledgeRag.expandParentsHelp') }}</div>
+                    </div>
+                  </n-form-item>
+                </n-grid-item>
                 <n-grid-item>
                   <n-form-item :label="t('legacy.enable_rerank')">
-                    <n-switch v-model:value="knowledgeForm.retrieval.rerank.enabled" />
-                    <div class="field-help">{{ t('legacy.rerank_retrieved_candidates_by_relevance_usually_more_accurate_but') }}</div>
+                    <div class="setting-control-stack">
+                      <n-switch v-model:value="knowledgeForm.retrieval.rerank.enabled" />
+                      <div class="field-help">{{ t('legacy.rerank_retrieved_candidates_by_relevance_usually_more_accurate_but') }}</div>
+                    </div>
                   </n-form-item>
                 </n-grid-item>
                 <n-grid-item>
@@ -513,6 +545,9 @@
                     {{ t('legacy.these_configurations_are_mainly_for_admins_and_engineers_to') }}
                   </n-alert>
 
+                  <div class="knowledge-section-title">{{ t('knowledgeRag.questionIndexSettings') }}</div>
+                  <KnowledgeQuestionOptions :settings="knowledgeForm" />
+
                   <div class="knowledge-section-title">{{ t('legacy.embedding_model') }}</div>
                   <n-grid :cols="2" :x-gap="16" :y-gap="10">
                   <n-grid-item :span="2">
@@ -527,7 +562,7 @@
                   </n-grid-item>
                   <n-grid-item>
                     <n-form-item :label="t('legacy.embedding_dimension')">
-                      <n-input-number v-model:value="knowledgeForm.embedding.dimension" :min="1" :max="20000" style="width: 100%" />
+                      <EmbeddingDimensionField v-model="knowledgeForm.embedding.dimension" :instance-id="knowledgeForm.embedding.modelInstanceId" />
                     </n-form-item>
                   </n-grid-item>
                   <n-grid-item>
@@ -668,7 +703,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, useSlots } from 'vue';
 import { NAlert, useMessage } from 'naive-ui';
 import axios from 'axios';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
@@ -679,6 +714,8 @@ import { useTheme } from '@/composables/theme';
 import { getAdminTimezone, getBrowserTimezone, setAdminTimezone } from '@/composables/adminTimezone';
 import SearchProviderGuide from '@/components/search-provider/SearchProviderGuide.vue';
 import ModelCapabilitySelect from '@/components/models/ModelCapabilitySelect.vue';
+import EmbeddingDimensionField from '@/components/settings/EmbeddingDimensionField.vue';
+import KnowledgeQuestionOptions from '@/components/settings/KnowledgeQuestionOptions.vue';
 import PresentationSettingsPanel from '@/components/settings/PresentationSettingsPanel.vue';
 import ShortcutSettingsPanel from '@/components/settings/ShortcutSettingsPanel.vue';
 import ShortcutSchemeOverview from '@/components/settings/ShortcutSchemeOverview.vue';
@@ -877,6 +914,8 @@ function defaultKnowledgeSettings(): KnowledgeSettings {
       recreateIndexAllowed: false,
     },
     retrieval: {
+      wikiEnabled: false,
+      graphEnabled: false,
       mode: 'vector',
       topN: 10,
       candidateTopK: 50,
@@ -889,6 +928,7 @@ function defaultKnowledgeSettings(): KnowledgeSettings {
         rrfK: 60,
         keywordAnalyzer: 'standard',
         keywordTopK: 50,
+        questionWeight: 0.4,
       },
       rerank: {
         enabled: false,
@@ -902,7 +942,11 @@ function defaultKnowledgeSettings(): KnowledgeSettings {
         fallbackPolicy: 'return_vector_results',
       },
     },
+    questionGeneration: { enabled: false, modelInstanceId: '', questionCount: 3 },
+    wiki: { enabled: false, autoGenerate: true, modelInstanceId: '', granularity: 'standard', language: 'auto' },
+    graph: { enabled: false, autoGenerate: true, modelInstanceId: '', relationTypes: ['IS_A', 'PART_OF', 'REQUIRES', 'USES', 'APPLIES_TO', 'PROVIDES', 'MANAGED_BY', 'CREATED_BY', 'LOCATED_IN', 'PRECEDES', 'CONFLICTS_WITH', 'EQUIVALENT_TO'] },
     context: {
+      expandParentChunks: true,
       includeTitlePath: true,
       includePageNo: true,
       includeDocumentMeta: true,
@@ -1030,10 +1074,13 @@ function applyKnowledgeSettings(settings: KnowledgeSettings) {
   Object.assign(knowledgeForm.retrieval, settings.retrieval);
   Object.assign(knowledgeForm.retrieval.hybrid, settings.retrieval.hybrid);
   Object.assign(knowledgeForm.retrieval.rerank, settings.retrieval.rerank);
+  Object.assign(knowledgeForm.questionGeneration, settings.questionGeneration || {});
   knowledgeForm.retrieval.rerank.provider = 'model_center';
   Object.assign(knowledgeForm.context, settings.context);
   Object.assign(knowledgeForm.citation, settings.citation);
   Object.assign(knowledgeForm.index, settings.index);
+  Object.assign(knowledgeForm.wiki, settings.wiki);
+  Object.assign(knowledgeForm.graph, settings.graph);
   knowledgeForm.updatedAt = settings.updatedAt;
 }
 
@@ -1092,12 +1139,16 @@ async function saveKnowledgeParse() {
       message.error(t('legacy.select_a_rerank_model_after_enabling_reranking'));
       return;
     }
+    if (knowledgeForm.questionGeneration.enabled && !knowledgeForm.questionGeneration.modelInstanceId) {
+      message.error(t('knowledgeRag.selectQuestionModel'));
+      return;
+    }
     knowledgeForm.embedding.provider = 'model_center';
     knowledgeForm.retrieval.rerank.provider = 'model_center';
     knowledgeForm.retrieval.rerank.model = '';
     knowledgeForm.retrieval.rerank.endpoint = '';
     knowledgeForm.vectorStore.tenantIsolation = true;
-    const saved = await saveKnowledgeSettings(JSON.parse(JSON.stringify(knowledgeForm)));
+    const saved = await saveKnowledgeSettings(knowledgeForm, 'general');
     applyKnowledgeSettings(saved);
     knowledgeParseSnapshot.value = JSON.stringify(knowledgeForm);
     message.success(t('legacy.configuration_saved'));
@@ -1170,7 +1221,9 @@ async function runTest() {
   }
 }
 
+const slots = useSlots();
 onMounted(() => {
+  if (slots.default) return;
   window.addEventListener('beforeunload', warnBeforeUnload);
   loadProviders();
   loadPageCollection();
@@ -1544,11 +1597,28 @@ html.dark .sample-snippet {
   border-top: 0;
 }
 
+.setting-control-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-width: 0;
+  gap: 6px;
+}
+
+.setting-control-stack :deep(.n-select) {
+  width: 100%;
+}
+
 .field-help {
   margin-top: 6px;
   color: #667085;
   font-size: 12px;
   line-height: 1.5;
+}
+
+.setting-control-stack .field-help {
+  margin-top: 0;
 }
 
 .knowledge-advanced {

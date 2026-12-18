@@ -16,15 +16,31 @@ export type ToolCapabilityKey =
   | 'execution.v3.activity.run_commands'
   | 'execution.v3.activity.search_code'
   | 'execution.v3.activity.use_browser'
+  | 'execution.v3.activity.use_computer'
   | 'execution.v3.activity.search_web'
   | 'execution.v3.activity.install_skill'
   | 'execution.v3.activity.update_plan'
   | 'execution.v3.activity.call_tools'
 
 function toolCapability(item: ExecutionItemV3): ToolCapabilityKey | null {
-  const name = String(item.payload?.name || item.payload?.display_name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_')
+  const rawName = String(item.payload?.name || item.payload?.display_name || '').toLowerCase()
+  if (rawName.startsWith('mcp__chrome-devtools-mcp__')) return 'execution.v3.activity.use_browser'
+  const name = rawName.replace(/[^a-z0-9]+/g, '_')
+  if (name === 'cua' || name.startsWith('cua_')) return 'execution.v3.activity.use_computer'
+  if (name === 'run_code') {
+    const args = normalizedArguments(item)
+    const code = String(args?.code || '')
+    const description = String(args?.description || '')
+    const combined = `${code}\n${description}`
+    if (/mcp__chrome-devtools-mcp__|\b(?:navigate_page|take_snapshot|take_screenshot|list_pages|select_page|new_page|close_page|handle_dialog|evaluate_script|fill_form)\b/i.test(combined)) {
+      return 'execution.v3.activity.use_browser'
+    }
+    if (/\b(?:connectCua|tools\.cua|getCapabilities|listApps|findApps|getApp|listWindows|getAccessibilityTree|performAction|typeText|pressKey|mouseMove|appHandle|windowId)\b|\bcua\s*(?:\(|\.)|\.(?:activate|screenshot|listWindows|pressKey|typeText|getAccessibilityTree|performAction)\s*\(|\b(?:AX\s*tree|accessibility\s*tree|AXWindow|AXTextArea|AXApplication|TextEdit)\b/i.test(combined)) {
+      return 'execution.v3.activity.use_computer'
+    }
+  }
   if (/(?:^|_)(todo_write|update_plan|write_plan)(?:_|$)/.test(name)) return 'execution.v3.activity.update_plan'
-  if (/(?:^|_)(browser|navigate|click|fill|press|screenshot)(?:_|$)/.test(name)) return 'execution.v3.activity.use_browser'
+  if (/(?:^|_)(browser|navigate|click|fill|press|screenshot|snapshot)(?:_|$)/.test(name)) return 'execution.v3.activity.use_browser'
   if (/(?:^|_)(web_search|search_web|internet_search|external_search)(?:_|$)/.test(name)) return 'execution.v3.activity.search_web'
   if (/(?:^|_)(skillhub_install)(?:_|$)/.test(name)) return 'execution.v3.activity.install_skill'
   if (/(?:^|_)(apply_patch|patch|edit|write|create_file|delete_file|move_file|rename_file|multi_edit)(?:_|$)/.test(name)) return 'execution.v3.activity.edit_files'
@@ -245,6 +261,20 @@ export function toolCallSummary(item: ExecutionItemV3): string {
     const command = commandSummary(args.command)
     const description = compactValue(args.description)
     return [command, description].filter(Boolean).join(' · ').slice(0, DETAIL_LIMIT)
+  }
+  if (action === 'execution.v3.activity.use_browser') {
+    const targetUrl = compactValue(args.url ?? args.target_url)
+    if (targetUrl) return targetUrl.slice(0, DETAIL_LIMIT)
+    const description = compactValue(args.description)
+    if (description) return description.slice(0, DETAIL_LIMIT)
+  }
+  if (action === 'execution.v3.activity.use_computer') {
+    const method = compactValue(args.method)
+    const appName = compactValue((args.params as Record<string, unknown> | undefined)?.name ?? args.app)
+    const summary = [method, appName].filter(Boolean).join(' · ')
+    if (summary) return summary.slice(0, DETAIL_LIMIT)
+    const description = compactValue(args.description)
+    if (description) return description.slice(0, DETAIL_LIMIT)
   }
   if (action === 'execution.v3.activity.update_plan') return ''
   if (fileValue) return friendlyFileValue(fileValue).slice(0, DETAIL_LIMIT)

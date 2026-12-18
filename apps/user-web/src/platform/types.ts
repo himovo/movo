@@ -1,14 +1,6 @@
 // Shared types for the platform adapter layer.
 export type CodePermissionMode = 'ask' | 'auto' | 'full' | 'custom'
 
-export interface AgentStatus {
-  running: boolean
-  ws_url: string
-  user_id: string
-  local_control_url: string
-  local_control_token: string
-}
-
 export interface Settings {
   service_url: string
   server_configured: boolean
@@ -43,8 +35,6 @@ export interface DesktopCompatibilityState {
 export interface PlatformCapabilities {
   /** True inside the Electron desktop shell. */
   isDesktop: boolean
-  /** Local agent can be started / stopped from the UI. */
-  localAgentControl: boolean
   /** Settings (backendUrl, auth) are persisted by the shell. */
   localSettings: boolean
   /** The shell can host a real Chromium page beside the Vue UI. */
@@ -261,33 +251,7 @@ export interface DshTerminalEvent {
 }
 
 export type BrowserPurpose = 'automation' | 'internal' | 'preview'
-export type BrowserOwner = 'agent' | 'human'
 
 export interface BrowserBounds { x: number; y: number; width: number; height: number }
-export interface BrowserTabState { id: string; url: string; title: string; loading: boolean }
-export interface EmbeddedBrowserState {
-  session_id: string
-  active: boolean
-  visible: boolean
-  purpose: BrowserPurpose
-  owner: BrowserOwner
-  url: string
-  title: string
-  loading: boolean
-  canGoBack: boolean
-  canGoForward: boolean
-  controllable: boolean
-  active_tab_id: string
-  tabs: BrowserTabState[]
-}
-
-export interface BrowserPreviewFrame {
-  data_url: string
-  width: number
-  height: number
-  captured_at: number
-  url: string
-  title: string
-}
 
 export interface SaveResult { saved: boolean; path?: string }

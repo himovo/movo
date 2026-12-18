@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import './style.css'
 import './styles/windows-dark/index.css'
+import './styles/nonWindowsDarkSurfaces.css'
 import { isWindowsPlatform } from './platform/windowsPlatform'
 
 document.documentElement.classList.toggle('platform-windows', isWindowsPlatform(navigator))

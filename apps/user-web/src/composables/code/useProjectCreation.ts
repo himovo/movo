@@ -6,6 +6,7 @@ import type { DshWorkspace } from '../../platform/types'
 import { t } from '../i18n'
 
 type ProjectCreationOptions = {
+  requireLogin: () => boolean
   canUseCode: Ref<boolean>
   localWorkspacePicker: boolean
   currentView: Ref<string>
@@ -35,7 +36,7 @@ export function useProjectCreation(options: ProjectCreationOptions) {
   const createProjectTargetKey = ref<string | null>(null)
 
   function openProjectCreate(targetKey: string | null): void {
-    if (!options.canUseCode.value || !options.localWorkspacePicker) return
+    if (!options.requireLogin() || !options.canUseCode.value || !options.localWorkspacePicker) return
     pendingHistoryReference = ''
     createProjectTargetKey.value = targetKey
     createProjectWorkspace.value = null
@@ -63,7 +64,7 @@ export function useProjectCreation(options: ProjectCreationOptions) {
   }
 
   async function chooseProjectFolder(): Promise<void> {
-    if (createProjectSelecting.value) return
+    if (!options.requireLogin() || createProjectSelecting.value) return
     const selectionToken = options.token.value
     const startedAt = performance.now()
     const trace = (stage: string) => console.info('[desktop-workspace-select-ui]', { stage, elapsedMs: Math.round(performance.now() - startedAt) })
@@ -87,7 +88,9 @@ export function useProjectCreation(options: ProjectCreationOptions) {
       trace('workspace-select-failed')
       const message = error instanceof Error ? error.message : String(error)
       if (message.includes('[MOVO_AUTH_EXPIRED]') && options.token.value === selectionToken) options.onAuthExpired()
-      createProjectSelectionError.value = message.replace('[MOVO_AUTH_EXPIRED]', '').trim()
+      createProjectSelectionError.value = message.includes('[PROJECT_CATALOG_NOT_READY]')
+        ? t('app.projectCatalogNotReady')
+        : message.replace('[MOVO_AUTH_EXPIRED]', '').trim()
     } finally {
       createProjectSelecting.value = false
       createProjectSelectionPhase.value = ''
@@ -100,6 +103,7 @@ export function useProjectCreation(options: ProjectCreationOptions) {
   }
 
   async function commitProjectCreate(): Promise<void> {
+    if (!options.requireLogin()) return
     const workspace = createProjectWorkspace.value
     const title = workspace ? workspaceFolderName(workspace) : ''
     if (!workspace || !title || createProjectBusy.value) return

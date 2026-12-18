@@ -62,6 +62,8 @@ class SessionSpec(ContractModel):
     preset_id: NonEmptyId = Field(default="askai-enterprise", min_length=1, max_length=128)
     execution_location: Literal["server", "desktop", "remote_sandbox"] = "server"
     workspace_id: NonEmptyId | None = Field(default=None, min_length=1, max_length=256)
+    side: bool = False
+    recover_side: bool = False
     seed_runtime_id: NonEmptyId | None = Field(default=None, min_length=1, max_length=256)
     seed_session_id: NonEmptyId | None = Field(default=None, min_length=1, max_length=256)
     metadata: dict[str, Any] = Field(default_factory=dict)
@@ -72,8 +74,14 @@ class SessionSpec(ContractModel):
             raise ValueError("server Session cannot reference a local Workspace")
         if self.preset_id == "code" and self.execution_location == "server":
             raise ValueError("code preset requires desktop or remote_sandbox execution")
+        if self.preset_id == "askai-desktop-native" and self.execution_location != "desktop":
+            raise ValueError("askai-desktop-native preset requires desktop execution")
         if self.execution_location == "desktop" and self.preset_id == "code" and self.workspace_id is None:
             raise ValueError("desktop code Session requires a DSH Workspace")
+        if self.recover_side and not self.side:
+            raise ValueError("Side recovery requires a side session")
+        if self.side and (not self.seed_session_id or self.preset_id != "askai-enterprise" or self.execution_location != "server"):
+            raise ValueError("side conversations require an ordinary server predecessor")
         if (self.seed_runtime_id is None) != (self.seed_session_id is None):
             raise ValueError("seed Runtime and Session identity must be supplied together")
         return self

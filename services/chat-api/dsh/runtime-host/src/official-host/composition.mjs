@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 
 import { loadAssociatedAppBoot, resolveDshInstallation } from './installation.mjs'
+import { preparePtcNodeLaunchConfig } from '../desktop-native/node-launch-shim.mjs'
 import {
   ASKAI_DSH_HOST_OVERLAY_VERSION,
   buildAskaiHostOverlay,
@@ -26,12 +27,15 @@ export class OfficialDshHostComposition {
   #ctx
   #inventory
 
-  constructor({ storageRoot, durableStorageRoot, webSearchProvider, plugins = [], pluginModelName }) {
+  constructor({ storageRoot, durableStorageRoot, webSearchProvider, plugins = [], pluginModelName, desktopNative, desktopCode, sshTarget }) {
     this.storageRoot = resolve(storageRoot)
     this.durableStorageRoot = durableStorageRoot
     this.webSearchProvider = webSearchProvider
     this.plugins = plugins
     this.pluginModelName = pluginModelName
+    this.desktopNative = desktopNative
+    this.desktopCode = desktopCode
+    this.sshTarget = sshTarget
   }
 
   async start() {
@@ -85,6 +89,7 @@ export class OfficialDshHostComposition {
       'askai-dsh-official-preset-isolation', path,
     ))
     const presetIsolation = extractOfficialPresetIsolation(webAppPatches)
+    const ptcLaunch = await preparePtcNodeLaunchConfig(this.storageRoot)
     const askaiOverlay = buildAskaiHostOverlay({
       storageRoot: this.storageRoot,
       durableStorageRoot: this.durableStorageRoot,
@@ -92,8 +97,12 @@ export class OfficialDshHostComposition {
       shippedPresetRoot: installation.shippedPresetRoot,
       declarativePresets: presetIsolation.declarative,
       webSearchProvider: this.webSearchProvider,
+      profilePatches: initialProfile.patches,
       pluginWeb: this.plugins.length > 0,
       pluginModelName: this.pluginModelName,
+      desktopNative: this.desktopNative,
+      desktopCode: this.desktopCode, sshTarget: this.sshTarget,
+      ptcLaunch,
       occupiedIds: collectInsertedEntryIds(basePatches),
       hostFeatures: {
         subagentModelSelection: installation.canResolveDependency(
@@ -102,7 +111,7 @@ export class OfficialDshHostComposition {
       },
     })
     const clientPatches = this.plugins.length === 0 ? [] : pluginClientShellPatches(webAppPatches)
-    const overlays = [...resolvePresetModules([...presetIsolation.patches, ...clientPatches, ...askaiOverlay], installation)]
+    const overlays = [...resolvePresetModules([...presetIsolation.patches, ...clientPatches, ...askaiOverlay], installation, this.pluginModelName)]
     const managedProfile = await prepareManagedProfile({
       appBoot, installation, moduleHome, overlays,
     })

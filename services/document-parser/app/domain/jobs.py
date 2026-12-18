@@ -37,6 +37,7 @@ class ArtifactTarget(BaseModel):
 
 class ParseDocumentJobRequest(BaseModel):
     documentId: str = Field(min_length=1)
+    generationId: str = ""
     mainId: str = "default"
     source: StorageRef
     artifacts: ArtifactTarget
@@ -65,6 +66,7 @@ class ParseMarkdownResponse(BaseModel):
 
 class IndexDocumentJobRequest(BaseModel):
     documentId: str = Field(min_length=1)
+    generationId: str = ""
     mainId: str = "default"
     knowledgeBaseId: str = ""
     chunkStage: Literal["rag", "raw"] = "rag"
@@ -75,6 +77,20 @@ class IndexDocumentJobRequest(BaseModel):
 class DeleteDocumentVectorsRequest(BaseModel):
     documentId: str = Field(min_length=1)
     mainId: str = "default"
+    config: dict = Field(default_factory=dict)
+
+
+class DeleteChunkVectorsRequest(BaseModel):
+    documentId: str = Field(min_length=1)
+    mainId: str = "default"
+    chunkIds: list[str] = Field(default_factory=list, max_length=10000)
+    config: dict = Field(default_factory=dict)
+
+
+class CleanupDocumentVectorsRequest(BaseModel):
+    documentId: str = Field(min_length=1)
+    mainId: str = "default"
+    activeGenerationId: str = Field(min_length=1)
     config: dict = Field(default_factory=dict)
 
 

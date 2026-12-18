@@ -1,7 +1,16 @@
 """Server task-container capabilities exposed to the agent."""
 
+_SHARED_PATH_EXAMPLE = (
+    "In ordinary Python, work_dir is a local variable. Never reassign it or look it up "
+    "via globals(), os.environ or the current directory. For example, use "
+    "from pathlib import Path; target = Path(work_dir) / 'intermediate.txt' "
+    "in both the writing and reading calls. Relative paths resolve inside the current "
+    "call's output_dir, which changes on the next call. "
+)
+
 SCRIPT_WORKSPACE_SYSTEM_INSTRUCTION = (
     "MOVO script workspace policy: The server sandbox root filesystem is read-only. "
+    f"{_SHARED_PATH_EXAMPLE}"
     "For run_script, use the writable directories supplied by MOVO at runtime. "
     "Build intermediate files under work_dir and put deliverable files under the current "
     "call's output_dir. In a custom run(inputs, context), use context['work_dir'] and "
@@ -20,6 +29,7 @@ SCRIPT_WORKSPACE_SYSTEM_INSTRUCTION = (
 )
 
 SCRIPT_ENVIRONMENT_HELP = (
+    f"{_SHARED_PATH_EXAMPLE}"
     "The server task sandbox includes curl, wget, ssh, git, jq, and Python/Node runtimes. "
     "A selected Skill is optional. Use Python subprocess to run these commands when needed. "
     "HTTP(S) requests use the configured proxy; SSH uses the sandbox SSH proxy configuration. "
@@ -37,7 +47,7 @@ SCRIPT_ENVIRONMENT_HELP = (
     "home_dir is the user's persistent server file space across turns. conversation_dir is its "
     "current conversation folder. Use conversation_dir for conversation-specific files. "
     "Internal call directories are archived for audit and removed when the turn ends. "
-    "Do not infer the shared directory from os.getcwd() or MOVO_WORK_DIR. For a missing Python package, run "
+    "For packaged Skills use the environment-specific HOME instead of work_dir for .dependencies; these installs expire with the task. For a missing Python package, run "
     "python -m pip install --target <work_dir>/.dependencies/python <package>; the runner adds "
     "that directory to sys.path on subsequent calls. Import it after installation by adding "
     "the directory to sys.path in the current call. For a missing Node package, run "

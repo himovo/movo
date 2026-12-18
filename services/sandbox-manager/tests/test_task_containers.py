@@ -73,6 +73,8 @@ def test_task_reuses_one_container_and_freezes_before_disposal(tmp_path: Path, m
     assert (tmp_path / ".manager-state" / "script-task-leases.json").is_file()
     assert tasks.execute(task_id, "b" * 32)["stdout"] == "ok"
     assert tasks.execute(task_id, "c" * 32)["stdout"] == "ok"
+    assert engine.payload["HostConfig"]["PidsLimit"] == 128
+    assert engine.payload["HostConfig"]["Init"] is True
     assert engine.created == 1
     assert len(engine.executed) == 2
     restored = TaskContainers(engine)
@@ -99,3 +101,88 @@ def test_task_mounts_bound_personal_space(tmp_path: Path, monkeypatch) -> None:
     mounts = engine.payload["HostConfig"]["Mounts"]
     assert next(m for m in mounts if m["Target"] == "/job/home")["VolumeOptions"]["Subpath"] == "personal/" + "c" * 64
     assert any(item.startswith("NODE_PATH=/job/home/work/.dependencies/node/") for item in engine.payload["Env"])
+
+
+def test_clean_task_is_assigned_once_and_never_recycled(tmp_path, monkeypatch):
+    from app.resident_capacity import ResidentCapacity
+
+    class Engine(EngineFake):
+        def create(self, name, payload):
+            assert payload["Entrypoint"] == ["sleep"]
+            assert len(payload["HostConfig"]["Mounts"]) == 1
+            self.created += 1
+            return name
+
+        def inspect(self, container):
+            return {"Image": "base", "State": {"Running": True}}
+
+        def image_id(self, name):
+            return "base"
+
+    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "workspaces")
+    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "script:test")
+    monkeypatch.setenv("MOVO_SANDBOX_CLEAN_SLOTS", "1")
+    residents = ResidentCapacity(2)
+    engine = Engine()
+    tasks = TaskContainers(engine, residents=residents)
+    pool = tasks.pool
+    pool.refresh()
+    assert pool.status()["clean_ready"] == 1
+    slot = next(iter(tasks._leases))
+    inode = (tmp_path / slot / "work").stat().st_ino
+    personal = tmp_path / ("e" * 32)
+    personal.mkdir()
+    (personal / "personal-space-key").write_text("f" * 64)
+    assert not pool.reserve(personal.name, "")
+    key = "a" * 32
+    assert pool.reserve(key, "")
+    assert not pool.reserve("c" * 32, "")
+    assert (tmp_path / key / "work").stat().st_ino == inode
+    call = tmp_path / key / "work" / "calls" / ("b" * 32)
+    call.mkdir(parents=True)
+    for filename in ("runner.py", "plugin.py", "stdin.json"):
+        (call / filename).write_text("{}")
+    assert tasks.execute(key, call.name)["stdout"] == "ok"
+    pool.refresh()
+    assert engine.created == 1
+    assert not tasks._leases[key].reserved_until
+    tasks.dispose(key)
+    assert residents.status()["resident_containers"] == 0
+    pool.refresh()
+    assert engine.created == 2
+    assert not any((tmp_path / next(iter(tasks._leases)) / "work").iterdir())
+
+
+def test_personal_warmup_is_private_and_bound_to_one_task(tmp_path, monkeypatch):
+    from app.resident_capacity import ResidentCapacity
+    from app.task_preparation import prepare_personal
+    import pytest
+
+    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("MOVO_SANDBOX_WORKSPACE_VOLUME", "workspaces")
+    monkeypatch.setenv("MOVO_SANDBOX_SCRIPT_IMAGE", "script:test")
+    monkeypatch.setenv("MOVO_SANDBOX_CLEAN_SLOTS", "1")
+    engine = EngineFake()
+    tasks = TaskContainers(engine, residents=ResidentCapacity(3))
+    task = "a" * 32
+    call = tmp_path / task / "work" / "calls" / ("c" * 32)
+    call.mkdir(parents=True)
+    marker = tmp_path / task / "personal-space-key"
+    marker.write_text("d" * 64)
+    prepare_personal(tasks, task, "")
+    prepare_personal(tasks, task, "")
+    assert engine.created == 1 and tasks.pool.status()["clean_ready"] == 0
+    for filename in ("runner.py", "plugin.py", "stdin.json"):
+        (call / filename).write_text("{}")
+    marker.write_text("b" * 64)
+    with pytest.raises(ValueError, match="isolation mismatch"):
+        tasks.execute(task, call.name)
+    marker.write_text("d" * 64)
+    assert tasks.execute(task, call.name)["stdout"] == "ok"
+    marker.write_text("f" * 64)
+    with pytest.raises(ValueError, match="isolation mismatch"):
+        tasks.execute(task, call.name)
+    assert engine.created == 1
+    tasks.dispose(task)
+    assert tasks.residents.status()["resident_containers"] == 0

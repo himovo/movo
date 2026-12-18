@@ -23,6 +23,8 @@ type Options = {
   sessionsLoading: Ref<boolean>
   captureSessionShareToken: () => void
   captureSnapshotToken: () => void
+  captureSsoUrlParams?: () => void
+  processSsoStartup?: (hasExistingToken: boolean) => Promise<'authenticated' | 'redirecting' | 'none'>
   handleAuthExpired: () => void
   startThemeListener: () => void
   stopThemeListener: () => void
@@ -54,6 +56,7 @@ export function useAppStartup(options: Options) {
     // Capture share tokens before navigation removes query parameters.
     options.captureSessionShareToken()
     options.captureSnapshotToken()
+    options.captureSsoUrlParams?.()
     window.addEventListener(AUTH_EXPIRED_EVENT, options.handleAuthExpired)
     options.startThemeListener()
     options.currentView.value = resolveViewFromPath(window.location.pathname)
@@ -79,7 +82,15 @@ export function useAppStartup(options: Options) {
       : localStorage.getItem(options.storageKeys.token) || ''
     options.loadSavedUsers()
     options.loadUserProfile()
-    if (options.authToken.value && !options.userProfile.value) {
+    const ssoOutcome = options.processSsoStartup
+      ? await options.processSsoStartup(Boolean(options.authToken.value))
+      : 'none'
+    if (ssoOutcome === 'redirecting') {
+      return
+    }
+    if (ssoOutcome === 'authenticated') {
+      // Login state and initial sessions were already hydrated by SSO landing.
+    } else if (options.authToken.value && !options.userProfile.value) {
       options.startLocalSession({ shouldNavigate: options.currentView.value === 'chat' })
       options.sessionsLoading.value = true
       options.refreshUserProfile(options.authToken.value).catch(() => {

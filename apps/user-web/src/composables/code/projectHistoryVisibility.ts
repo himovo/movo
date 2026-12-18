@@ -6,7 +6,7 @@ export type ProjectGroup = {
   workspaceId: string
   title: string
   items: SessionSummary[]
-  location?: 'local' | 'other'
+  location?: 'local' | 'other' | 'archived'
   unavailable?: boolean
 }
 
@@ -15,8 +15,9 @@ export function projectHistoryVisibility(
   sessions: readonly SessionSummary[],
   workspaces: readonly DshWorkspace[],
   titles: Readonly<Record<string, string>>,
+  removed: ReadonlySet<string> = new Set(),
 ): { ordinary: SessionSummary[]; projects: ProjectGroup[]; unavailableIds: Set<string> } {
-  const local = new Map(workspaces.filter(item => Boolean(item.path)).map(item => [item.workspace_id, item]))
+  const local = new Map(workspaces.filter(item => Boolean(item.path) && !removed.has(item.workspace_id)).map(item => [item.workspace_id, item]))
   const groups = new Map<string, ProjectGroup>()
   const ordinary: SessionSummary[] = []
   const unavailableIds = new Set<string>()
@@ -26,13 +27,19 @@ export function projectHistoryVisibility(
       location: 'local', unavailable: workspace.status !== 'ok', items: [],
     })
   }
+  for (const id of removed) {
+    if (!titles[id]) continue
+    const key = 'archived:' + id
+    groups.set(key, { workspaceId: key, title: titles[id], location: 'archived', unavailable: true, items: [] })
+  }
   for (const session of sessions) {
     const workspaceId = session.code_project?.workspace_id
-    const isCode = Boolean(session.code_project) || session.runtime_preset_id === 'code'
-      || session.execution_location === 'desktop' || session.execution_location === 'remote_sandbox'
+    const isNativeChat = session.runtime_preset_id === 'askai-desktop-native' && !workspaceId
+    const isCode = !isNativeChat && (Boolean(session.code_project) || session.runtime_preset_id === 'code'
+      || session.execution_location === 'desktop' || session.execution_location === 'remote_sandbox')
     if (!isCode) { ordinary.push(session); continue }
     const workspace = workspaceId ? local.get(workspaceId) : undefined
-    const location = workspace && session.execution_location !== 'remote_sandbox' ? 'local' : 'other'
+    const location = workspaceId && removed.has(workspaceId) ? 'archived' : workspace && session.execution_location !== 'remote_sandbox' ? 'local' : 'other'
     if (location !== 'local' || workspace?.status !== 'ok') unavailableIds.add(session.id)
     const key = `${location}:${workspaceId || session.id}`
     const group = groups.get(key) || {

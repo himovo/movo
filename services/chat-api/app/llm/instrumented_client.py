@@ -63,7 +63,7 @@ class InstrumentedLLMClient(BaseLLMClient):
             error_text = str(exc)
             raise
         finally:
-            self._submit_record(
+            await self._submit_record(
                 method="ainvoke",
                 messages=messages,
                 kwargs=kwargs,
@@ -93,7 +93,7 @@ class InstrumentedLLMClient(BaseLLMClient):
             error_text = str(exc)
             raise
         finally:
-            self._submit_record(
+            await self._submit_record(
                 method="astream",
                 messages=messages,
                 kwargs=kwargs,
@@ -126,7 +126,7 @@ class InstrumentedLLMClient(BaseLLMClient):
             error_text = str(exc)
             raise
         finally:
-            self._submit_record(
+            await self._submit_record(
                 method="ainvoke_structured",
                 messages=messages,
                 kwargs=kwargs,
@@ -142,7 +142,7 @@ class InstrumentedLLMClient(BaseLLMClient):
     def consume_invocation_record(self) -> Dict[str, Any] | None:
         return self._inner.consume_invocation_record()
 
-    def _submit_record(
+    async def _submit_record(
         self,
         *,
         method: str,
@@ -168,6 +168,8 @@ class InstrumentedLLMClient(BaseLLMClient):
                 response_payload = {"error": error_text}
             raw_response = response.raw_response if response is not None else None
             user_request_id = str(output_spec.get("message_id") or output_spec.get("request_id") or "").strip()
+            from app.llm.types import EphemeralMessage
+            ephemeral = self._stage == "memory" or any(isinstance(m, EphemeralMessage) for m in messages)
             record = TokenUsageRecord(
                 request_id="llm_%s" % uuid.uuid4().hex[:20],
                 user_request_id=user_request_id,
@@ -181,11 +183,11 @@ class InstrumentedLLMClient(BaseLLMClient):
                 status=status,
                 model_name=str(provider_meta.get("model_name") or self._model_name),
                 model_id=usage_model_id(self._model_id, provider_meta),
-                prompt=extract_prompt(messages),
+                prompt="" if ephemeral else extract_prompt(messages),
                 request_title_zh=title_zh,
                 request_title_en=title_en,
-                request_payload=build_request_payload(messages=messages, kwargs=kwargs),
-                response_payload=build_response_payload(response_payload or raw_response),
+                request_payload={} if ephemeral else build_request_payload(messages=messages, kwargs=kwargs),
+                response_payload={} if ephemeral else build_response_payload(response_payload or raw_response),
                 start_time=started_at,
                 end_time=finished_at,
                 total_tokens=int(usage.get("total_tokens") or 0),
@@ -194,7 +196,7 @@ class InstrumentedLLMClient(BaseLLMClient):
             )
             from app.infrastructure.runtime_services import token_usage_dispatcher
 
-            submitted = token_usage_dispatcher.submit(record)
+            submitted = await token_usage_dispatcher.submit(record)
             if not submitted:
                 logger.warning(
                     "token usage submit skipped",

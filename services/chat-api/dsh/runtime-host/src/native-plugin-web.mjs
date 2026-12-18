@@ -18,8 +18,13 @@ function requestLocal(port, path, headers = {}, method = 'GET') {
   return httpRequest({ hostname: '127.0.0.1', port, path, method, headers })
 }
 
-async function browserCookie(connection, port) {
-  const launch = new URL(connection.authenticatedUrl(`http://127.0.0.1:${port}/`))
+async function browserCookie(ctx, connection, port) {
+  const base = `http://127.0.0.1:${port}/`
+  const entries = []
+  ctx.emit?.('webserver/entry-url', base, entries)
+  const url = entries.find(entry => entry.label === 'dsh web')?.url ?? connection.authenticatedUrl?.(base)
+  if (!url || new URL(url).origin !== new URL(base).origin) throw new Error('Missing local DSH browser entry')
+  const launch = new URL(url)
   return await new Promise((resolve, reject) => {
     const request = requestLocal(port, `${launch.pathname}${launch.search}`)
     request.on('response', response => {
@@ -50,7 +55,7 @@ export class NativePluginWeb {
       rejectUpgrade(socket)
       return
     }
-    this.#cookie ??= await browserCookie(connection, webServer.port)
+    this.#cookie ??= await browserCookie(this.ctx, connection, webServer.port)
     proxyPluginUiSocket(request, socket, head, {
       url: `ws://127.0.0.1:${webServer.port}/api/remote.mux`,
       headers: { cookie: this.#cookie },
@@ -88,7 +93,7 @@ export class NativePluginWeb {
       response.end(clientShellSource)
       return
     }
-    this.#cookie ??= await browserCookie(connection, webServer.port)
+    this.#cookie ??= await browserCookie(this.ctx, connection, webServer.port)
     const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) =>
       REQUEST_HEADERS.has(name) || (name.startsWith('x-') && !name.startsWith('x-forwarded-') && name !== 'x-real-ip')))
     headers.cookie = this.#cookie

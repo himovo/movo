@@ -213,6 +213,8 @@ class DshAgentKernelGateway(AgentKernelContract):
                    if spec.execution_location == "server" and spec.user_id else {}),
                 **({"workspaceId": spec.workspace_id} if spec.workspace_id else {}),
                 **({
+                    **({"side": True} if spec.side else {}),
+                    **({"recoverSide": True} if spec.recover_side else {}),
                     "seedRuntimeId": spec.seed_runtime_id,
                     "seedSessionId": spec.seed_session_id,
                 } if spec.seed_runtime_id and spec.seed_session_id else {}),
@@ -290,6 +292,9 @@ class DshAgentKernelGateway(AgentKernelContract):
         if response.get("accepted") is not True:
             raise DshProtocolError("DSH Runtime Host did not accept Session cancellation")
         return response
+
+    def is_attached(self, session_id: str) -> bool:
+        return session_id in self._sessions
 
     async def dispose_session(self, session_id: str) -> None:
         binding = self._binding(session_id)

@@ -17,6 +17,8 @@ COMMUNITY_FEATURES: dict[str, bool] = {
     "organizationSelfService": False,
     "billing": False,
     "onlinePayment": False,
+    "collaborationConnectors": True,
+    "enterpriseIamConnectors": False,
 }
 
 
@@ -37,8 +39,14 @@ class ProductExtension:
     model_access_policy: Any | None = None
     resource_access_policy: Any | None = None
     execution_access_policy: Any | None = None
+    operation_policy: Any | None = None
     topic_rule_audience_policy: Any | None = None
+    login_access_policy: Any | None = None
+    team_space_policy: Any | None = None
+    memory_provider: Any | None = None
     agent_presentation_resolver: Callable[[str], Any] | None = None
+    sso_providers: Sequence[Any] = field(default_factory=tuple)
+    bot_providers: Sequence[Any] = field(default_factory=tuple)
 
     def capability_payload(self) -> dict[str, object]:
         merged = dict(COMMUNITY_FEATURES)

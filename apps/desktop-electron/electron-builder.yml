@@ -1,0 +1,72 @@
+appId: com.himovo.movo
+productName: MOVO
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+asar: true
+afterPack: scripts/write-update-config.cjs
+afterSign: scripts/notarize.cjs
+# node-pty 1.1.0 ships platform/architecture-specific prebuilds used at runtime.
+# Rebuilding it here breaks cross-architecture packaging and is unnecessary.
+npmRebuild: false
+asarUnpack:
+  - node_modules/node-pty/**/*
+files:
+  - dist/**/*
+  - "!**/*.map"
+  - "!**/*.{test,spec}.{js,cjs,mjs,ts,tsx,jsx}"
+  - "!**/{test,tests,__tests__}/**/*"
+  - assets/windows-*-theme.css
+  - assets/about-locales.json
+  - assets/windows-repair-locales.json
+  - package.json
+extraResources:
+  - from: build/desktop-release.json
+    to: desktop-release.json
+  - from: ${env.MOVO_SOURCE_DIR}/apps/user-web/dist
+    to: user-web
+    filter:
+      - "**/*"
+      - "!**/*.map"
+      - "!**/*.{test,spec}.{js,cjs,mjs,ts,tsx,jsx}"
+      - "!**/{test,tests,__tests__}/**/*"
+  - from: ${env.MOVO_SOURCE_DIR}/services/chat-api/dsh/runtime-host
+    to: dsh-runtime-host
+    filter:
+      - package.json
+      - src/**/*
+      - config/**/*
+      - "!**/*.map"
+      - "!**/*.{test,spec}.{js,cjs,mjs,ts,tsx,jsx}"
+      - "!**/{test,tests,__tests__}/**/*"
+  - from: ${env.MOVO_SOURCE_DIR}/services/chat-api/dsh/runtime-host/node_modules
+    to: dsh-runtime-host/node_modules
+    filter:
+      - "**/*"
+      - "!**/*.map"
+      - "!**/*.{test,spec}.{js,cjs,mjs,ts,tsx,jsx}"
+      - "!**/{test,tests,__tests__}/**/*"
+mac:
+  category: public.app-category.productivity
+  identity: null
+  icon: build/icon.icns
+  extraResources:
+    - from: ${env.MOVO_SOURCE_DIR}/cua-helper
+      to: cua-helper
+  target:
+    - dmg
+    - zip
+win:
+  icon: build/icon.ico
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+linux:
+  category: Utility
+  icon: build/icon.png
+  target:
+    - AppImage
+    - deb
+directories:
+  output: release

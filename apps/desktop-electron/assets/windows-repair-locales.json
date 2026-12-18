@@ -1,0 +1,18 @@
+{
+  "en": {
+    "title": "Windows blocked command setup",
+    "detail": "Allow your current Windows account to take ownership of this project folder? You already own it, but Windows requires this additional right to set the sandbox integrity label. The permission persists on this folder only. No change to ownership, parent or child permissions. No command will be replayed.",
+    "allow": "Grant folder permission",
+    "cancel": "Cancel",
+    "ready": "Folder permission verified. Ask MOVO to retry the failed command.",
+    "failed": "Could not verify the permission. Check the project folder security settings before retrying."
+  },
+  "zh": {
+    "title": "Windows 阻止了沙箱初始化",
+    "detail": "是否给当前 Windows 账号添加此项目文件夹的“取得所有权”权限？你已是所有者，但沙箱设置完整性标签还需要这项权限。权限会保留，仅限此文件夹，不更改所有者、父目录和子项权限。不会自动重跑命令。",
+    "allow": "授予此目录权限",
+    "cancel": "取消",
+    "ready": "已验证目录权限。请让 MOVO 重试刚才失败的命令。",
+    "failed": "未能验证目录权限，请检查项目文件夹的安全设置后再试。"
+  }
+}

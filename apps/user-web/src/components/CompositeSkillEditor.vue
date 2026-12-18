@@ -16,8 +16,7 @@ import {
   NSwitch,
   NTag,
 } from 'naive-ui'
-import { t, useLocale } from '../composables/i18n'
-import { browserSurfaceMessages } from '../locales/browserSurfaceMessages'
+import { t } from '../composables/i18n'
 import {
   type SiteProfile,
   type SiteProfileInput,
@@ -33,7 +32,6 @@ import {
   encodeCompositeSkill,
 } from '../api/compositeSkill'
 import LocatorEditor from './LocatorEditor.vue'
-import RecordingPanel from './RecordingPanel.vue'
 
 const props = defineProps<{
   skill: any | null     // null → create mode
@@ -41,7 +39,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits(['back', 'saved', 'remove'])
-const { locale } = useLocale()
 const name = ref<string>('')
 const description = ref<string>('')
 const isActive = ref<boolean>(true)
@@ -128,21 +125,6 @@ function setStepPrimaryLocator(step: CompositeStep, loc: Locator | undefined) {
     return
   }
   step.locators = { ...(step.locators || {}), primary: loc }
-}
-
-// ---- Recording (Line B)
-const showRecording = ref(false)
-function openRecording() { showRecording.value = true }
-function onRecordingDone(newSteps: CompositeStep[]) {
-  if (!newSteps?.length) { showRecording.value = false; return }
-  // Append recorded steps to the existing list. Blank trailing step
-  // (the default one from hydrateFromSkill) is replaced if empty.
-  if (steps.value.length === 1 && !steps.value[0].instruction.trim()) {
-    steps.value = [...newSteps]
-  } else {
-    steps.value = [...steps.value, ...newSteps]
-  }
-  showRecording.value = false
 }
 
 // ---- Steps
@@ -370,9 +352,6 @@ function requestRemove() {
                 <span>{{ t('composite.section.steps') }}</span>
                 <div class="flex items-center gap-3">
                   <span class="text-xs font-normal text-gray-400">{{ t('composite.section.steps_hint') }}</span>
-                  <n-button size="small" type="primary" ghost @click="openRecording">
-                    ● {{ browserSurfaceMessages['browser.record'][locale] }}
-                  </n-button>
                 </div>
               </div>
             </template>
@@ -482,23 +461,6 @@ function requestRemove() {
         </n-form>
       </div>
     </div>
-
-    <!-- Recording modal (Line B) -->
-    <n-modal
-      v-model:show="showRecording"
-      preset="card"
-      :title="t('recording.title')"
-      style="width: 860px"
-      :mask-closable="false"
-    >
-      <RecordingPanel
-        v-if="showRecording"
-        :user-id="props.userId"
-        :site-profile-id="steps[steps.length - 1]?.site_profile_id || ''"
-        @done="onRecordingDone"
-        @cancel="showRecording = false"
-      />
-    </n-modal>
 
     <!-- New site modal -->
     <n-modal

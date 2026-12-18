@@ -57,3 +57,15 @@ def test_cross_platform_runtime_context_is_safe_and_identifies_desktop_history()
     assert "dsh_workspace_id" not in sessions[0]
     assert "execution_location" not in sessions[1]
     assert db.agent_kernel_bindings.projection["model_instance_id"] == 1
+
+
+def test_workspace_free_native_chat_is_not_project_history() -> None:
+    db = _Db([{
+        "conversation_id": "native-chat", "execution_location": "desktop",
+        "preset_id": "askai-desktop-native", "source_workspace_id": None,
+    }])
+    sessions = [{"_id": "native-chat", "code_project": {"workspace_id": ""}}]
+    asyncio.run(attach_session_runtime_contexts(db, sessions, tenant_id="tenant-a", user_id="user-a"))
+    assert sessions[0]["execution_location"] == "desktop"
+    assert sessions[0]["runtime_preset_id"] == "askai-desktop-native"
+    assert "code_project" not in sessions[0]

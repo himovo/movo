@@ -1,0 +1,49 @@
+services:
+  neo4j:
+    image: ${MOVO_NEO4J_IMAGE:-neo4j:5.26.33-community}
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: neo4j/${MOVO_GRAPH_NEO4J_PASSWORD:?Set MOVO_GRAPH_NEO4J_PASSWORD}
+    volumes:
+      - neo4j-data:/data
+    ports:
+      - "127.0.0.1:${MOVO_NEO4J_BOLT_PORT:-7687}:7687"
+      - "127.0.0.1:${MOVO_NEO4J_BROWSER_PORT:-7474}:7474"
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "cypher-shell", "-u", "neo4j", "-p", "${MOVO_GRAPH_NEO4J_PASSWORD:?Set MOVO_GRAPH_NEO4J_PASSWORD}", "RETURN 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 40s
+
+  admin-api:
+    environment:
+      ASKAI_ADMIN_GRAPH_NEO4J_URI: bolt://neo4j:7687
+      ASKAI_ADMIN_GRAPH_NEO4J_USER: neo4j
+      ASKAI_ADMIN_GRAPH_NEO4J_PASSWORD: ${MOVO_GRAPH_NEO4J_PASSWORD:?Set MOVO_GRAPH_NEO4J_PASSWORD}
+    depends_on:
+      neo4j:
+        condition: service_healthy
+
+  document-api:
+    environment:
+      MOVO_DOC_PROCESSING_GRAPH_NEO4J_URI: bolt://neo4j:7687
+      MOVO_DOC_PROCESSING_GRAPH_NEO4J_USER: neo4j
+      MOVO_DOC_PROCESSING_GRAPH_NEO4J_PASSWORD: ${MOVO_GRAPH_NEO4J_PASSWORD:?Set MOVO_GRAPH_NEO4J_PASSWORD}
+    depends_on:
+      neo4j:
+        condition: service_healthy
+
+  document-worker:
+    environment:
+      MOVO_DOC_PROCESSING_GRAPH_NEO4J_URI: bolt://neo4j:7687
+      MOVO_DOC_PROCESSING_GRAPH_NEO4J_USER: neo4j
+      MOVO_DOC_PROCESSING_GRAPH_NEO4J_PASSWORD: ${MOVO_GRAPH_NEO4J_PASSWORD:?Set MOVO_GRAPH_NEO4J_PASSWORD}
+    depends_on:
+      neo4j:
+        condition: service_healthy
+
+volumes:
+  neo4j-data:

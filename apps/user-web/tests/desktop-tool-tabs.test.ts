@@ -1,3 +1,4 @@
+import './browser-tab-availability.test'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
 import { useDesktopToolTabs } from '../src/composables/desktop/useDesktopToolTabs'
@@ -42,4 +43,26 @@ const firstTerminal = workspace.tabs.value.find(tab => tab.title === '终端 1')
 workspace.close(firstTerminal.id)
 assert.equal(workspace.tabs.value.some(tab => tab.id === firstTerminal.id), false)
 
+workspace.openSide({ id: 'one', title: 'Branch 1' })
+const file = { type: 'html', filename: 'same.html', url: '', object_path: 'outputs/same.html' } as const
+workspace.openPreview(file, 'main')
+workspace.openPreview(file, 'one')
+assert.equal(workspace.activeTab.value?.resource?.previewSessionId, 'one')
+assert.equal(workspace.tabs.value.filter(tab => tab.title === file.filename).length, 2)
+workspace.close(workspace.active.value!)
+assert.equal(workspace.activeTab.value?.resource?.previewSessionId, 'main')
+workspace.close(workspace.active.value!)
+assert.equal(workspace.active.value, 'side:one')
+workspace.openSide({ id: 'two', title: 'Branch 2' })
+workspace.openSide({ id: 'one', title: 'Branch 1' })
+workspace.pruneUnavailable()
+assert.equal(workspace.active.value, 'side:one')
+assert.equal(workspace.tabs.value.filter(tab => tab.kind === 'side').length, 2)
+scope.value = 'chat-b'
+assert.equal(workspace.tabs.value.some(tab => tab.kind === 'side'), false)
+scope.value = 'chat-a'
+workspace.close('side:one')
+assert.equal(workspace.active.value, 'side:two')
+workspace.select('browser')
+assert.equal(workspace.activeKind.value, 'browser')
 console.log('desktop tool tabs tests passed')

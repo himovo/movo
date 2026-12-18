@@ -61,9 +61,14 @@ export function mergeEvidenceBundles(bundles: EvidenceBundleItem[]): EvidenceBun
     for (const source of bundle.sources || []) {
       if (!hasSourceContent(source) || isEmptyKbSource(source)) continue
       const key = sourceSignature(source)
-      if (seenSources.has(key)) continue
+      if (seenSources.has(key)) {
+        const existing = sources.find(item => sourceSignature(item) === key)!
+        existing.retrieval_channels = [...new Set([...(existing.retrieval_channels || []), ...(source.retrieval_channels || [])])]
+        if (source.citation_status === 'cited' || !existing.citation_status) existing.citation_status = source.citation_status
+        continue
+      }
       seenSources.add(key)
-      sources.push(source)
+      sources.push({ ...source })
     }
     for (const fact of bundle.confirmed_facts || []) {
       const text = String(fact || '').trim()

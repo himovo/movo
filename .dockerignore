@@ -27,3 +27,6 @@ backend/static/reports/
 backend/storage/*
 tmp/
 temp/
+
+# Desktop is built independently, never as part of server images.
+apps/desktop-electron/

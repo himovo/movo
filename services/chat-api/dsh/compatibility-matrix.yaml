@@ -1,7 +1,7 @@
 schema_version: movo.dsh-compatibility-matrix.v1
 active_release:
-  dsh_release_train: 0.2.2-rc.2
-  node_runtime: ">=24.9.0"
+  dsh_release_train: 0.3.0-rc.2
+  node_runtime: "^24.22.3 || >=26.13.1"
   host_protocol: askai.dsh-host.v1
   host_overlay: askai-dsh-host-v2
   execution_projection: askai.execution-v3
@@ -10,7 +10,7 @@ active_release:
     provider: "@deepseek-ai/dsh-session-persistence-jsonl"
     format: opaque-upstream
     resume_probe_required: true
-  required_presets: [askai-enterprise, code]
+  required_presets: [askai-enterprise, code, askai-desktop-native]
   code_model_tools: [read, write, edit, glob, grep, bash, skill, todo_write, subagent]
   code_capabilities:
     - read
@@ -28,7 +28,7 @@ active_release:
     - web_search
     - web_fetch
   required_host_modules:
-    - "@deepseek-ai/dsh-session"
+    - "@deepseek-ai/dsh-session-store"
     - "@deepseek-ai/dsh-session-persistence-jsonl"
     - "@deepseek-ai/dsh-sandbox-local"
     - "@deepseek-ai/dsh-sandbox-policy"
@@ -40,19 +40,26 @@ active_release:
     - "@deepseek-ai/dsh-host-plugin-inventory"
 
 supported_releases:
-  - dsh_release_train: 0.2.2-rc.2
-    node_runtime: ">=24.9.0"
+  - dsh_release_train: 0.3.0-rc.2
+    node_runtime: "^24.22.3 || >=26.13.1"
     host_protocol: askai.dsh-host.v1
     host_overlay: askai-dsh-host-v2
     old_session_resume: verified
     status: production
+  - dsh_release_train: 0.2.2-rc.2
+    source_ref: 5cfac51e6d9826dd64188b89ee52f788b563e6d6
+    node_runtime: ">=24.9.0"
+    host_protocol: askai.dsh-host.v1
+    host_overlay: askai-dsh-host-v2
+    old_session_resume: verified
+    status: rollback
   - dsh_release_train: 0.2.1-alpha.1
     source_ref: 89c58e78147ed54fd6f1f63d2a9c7ab078373b36
     node_runtime: "^22.19.0 || >=24.0.0"
     host_protocol: askai.dsh-host.v1
     host_overlay: askai-dsh-host-v2
     old_session_resume: verified
-    status: rollback
+    status: legacy
   - dsh_release_train: 0.1.6-alpha.1
     source_ref: 85bd7eb720bb43c645a9e91135bffd35437eb4cc
     node_runtime: "^22.19.0 || >=24.0.0"

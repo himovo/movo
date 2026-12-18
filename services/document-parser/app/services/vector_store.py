@@ -111,6 +111,39 @@ class WeaviateVectorStore:
                     continue
         return 0
 
+    def delete_chunk_ids(self, *, main_id: str, document_id: str, chunk_ids: list[str]) -> int:
+        deleted = 0
+        for chunk_id in chunk_ids:
+            object_id = _stable_uuid(main_id, document_id, chunk_id)
+            self._request_json("DELETE", f"/v1/objects/{self.collection}/{object_id}", allow_404=True)
+            deleted += 1
+        return deleted
+
+    def delete_obsolete_chunks(self, *, main_id: str, document_id: str, active_generation_id: str) -> int:
+        if not active_generation_id:
+            return 0
+        schema = self._request_json("GET", f"/v1/schema/{self.collection}", allow_404=True)
+        if not schema:
+            return 0
+        where = _graphql_value({"operator": "And", "operands": [
+            {"path": ["mainId"], "operator": "Equal", "valueText": main_id},
+            {"path": ["documentId"], "operator": "Equal", "valueText": document_id},
+        ]})
+        offset = 0
+        stale: list[str] = []
+        while True:
+            query = {"query": f"{{ Get {{ {self.collection}(where: {where}, limit: 500, offset: {offset}) {{ chunkId }} }} }}"}
+            body = self._request_json("POST", "/v1/graphql", query)
+            if isinstance(body, dict) and body.get("errors"):
+                raise VectorStoreError(f"Weaviate cleanup query failed: {body['errors']}")
+            rows = (((body.get("data") or {}).get("Get") or {}).get(self.collection) or [])
+            stale.extend(str(row.get("chunkId") or "") for row in rows
+                         if not str(row.get("chunkId") or "").startswith(f"g_{active_generation_id}_"))
+            if len(rows) < 500:
+                break
+            offset += len(rows)
+        return self.delete_chunk_ids(main_id=main_id, document_id=document_id, chunk_ids=stale)
+
     def upsert_chunks(self, chunks: list[dict[str, Any]], vectors: list[list[float]]) -> int:
         if len(chunks) != len(vectors):
             raise VectorStoreError("chunk 数量和向量数量不一致")
@@ -144,7 +177,8 @@ class WeaviateVectorStore:
         body = self._request_json("POST", "/v1/batch/objects", {"objects": objects})
         errors = [item for item in body if isinstance(item, dict) and item.get("result", {}).get("errors")] if isinstance(body, list) else []
         if errors:
-            raise VectorStoreError(f"Weaviate batch upsert failed: {errors[:1]}")
+            from app.services.vector_errors import batch_error_message
+            raise VectorStoreError(batch_error_message(errors))
         return len(objects)
 
     def search(
@@ -164,7 +198,10 @@ class WeaviateVectorStore:
             where_operands.append({"path": ["knowledgeBaseId"], "operator": "Equal", "valueText": knowledge_base_id})
         where = {"operator": "And", "operands": where_operands}
         fields = "mainId knowledgeBaseId documentId chunkId chunkStage text contextualText titlePath pageNo contentType sourceChunkIds ordinal _additional { distance score }"
-        if mode == "hybrid":
+        if mode == "keyword":
+            bm25 = _graphql_value({"query": query, "properties": ["text", "contextualText"]})
+            selector = f'bm25: {bm25}'
+        elif mode == "hybrid":
             hybrid = _graphql_value({"query": query, "vector": query_vector, "alpha": 0.7})
             selector = f'hybrid: {hybrid}'
         else:

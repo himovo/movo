@@ -1,6 +1,7 @@
 <template>
   <div class="page-stack traffic-page">
-    <div class="metrics-row">
+    <n-button v-if="loadFailed" @click="reload">{{ t('legacy.request_failed') }} · {{ t('legacy.refresh') }}</n-button>
+    <div v-show="!loadFailed" class="metrics-row">
       <n-card v-for="item in metricCards" :key="item.key" class="metric-card" :bordered="false" size="small">
         <div class="metric-main">
           <span class="metric-icon" :class="`metric-icon-${item.key}`" v-html="item.icon"></span>
@@ -13,7 +14,7 @@
       </n-card>
     </div>
 
-    <n-card class="list-card shell-card" :bordered="false" size="large">
+    <n-card v-show="!loadFailed" class="list-card shell-card" :bordered="false" size="large">
       <div class="list-filter-row">
         <div class="filter-toolbar">
           <n-space align="center" :size="10" class="filter-left">
@@ -35,7 +36,7 @@
             :columns="columns"
             :data="users"
             :bordered="false"
-            :pagination="pagination"
+            remote :pagination="pagination" @update:page="changePage"
           />
         </n-spin>
       </div>
@@ -175,6 +176,7 @@ const message = useMessage();
 const route = useRoute();
 const router = useRouter();
 const loading = ref(false);
+const loadFailed = ref(false);
 const savingPolicy = ref(false);
 const savingUser = ref(false);
 const settingsVisible = ref(false);
@@ -342,7 +344,12 @@ const columns: DataTableColumns<UserAllocationItem> = [
   },
 ];
 
-const pagination = { pageSize: 12 };
+const pagination = reactive({ pageSize: 12, page: 1, itemCount: 0 });
+let sequence = 0;
+function changePage(page: number) {
+  pagination.page = page;
+  void reload();
+}
 
 function syncForms() {
   if (!overview.value) return;
@@ -351,17 +358,23 @@ function syncForms() {
 }
 
 async function reload() {
+  const seq = ++sequence;
   loading.value = true;
   try {
     const [nextOverview, nextUsers] = await Promise.all([
       fetchTrafficAllocationOverview(),
-      fetchUserAllocations({ keyword: filters.keyword }),
+      fetchUserAllocations({ page: pagination.page, pageSize: pagination.pageSize, keyword: filters.keyword }),
     ]);
+    if (seq !== sequence) return;
     overview.value = nextOverview;
-    users.value = nextUsers;
+    users.value = nextUsers.items;
+    pagination.itemCount = nextUsers.total;
     syncForms();
+    loadFailed.value = false;
+  } catch {
+    if (seq === sequence) loadFailed.value = true;
   } finally {
-    loading.value = false;
+    if (seq === sequence) loading.value = false;
   }
 }
 
@@ -455,7 +468,11 @@ async function loadLogs() {
   }
 }
 
-watch(() => filters.keyword, () => reload());
+watch(() => filters.keyword, (_, __, cleanup) => {
+  sequence++;
+  const timer = window.setTimeout(() => changePage(1), 250);
+  cleanup(() => window.clearTimeout(timer));
+});
 watch(
   () => route.query.open,
   () => consumeOpenQuotaQuery(),

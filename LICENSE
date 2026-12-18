@@ -1,30 +1,37 @@
-# MOVO Community License
+# MOVO Community License, Version 1.0
 
-MOVO is made available under the Apache License, Version 2.0, subject to the
-additional conditions below. If an additional condition conflicts with the
-Apache License, the additional condition controls for MOVO.
+MOVO is made available by 北京果然智汇科技有限公司 (Beijing Guoran Zhihui
+Technology Co., Ltd.) and its affiliates ("MOVO" or "Licensor") under the
+Apache License, Version 2.0, subject to the additional conditions below. If an
+additional condition conflicts with the Apache License, the additional
+condition controls for MOVO.
 
 ## Additional conditions
 
 1. Commercial use is permitted, including internal enterprise deployment,
    secondary development, delivery as part of an enterprise solution, and use
    as a backend for another application. A separate written commercial license
-   from MOVO is required for either of the following uses:
+   from MOVO is required for any of the following uses:
 
-   a. **Multi-tenant SaaS.** You may not use MOVO or a derivative work to
-      provide a hosted multi-tenant software-as-a-service offering to third
-      parties. For this condition, a tenant is an organization or workspace
-      whose data and configuration are logically separated from those of other
-      organizations or workspaces in the same hosted service. Separate
-      single-tenant deployments operated for different customers are not a
-      multi-tenant service under this definition.
+   a. **Multi-tenant SaaS and managed hosting.** You may not use MOVO or a
+      derivative work to provide a hosted multi-tenant software-as-a-service
+      offering, or a commercial managed hosting service operated on your own
+      infrastructure for multiple third-party customers. For this condition, a
+      tenant is an organization or workspace whose data and configuration are
+      logically separated from those of other organizations or workspaces in
+      the same hosted service. Separate single-tenant deployments delivered
+      into each customer's own environment are permitted under this license.
 
-   b. **Logo and copyright notices.** When using or distributing the MOVO
-      frontends, you may not remove, obscure, replace, or modify the MOVO logo
-      or MOVO copyright notices. The frontends are the source under
-      `apps/user-web/` and `apps/admin-web/`, and the container images built
-      from those directories. This condition does not apply to uses that do
-      not include either frontend.
+   b. **Logo, copyright notices, and MOVO name in Agents.** Without a separate
+      written commercial license from MOVO, you may not remove, obscure,
+      replace, or modify:
+      (i) the MOVO logo, application icons, or MOVO copyright notices in the
+      MOVO frontends (`apps/user-web/`, `apps/admin-web/`, and
+      `apps/desktop-electron/`, including desktop application packages and
+      container images built from those directories); or
+      (ii) the "MOVO" name and brand identity in the Agents (including Agent
+      names, personas, system-level identity references, and user-facing
+      displays of the MOVO name).
 
    c. **OEM, white-label, and rebranded platform sales.** Without a separate
       written commercial license from MOVO, you may not offer, license, or sell

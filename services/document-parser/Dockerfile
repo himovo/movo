@@ -45,8 +45,13 @@ RUN if [ "${INSTALL_SYSTEM_DEPS_AT_BUILD}" = "true" ]; then \
             ca-certificates \
             curl \
             fontconfig \
+            poppler-utils \
             fonts-wqy-zenhei \
             fonts-noto-cjk \
+            fonts-liberation2 \
+            fonts-crosextra-carlito \
+            fonts-crosextra-caladea \
+            fonts-dejavu-core \
             libgl1 \
             libglib2.0-0 \
             libgomp1 \
@@ -58,6 +63,11 @@ RUN if [ "${INSTALL_SYSTEM_DEPS_AT_BUILD}" = "true" ]; then \
     else \
         echo "Skip apt system dependencies in build stage (INSTALL_SYSTEM_DEPS_AT_BUILD=false)"; \
     fi
+
+COPY fonts/60-movo-office-fallbacks.conf /etc/fonts/conf.d/60-movo-office-fallbacks.conf
+RUN fc-cache -f \
+    && python /tmp/document-parser-scripts/verify_office_fonts.py \
+    && python /tmp/document-parser-scripts/verify_office_preview.py
 
 COPY requirements.txt /tmp/requirements.txt
 COPY requirements-docling.txt /tmp/requirements-docling.txt

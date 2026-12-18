@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 _MESSAGES = {
+    "service_unavailable": {
+        "zh": "外部知识库服务暂时无法连接，请联系管理员检查配置；这不代表知识库没有相关内容。",
+        "en": "The external knowledge service cannot be reached. Ask an administrator to check its configuration; this does not mean it has no relevant content.",
+    },
     "call_failed": {"zh": "外部知识库调用失败", "en": "External knowledge base call failed"},
     "answer_missing": {
         "zh": "外部知识库未返回映射的答案字段，请检查知识库配置",

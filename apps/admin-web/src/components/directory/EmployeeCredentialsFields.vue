@@ -4,7 +4,7 @@ import { t } from '@/composables/i18n';
 
 const props = defineProps<{
   mode: 'create' | 'edit';
-  source: 'local' | 'dingtalk' | 'wecom' | 'feishu';
+  source: string;
 }>();
 
 const loginName = defineModel<string>('loginName', { required: true });

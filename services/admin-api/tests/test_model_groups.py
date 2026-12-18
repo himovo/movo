@@ -42,10 +42,13 @@ def test_grouped_model_create_stores_no_duplicate_credential(monkeypatch) -> Non
 
     result = asyncio.run(models.post_model_instance(
         models.ModelInstancePayload(providerId=str(provider_id), groupId=str(group_id),
-                                    displayName="Text", modelName="gpt-example", apiKey="unexpected"),
+                                    displayName="Text", modelName="gpt-example", apiKey="unexpected",
+                                    reasoning={"preset": "reasoning_effort", "level": "low"}),
         {"main_id": "tenant"},
     ))
 
+    assert saved["reasoning"]["body"] == {"reasoning_effort": "low"}
+    assert result["reasoning"] == {"preset": "reasoning_effort", "level": "low"}
     assert saved["group_id"] == str(group_id)
     assert saved["base_url"] == ""
     assert saved["api_key"] == ""

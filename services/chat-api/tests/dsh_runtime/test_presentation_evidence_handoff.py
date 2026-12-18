@@ -31,68 +31,33 @@ def _context(**turn_context) -> CapabilityExecutionContext:
     )
 
 
-def test_knowledge_search_produces_execution_evidence_only_when_items_exist(monkeypatch) -> None:
-    async def answer(**kwargs):
-        return {
-            "ok": True, "answer": "AskBot supports enterprise knowledge retrieval.",
-            "retrievedCount": 3, "usedCount": 1,
-            "usedChunks": [{
-                "documentId": "doc-a", "chunkId": "chunk-a",
-                "text": "AskBot supports enterprise knowledge retrieval.",
-                "titlePath": ["AskBot product guide", "Knowledge"], "pageNo": 3, "score": 0.92,
-            }],
-        }
-
-    monkeypatch.setattr(adapters.internal_knowledge_qa_service, "answer", answer)
-    result = asyncio.run(adapters.knowledge_search(
-        {"query": "AskBot knowledge"},
-        _context(knowledge_base_ids=["kb-a"]),
-    ))
-
-    bundle = result["_execution_evidence_bundle"]
-    assert bundle["tools_used"] == ["knowledge_search"]
-    assert bundle["results"][0]["title"] == "内部知识：AskBot product guide / Knowledge"
-    assert bundle["results"][0]["content"].startswith("AskBot supports")
-    assert bundle["results"][0]["meta"]["document_id"] == "doc-a"
-    # Knowledge chunks are presented as openable document sources while their
-    # source_name still identifies the internal knowledge repository.
-    assert result["evidence_bundle"]["sources"][0]["source_type"] == "document"
-
-    async def empty(**kwargs):
-        return {"ok": True, "answer": "", "retrievedCount": 0, "usedCount": 0, "usedChunks": []}
-
-    monkeypatch.setattr(adapters.internal_knowledge_qa_service, "answer", empty)
-    empty_result = asyncio.run(adapters.knowledge_search(
-        {"query": "missing"}, _context(),
-    ))
-    assert "_execution_evidence_bundle" not in empty_result
-
-
-def test_knowledge_search_projects_only_chunks_used_by_final_answer(monkeypatch) -> None:
-    async def answer(**kwargs):
-        return {
-            "ok": True, "answer": "Token 是智能服务的计量和定价单位。",
-            "retrievedCount": 2, "usedCount": 1,
-            "usedChunks": [{
-                "documentId": "token-report", "chunkId": "token-1",
-                "text": "Token 是智能服务的计量和定价单位。",
-                "titlePath": ["Token 经济报告"], "score": 0.7176740400350329,
-            }],
-        }
-
-    monkeypatch.setattr(adapters.internal_knowledge_qa_service, "answer", answer)
-    result = asyncio.run(adapters.knowledge_search(
-        {"query": "Token 经济是什么"},
-        _context(),
-    ))
-
-    assert len(result["items"]) == 1
-    assert result["retrievedCount"] == 2
-    assert result["usedCount"] == 1
-    assert result["evidence_available"] is True
-    assert len(result["_execution_evidence_bundle"]["results"]) == 1
-    assert result["_execution_evidence_bundle"]["results"][0]["title"] == "内部知识：Token 经济报告"
-    assert [source["title"] for source in result["evidence_bundle"]["sources"]] == ["内部知识：Token 经济报告"]
+def test_knowledge_search_hands_original_evidence_to_deliverables(monkeypatch):
+    from importlib import import_module
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    search = import_module('app.enterprise_capabilities.knowledge.unified_search')
+    settings = SimpleNamespace(find_one=AsyncMock(return_value={'config': {}}))
+    monkeypatch.setattr(search, 'get_db', lambda: SimpleNamespace(knowledge_document_settings=settings))
+    original = AsyncMock(return_value={'items': [{
+        'documentId': 'doc-a', 'chunkId': 'raw-a', 'generationId': 'v1', 'chunkStage': 'raw',
+        'text': 'The platform provides knowledge retrieval.', 'matchedBy': ['original'],
+        'metadata': {'document_title': 'Product guide'},
+    }]})
+    monkeypatch.setattr(search, 'original_search', original)
+    result = asyncio.run(adapters.knowledge_search({'query': 'platform modules'}, _context()))
+    bundle = result['_execution_evidence_bundle']
+    assert bundle['tools_used'] == ['knowledge_search']
+    assert bundle['results'][0]['content'].startswith('The platform')
+    assert bundle['results'][0]['meta']['document_id'] == 'doc-a'
+    from urllib.parse import quote
+    source = bundle['sources'][0]
+    assert source['source_type'] == 'document'
+    assert result['items'][0]['citation_link'] == '#knowledge-source=' + quote(source['citation_id'], safe='')
+    assert 'evidence_bundle' not in result
+    assert result['answer'] == ''
+    original.return_value = {'items': []}
+    result = asyncio.run(adapters.knowledge_search({'query': 'missing'}, _context()))
+    assert '_execution_evidence_bundle' not in result
 
 
 def test_document_parse_produces_bounded_authenticated_document_evidence(monkeypatch) -> None:

@@ -8,7 +8,7 @@
     @click.stop="emit('retry')"
   >
     <span class="status-icon-box" v-html="state.icon"></span>
-    <span class="status-label">{{ state.label }}</span>
+    <span class="status-label">{{ displayLabel }}</span>
     <span class="retry-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-15.3-6.4" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 15.3 6.4" /><path d="M21 21v-5h-5" /></svg>
     </span>
@@ -17,7 +17,7 @@
     <!-- SVG icon -->
     <span class="status-icon-box" v-html="state.icon"></span>
     <!-- Status text -->
-    <span class="status-label">{{ state.label }}</span>
+    <span class="status-label">{{ displayLabel }}</span>
   </div>
 </template>
 
@@ -37,6 +37,15 @@ const emit = defineEmits<{
 }>();
 
 const { activeTheme } = useTheme();
+const upgradeLabel = computed(() => {
+  const labels: Record<string, string> = {
+    rebuilding: 'knowledgeRag.rebuilding',
+    rebuild_failed: 'knowledgeRag.rebuildFailed',
+  };
+  const key = labels[props.row.upgradeStatus];
+  return key ? t(key) : '';
+});
+const displayLabel = computed(() => upgradeLabel.value || state.value.label);
 const displayColor = computed(() => {
   if (activeTheme.value !== 'dark') return state.value.color;
   const color = state.value.color.toLowerCase();

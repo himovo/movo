@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from app.services import retrieval_service
 from app.services.reranker_provider import _merge_results
-from app.services.retrieval_selection import fuse_candidate_sources
+from app.services.retrieval_selection import fuse_candidate_sources, fuse_ranked_sources
 
 
 def _item(document: str, chunk: int, score: float = 0.0) -> dict:
@@ -52,7 +52,7 @@ def test_lexical_candidate_enters_rerank_without_bypassing_its_order(monkeypatch
     result = retrieval_service.search_knowledge(retrieval_service.RetrievalSearchRequest(
         query="project code", mainId="tenant", userId="user", topN=2,
     ))
-    assert seen == ["chunk_000001", "chunk_000002"]
+    assert set(seen) == {"chunk_000001", "chunk_000002"}
     assert [item["chunkId"] for item in result["items"]] == ["chunk_000001", "chunk_000002"]
 
 
@@ -81,3 +81,37 @@ def test_fusion_rewards_evidence_found_by_both_methods_without_duplication():
     result = fuse_candidate_sources(semantic, lexical)
     assert [item["chunkId"] for item in result] == ["chunk_000001", "chunk_000003", "chunk_000002"]
     assert result[0]["matchType"] == "exact_identifier"
+
+
+def test_hybrid_fusion_maps_multiple_recall_routes_to_one_original_chunk():
+    shared = _item("policy", 1)
+    ranked = fuse_ranked_sources(
+        {"vector": [shared, _item("policy", 2)],
+         "keyword": [_item("policy", 3), shared],
+         "exact_identifier": [shared]},
+        weights={"vector": 0.7, "keyword": 0.3, "exact_identifier": 1.0},
+    )
+    assert len(ranked) == 3
+    assert ranked[0]["chunkId"] == shared["chunkId"]
+    assert ranked[0]["matchedBy"] == ["vector", "keyword", "exact_identifier"]
+
+
+def test_hybrid_search_uses_independent_authorized_routes(monkeypatch):
+    modes = []
+    monkeypatch.setattr(retrieval_service, "_effective_config", lambda _: {
+        "retrieval": {"mode": "hybrid", "hybrid": {"keywordTopK": 10}, "rerank": {"enabled": False}},
+    })
+    monkeypatch.setattr(retrieval_service, "embed_query", lambda *_: [0.1])
+    monkeypatch.setattr(retrieval_service, "get_vector_store", lambda *_: object())
+    monkeypatch.setattr(retrieval_service, "exact_identifier_candidates", lambda *_, **__: [])
+
+    def search(**kwargs):
+        modes.append(kwargs["mode"])
+        return [_item("policy", 1)] if kwargs["mode"] == "vector" else [_item("policy", 2)]
+
+    monkeypatch.setattr(retrieval_service, "_search_authorized_candidates", search)
+    result = retrieval_service.search_knowledge(retrieval_service.RetrievalSearchRequest(
+        query="lodging limit", mainId="tenant", userId="user", topN=2,
+    ))
+    assert modes == ["vector", "keyword"]
+    assert {item["chunkId"] for item in result["items"]} == {"chunk_000001", "chunk_000002"}

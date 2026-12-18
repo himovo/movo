@@ -6,12 +6,7 @@ export type AssistantContentTarget = {
 
 /**
  * Commit only classified final-answer text to the answer body.
- *
- * Native provisional deltas remain in ExecutionStoreV3, where they are
- * rendered in their stable event-order position. Once DSH classifies the
- * message, the same item either becomes Timeline commentary in place or is
- * committed here as the final answer. This avoids re-parenting visible text
- * between the answer body and Timeline during a tool loop.
+ * Live previews read the execution store until classification.
  */
 export function applyAssistantContentEvent(
   message: AssistantContentTarget,

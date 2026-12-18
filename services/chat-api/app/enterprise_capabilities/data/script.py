@@ -70,6 +70,12 @@ async def run_script(arguments: dict[str, Any], context: CapabilityExecutionCont
         skill_id=str(context.turn_context.get("selected_skill_id") or ""),
         tenant_id=context.tenant_id, user_id=context.user_id,
     )
+    requested = context.turn_context.get("_requested_environment")
+    if requested and requested.startswith("skill:") and bundle is None:
+        raise ValueError("Selected Skill has no executable package. Use environment=default for ordinary code.")
+    expected = context.turn_context.get("_expected_bundle_digest")
+    if expected and (bundle is None or bundle.digest != expected):
+        raise ValueError("Skill package changed since authorization. Refresh the Runtime Profile.")
     conversation_key = bind_script_task(
         context.message_id, context.tenant_id, context.user_id, context.conversation_id,
     )
@@ -77,7 +83,7 @@ async def run_script(arguments: dict[str, Any], context: CapabilityExecutionCont
     async for event, produced in ScriptPluginExecutor().execute(
         runtime=None, task_id=context.message_id, run_id=context.action_id,
         node=node, inputs=inputs,
-        skills={"_movo_selected_skill_bundle": bundle,
+        skills={"_movo_selected_skill_bundle": bundle, "_requested_environment": requested,
                 "_movo_execution_permit": str(context.turn_context.get("_execution_permit") or "")},
     ):
         if isinstance(produced, dict):

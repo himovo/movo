@@ -39,6 +39,7 @@ def _serialize_project(doc: dict) -> dict:
         "worktree": bool(doc.get("worktree")),
         "created_at": doc.get("created_at"),
         "updated_at": doc.get("updated_at"),
+        **({"removed": True} if doc.get("removed") else {}),
     }
 
 
@@ -58,7 +59,7 @@ async def create_desktop_project(
     await get_db().desktop_projects.update_one(
         scope,
         {
-            "$set": {"title": payload.title.strip(), "worktree": payload.worktree, "updated_at": now},
+            "$set": {"title": payload.title.strip(), "worktree": payload.worktree, "updated_at": now, "removed": False},
             "$setOnInsert": {"created_at": now},
         },
         upsert=True,
@@ -72,3 +73,16 @@ async def list_desktop_projects(authorization: str | None = Header(default=None)
     main_id, user_id = await _identity(authorization)
     cursor = get_db().desktop_projects.find({"main_id": main_id, "user_id": user_id}).sort("updated_at", -1)
     return ApiResponse(data=[_serialize_project(item) async for item in cursor])
+
+
+@router.delete("/projects/{workspace_id}", response_model=ApiResponse)
+async def remove_desktop_project(workspace_id: str, authorization: str | None = Header(default=None)):
+    main_id, user_id = await _identity(authorization)
+    now = datetime.utcnow()
+    # Keep a tombstone so historical sessions cannot recreate the sidebar entry.
+    await get_db().desktop_projects.update_one(
+        {"main_id": main_id, "user_id": user_id, "workspace_id": workspace_id},
+        {"$set": {"removed": True, "updated_at": now}, "$setOnInsert": {"created_at": now}},
+        upsert=True,
+    )
+    return ApiResponse(data={"removed": True})

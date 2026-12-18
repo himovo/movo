@@ -11,7 +11,7 @@ class TokenUsageRepository:
         self._coll = db.token_usage_logs
 
     async def insert(self, record: TokenUsageRecord) -> None:
-        await self._coll.insert_one(record.model_dump())
+        await self._coll.insert_one(dict(record.model_dump(), settlement_pending=True, settlement_due=datetime.utcnow()))
 
     async def mark_push_result(self, request_id: str, *, status: str, error: str = "") -> None:
         await self._coll.update_one(

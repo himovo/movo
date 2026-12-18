@@ -4,7 +4,7 @@ import AssistantMarkdownTree from './AssistantMarkdownTree'
 import { copyTextToClipboard } from '../../utils/copyTextToClipboard'
 import { t } from '../../composables/i18n'
 
-const props = withDefaults(defineProps<{ content: string; compact?: boolean; fileReferences?: boolean; artifactPaths?: Record<string, string> }>(), {
+const props = withDefaults(defineProps<{ content: string; streaming?: boolean; compact?: boolean; fileReferences?: boolean; artifactPaths?: Record<string, string> }>(), {
   compact: true,
   fileReferences: false,
 })
@@ -12,6 +12,7 @@ const emit = defineEmits<{
   (event: 'open-file', path: string): void
   (event: 'download-artifact', path: string): void
   (event: 'image-preview', payload: { src: string; alt: string }): void
+  (event: 'open-citation', reference: string): void
 }>()
 
 const message = useMessage()
@@ -20,6 +21,12 @@ function fileReference(target: EventTarget | null): HTMLElement | null {
   return target instanceof Element ? target.closest<HTMLElement>('[data-workspace-file]') : null
 }
 async function handleClick(event: Event) {
+  const citation = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-knowledge-citation]') : null
+  if (citation?.dataset.knowledgeCitation) {
+    event.preventDefault()
+    emit('open-citation', citation.dataset.knowledgeCitation)
+    return
+  }
   const artifact = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-artifact-path]') : null
   if (artifact?.dataset.artifactPath) {
     event.preventDefault()
@@ -79,6 +86,7 @@ function openFileByKeyboard(event: KeyboardEvent) {
   >
     <AssistantMarkdownTree
       :content="props.content"
+      :streaming="props.streaming"
       :file-references="props.fileReferences"
       :artifact-paths="props.artifactPaths || {}"
     />

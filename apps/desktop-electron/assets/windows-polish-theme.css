@@ -1,0 +1,222 @@
+/* Windows-only visual finish. Shared geometry; separate light/dark color tokens.
+   System theme still controls MOVO's theme-dark class and all user settings. */
+html:not(.theme-dark) {
+  --win-sidebar: #edf3f9;
+  --win-header: #f7faff;
+  --win-canvas: #f3f7fc;
+  --win-glow: #ffffff;
+  --win-surface: #ffffff;
+  --win-surface-raised: #f8faff;
+  --win-border: #d9e3f0;
+  --win-ink: #172a47;
+  --win-muted: #52677f;
+  --win-selected: #e5efff;
+  --win-accent: #175bb8;
+  --win-primary: #215fbe;
+  --win-primary-ink: #ffffff;
+}
+
+html.theme-dark {
+  --win-sidebar: #0c1728;
+  --win-header: #101b2e;
+  --win-canvas: #101827;
+  --win-glow: #1a2c46;
+  --win-surface: #172338;
+  --win-surface-raised: #1d2d45;
+  --win-border: #30425c;
+  --win-ink: #f2f6ff;
+  --win-muted: #adbed3;
+  --win-selected: #213d60;
+  --win-accent: #9ec5ff;
+  --win-primary: #28599a;
+  --win-primary-ink: #f4f8ff;
+}
+
+/* Use hinted Windows UI fonts at fractional display scales. Keep Chromium's
+   native text rasterization; forcing grayscale font smoothing can look softer. */
+html,
+.app-shell--desktop,
+.desktop-window-chrome {
+  font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif !important;
+}
+
+html .app-shell--desktop > .app-sidebar,
+html.theme-dark .desktop-window-chrome__sidebar,
+html:not(.theme-dark) .desktop-window-chrome__sidebar {
+  background: var(--win-sidebar) !important;
+  border-color: var(--win-border) !important;
+}
+
+html.theme-dark .desktop-window-chrome__content,
+html:not(.theme-dark) .desktop-window-chrome__content {
+  background: var(--win-header) !important;
+  border-color: var(--win-border) !important;
+}
+
+html.theme-dark .desktop-window-chrome__brand,
+html.theme-dark .desktop-window-chrome__title,
+html:not(.theme-dark) .desktop-window-chrome__brand,
+html:not(.theme-dark) .desktop-window-chrome__title {
+  color: var(--win-ink) !important;
+  font-weight: 600 !important;
+}
+
+html .app-shell--desktop .browser-workspace {
+  background: radial-gradient(ellipse 74% 62% at 57% 36%, var(--win-glow), var(--win-canvas) 88%) !important;
+}
+
+/* Make the empty conversation feel intentional without changing the web app's
+   markup or the Mac renderer. */
+.app-shell--desktop .max-w-4xl > .mb-6.text-center {
+  color: var(--win-ink) !important;
+  font-size: clamp(28px, 2.4vw, 34px) !important;
+  font-weight: 600 !important;
+  letter-spacing: normal !important;
+  line-height: 1.3 !important;
+  margin-bottom: 28px !important;
+}
+
+.app-shell--desktop .composer-card {
+  background: var(--win-surface) !important;
+  border-color: var(--win-border) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 16px 44px rgba(24, 52, 90, 0.11), 0 3px 10px rgba(24, 52, 90, 0.05) !important;
+}
+
+html.theme-dark .app-shell--desktop .composer-card {
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.26), 0 0 0 1px rgba(93, 137, 193, 0.08) !important;
+}
+
+.app-shell--desktop .composer-card:focus-within {
+  border-color: #4c8ce7 !important;
+  box-shadow: 0 0 0 3px rgba(70, 131, 224, 0.14), 0 18px 46px rgba(18, 45, 84, 0.12) !important;
+}
+
+.app-shell--desktop .code-draft-context {
+  background: var(--win-surface-raised) !important;
+  border-color: var(--win-border) !important;
+  border-radius: 20px 20px 0 0 !important;
+}
+
+.app-shell--desktop .composer-context-slot:not(:empty) + .composer-card {
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
+}
+
+.app-shell--desktop .composer-card textarea {
+  font-size: 15px !important;
+  line-height: 1.65 !important;
+}
+
+.app-shell--desktop .composer-card textarea::placeholder {
+  color: var(--win-muted) !important;
+  opacity: 1 !important;
+}
+
+html .app-shell--desktop .prompt-guide-tab {
+  min-height: 42px !important;
+  border-color: var(--win-border) !important;
+  background: var(--win-surface-raised) !important;
+  color: var(--win-muted) !important;
+  box-shadow: 0 2px 8px rgba(23, 49, 83, 0.045) !important;
+}
+
+html .app-shell--desktop .prompt-guide-tab:hover,
+html .app-shell--desktop .prompt-guide-tab:focus-visible,
+html .app-shell--desktop .prompt-guide-tab.is-active {
+  color: var(--win-accent) !important;
+  border-color: #5c93e2 !important;
+  background: var(--win-selected) !important;
+}
+
+.app-shell--desktop .app-sidebar [class*="text-[10px]"] {
+  font-size: 12px !important;
+  letter-spacing: 0.04em !important;
+}
+
+.app-shell--desktop .app-sidebar [class*="uppercase"][class*="text-gray-400"] {
+  color: var(--win-muted) !important;
+}
+
+.app-shell--desktop .app-sidebar > .space-y-0\.5:first-of-type {
+  margin: 8px 10px 6px !important;
+  padding: 2px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.app-shell--desktop .app-sidebar > .space-y-0\.5:first-of-type > button {
+  min-height: 44px !important;
+  padding-left: 12px !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  color: var(--win-muted) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.app-shell--desktop .app-sidebar > .space-y-0\.5:first-of-type > button:first-child {
+  color: var(--win-ink) !important;
+}
+
+.app-shell--desktop .app-sidebar > .space-y-0\.5:first-of-type > button > span:first-child {
+  color: var(--win-muted) !important;
+}
+
+.app-shell--desktop .app-sidebar > .space-y-0\.5:first-of-type > button:hover {
+  background: var(--win-selected) !important;
+  color: var(--win-accent) !important;
+}
+
+.app-shell--desktop .app-sidebar > .space-y-0\.5:first-of-type > button:hover > span:first-child {
+  color: var(--win-accent) !important;
+}
+
+.app-shell--desktop .app-sidebar > .space-y-0\.5:first-of-type > button.bg-white {
+  background: var(--win-selected) !important;
+  color: var(--win-accent) !important;
+}
+
+.app-shell--desktop .app-sidebar [role="button"].bg-white,
+.app-shell--desktop .app-sidebar button.bg-white {
+  background: var(--win-selected) !important;
+  color: var(--win-accent) !important;
+  border-color: var(--win-border) !important;
+}
+
+.app-shell--desktop .app-sidebar [role="button"],
+.app-shell--desktop .app-sidebar button {
+  transition: background-color 180ms ease, color 180ms ease !important;
+}
+
+.app-shell--desktop .skills-page .shell-card,
+.app-shell--desktop .skills-page .metric-card,
+.app-shell--desktop .skills-page .skill-card,
+.app-shell--desktop .tools-page .shell-card,
+.app-shell--desktop .tools-page .metric-card,
+.app-shell--desktop .tools-page .tool-card,
+.app-shell--desktop .knowledge-page .content,
+.app-shell--desktop .knowledge-page .directories {
+  border-color: var(--win-border) !important;
+  box-shadow: 0 5px 20px rgba(22, 45, 79, 0.055) !important;
+}
+
+.app-shell--desktop :is(button, [role="button"], textarea):focus-visible {
+  outline: 2px solid #4c8ce7 !important;
+  outline-offset: 2px !important;
+}
+
+/* The composer card already provides a visible focus state. Avoid a second box
+   around its textarea when the user clicks or tabs into the message field. */
+.app-shell--desktop .composer-card textarea:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell--desktop .app-sidebar [role="button"],
+  .app-shell--desktop .app-sidebar button {
+    transition-duration: 0.001ms !important;
+  }
+}

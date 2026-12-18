@@ -29,6 +29,7 @@ class ScriptJobs:
             int(os.environ.get("MOVO_SANDBOX_MAX_CONCURRENT", "2")),
             int(os.environ.get("MOVO_SANDBOX_MAX_PENDING", "8")),
             SettingsStore(manager_state_root(), legacy_root=legacy_runtime_root()),
+            residents=residents,
         )
         self.environments = SkillEnvironments(engine)
 
@@ -36,7 +37,7 @@ class ScriptJobs:
         return self.scheduler.configure(max_pending=value)
 
     def status(self) -> dict:
-        return self.scheduler.status()
+        return {**self.scheduler.status(), **self.environments.metrics()}
 
     def execute(self, job_id: str) -> dict:
         if not JOB_ID.fullmatch(job_id):
@@ -88,7 +89,9 @@ class ScriptJobs:
                     "ReadonlyRootfs": True,
                     "CapDrop": ["ALL"],
                     "SecurityOpt": ["no-new-privileges:true"],
-                    "PidsLimit": 64,
+                    # Chromium counts worker threads against the container PID limit.
+                    "PidsLimit": 64 if skill_digest else 128,
+                    "Init": not skill_digest,
                     "Memory": 1024 * 1024 * 1024,
                     "NanoCpus": 1_000_000_000,
                     "Tmpfs": {"/tmp": "rw,nosuid,noexec,size=64m"},

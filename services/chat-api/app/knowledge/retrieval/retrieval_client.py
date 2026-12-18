@@ -28,6 +28,7 @@ class KnowledgeRetrievalClient:
         knowledge_base_ids: List[str] | None = None,
         top_n: int = 8,
         rerank: bool | None = None,
+        document_ids: list[str] | None = None,
     ) -> RetrievalSearchResult:
         if not query.strip():
             return RetrievalSearchResult(query=query, items=[], total=0)
@@ -41,6 +42,7 @@ class KnowledgeRetrievalClient:
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             for knowledge_base_id in ids:
                 payload = RetrievalSearchPayload(
+                    filters={"documentIds": document_ids} if document_ids is not None else {},
                     query=query,
                     mainId=main_id,
                     userId=user_id,

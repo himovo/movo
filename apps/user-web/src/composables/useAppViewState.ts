@@ -1,4 +1,4 @@
-import { entryVisible } from './useEntryVisibility'
+import { entryForView, entryVisible } from './useEntryVisibility'
 import { computed, type Ref } from 'vue'
 import type { SessionSearchResult, SessionSummary } from '../api/sessions'
 import type { DesktopPrimarySection } from '../components/desktop/DesktopPrimaryNavigation.vue'
@@ -20,15 +20,9 @@ type Options = {
 
 /** Keeps navigation and title projections out of the root component. */
 export function useAppViewState(options: Options) {
-  const desktopPrimarySection = computed<DesktopPrimarySection>(() => {
-    const view = options.currentView.value
-    if (view === 'scheduled-tasks') return 'scheduled'
-    if (view === 'skills' || view === 'skill-config' || view === 'composite-editor') return 'skills'
-    if (view === 'plugins') return 'plugins'
-    if (view === 'tools') return 'tools'
-    if (view === 'knowledge') return 'knowledge'
-    return 'home'
-  })
+  const desktopPrimarySection = computed<DesktopPrimarySection>(
+    () => entryForView(options.currentView.value) ?? 'home',
+  )
 
   const desktopSecondaryNavigationVisible = computed(() =>
     capabilities.isDesktop && desktopPrimarySection.value === 'home' && !options.desktopSidebarCollapsed.value,
@@ -44,6 +38,7 @@ export function useAppViewState(options: Options) {
       return current ? options.displaySessionTitle(current) : t('app.sidebar.new_chat')
     }
     if (view === 'tools') return t('app.sidebar.tools')
+    if (view === 'team-spaces') return t('teamSpaces.sidebar')
     if (view === 'knowledge') return t('knowledge.sidebar')
     if (view === 'scheduled-tasks') return t('app.scheduledTasks')
     if (view === 'token-usage') return t('app.account.usage')

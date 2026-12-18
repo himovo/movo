@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     weaviate_distance_metric: str = "cosine"
     dashscope_api_key: str = ""
     admin_jwt_secret: str = ""
+    graph_neo4j_uri: str = ""
+    graph_neo4j_user: str = "neo4j"
+    graph_neo4j_password: str = ""
 
     model_config = SettingsConfigDict(
         env_prefix=ENV_PREFIX,

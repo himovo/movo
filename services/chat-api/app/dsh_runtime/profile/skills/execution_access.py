@@ -19,16 +19,23 @@ def _package_uses_execution(row: dict[str, Any]) -> bool:
     )
 
 
-async def skill_execution_is_allowed(*, row: dict[str, Any], tenant_id: str, user_id: str) -> bool:
-    if _package_uses_execution(row) and not await execution_is_allowed(
-        main_id=tenant_id, user_id=user_id, capability="data.run_script@v1",
-    ):
+async def skill_execution_is_allowed(*, row: dict[str, Any], tenant_id: str, user_id: str,
+                                     decisions: dict[str, bool] | None = None) -> bool:
+    async def allowed(name: str) -> bool:
+        if decisions is not None and name in decisions:
+            return decisions[name]
+        result = await execution_is_allowed(main_id=tenant_id, user_id=user_id, capability=name)
+        if decisions is not None:
+            decisions[name] = result
+        return result
+
+    if _package_uses_execution(row) and not await allowed("data.run_script@v1"):
         return False
     for node in workflow_nodes(row):
         try:
             capability = workflow_capability_for_node(node).capability_ref
         except LookupError:
             continue
-        if not await execution_is_allowed(main_id=tenant_id, user_id=user_id, capability=capability):
+        if not await allowed(capability):
             return False
     return True

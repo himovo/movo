@@ -1,0 +1,22 @@
+/* Browser and Electron surfaces share the theme; retain Windows overrides. */
+html.theme-dark:not(.platform-windows) :is(.eb-navbar, .eb-page-tabs, .eb-mini-pill) {
+  background: #111827;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+html.theme-dark:not(.platform-windows) :is(.eb-nav-btn, .eb-page-new, .eb-mini-main) { color: #e2e8f0; }
+html.theme-dark:not(.platform-windows) :is(.eb-page-tab, .eb-page-close, .eb-mini-dismiss) { color: #94a3b8; }
+html.theme-dark:not(.platform-windows) :is(.eb-nav-btn:hover, .eb-page-tab:hover, .eb-page-close:hover, .eb-page-new:hover, .eb-page-tab.active) {
+  background: #253044;
+  color: #f1f5f9;
+}
+html.theme-dark:not(.platform-windows) .eb-url-input {
+  background: #182131;
+  border-color: #334155;
+  color: #e2e8f0;
+  color-scheme: dark;
+}
+html.theme-dark:not(.platform-windows) .eb-url-input:focus { background: #182131; border-color: #3b82f6; }
+html.theme-dark:not(.platform-windows) .eb-viewport { background: #182131; }
+html.theme-dark:not(.platform-windows) .assistant-markdown tbody tr:nth-child(odd) { background: #111827; }
+html.theme-dark:not(.platform-windows) .assistant-markdown tbody tr:nth-child(even) { background: #182235; }

@@ -5,6 +5,7 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel
 
 from app.llm.types import Message, Role, LLMResponse
+from app.llm.stream_metrics import current_metrics
 from app.llm.base import BaseLLMClient
 from app.llm.structured_fallback import (
     build_structured_fallback_messages,
@@ -23,8 +24,11 @@ class DefaultOpenAIClient(BaseLLMClient):
         model: str = "gpt-4o",
         streaming: bool = True,
         structured_output_mode: str = "native",
+        reasoning_body: dict[str, Any] | None = None,
         **kwargs,
     ):
+        self.reasoning_body = {k: v for k, v in (reasoning_body or {}).items()
+                               if k not in {"model", "messages", "tools", "tool_choice", "stream", "response_format"}}
         self.model = model
         self.streaming = streaming
         self.structured_output_mode = str(structured_output_mode or "native").strip().lower()
@@ -121,6 +125,14 @@ class DefaultOpenAIClient(BaseLLMClient):
             result.append(msg_dict)
         return result
 
+    def _request_options(self, kwargs: dict[str, Any]) -> dict[str, Any]:
+        if not self.reasoning_body:
+            return kwargs
+        extra = kwargs.get("extra_body") or {}
+        if {*self.reasoning_body, "reasoning_effort", "thinking", "enable_thinking", "thinking_budget"}.intersection(kwargs.keys() | extra.keys()):
+            return kwargs
+        return {**kwargs, "extra_body": {**extra, **self.reasoning_body}}
+
     async def ainvoke(self, messages: List[Message], **kwargs) -> LLMResponse:
         self._last_invocation_meta = None
         oai_messages = self._convert_messages(messages)
@@ -128,7 +140,7 @@ class DefaultOpenAIClient(BaseLLMClient):
             model=self.model,
             messages=oai_messages,
             stream=False,
-            **kwargs
+            **self._request_options(kwargs)
         )
         choice = response.choices[0]
         
@@ -172,11 +184,15 @@ class DefaultOpenAIClient(BaseLLMClient):
         stream_options = dict(stream_kwargs.get("stream_options") or {})
         stream_options.setdefault("include_usage", True)
         stream_kwargs["stream_options"] = stream_options
+        options = self._request_options(stream_kwargs)
+        metrics = current_metrics.get()
+        if metrics is not None:
+            metrics.begin_provider(options)
         stream = await self.client.chat.completions.create(
             model=self.model,
             messages=oai_messages,
             stream=True,
-            **stream_kwargs
+            **options
         )
         
         role = Role.ASSISTANT
@@ -186,9 +202,11 @@ class DefaultOpenAIClient(BaseLLMClient):
         provider_tool_fragment_count = 0
         provider_finish_reason = ""
         
-        async for chunk in stream:
+        async for chunk in (metrics.provider_chunks(stream) if metrics is not None else stream):
             provider_chunk_count += 1
             final_payload = chunk.model_dump()
+            if metrics is not None:
+                metrics.provider_chunk(final_payload)
             if getattr(chunk, "usage", None):
                 usage = {
                     "prompt_tokens": int(getattr(chunk.usage, "prompt_tokens", 0) or 0),
@@ -218,6 +236,8 @@ class DefaultOpenAIClient(BaseLLMClient):
                         message=Message(role=role, content="", tool_calls=calls),
                         raw_response=chunk.model_dump(),
                     )
+        if metrics is not None:
+            metrics.end_provider()
         LOGGER.info(
             "openai_stream_finished model=%s tool_choice=%s offered_tool_count=%d "
             "provider_chunk_count=%d provider_tool_fragment_count=%d finish_reason=%s",

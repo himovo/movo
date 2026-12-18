@@ -118,6 +118,11 @@ async def get_model_config_by_capability(
     return _to_runtime_config(instance, provider or {}, group=group, required_capability=capability)
 
 
+def model_order(capability: str) -> list[tuple[str, int]]:
+    order = [("priority", 1), ("updated_at", -1), ("_id", 1)]
+    return [("is_default", -1), *order] if capability == "chat" else order
+
+
 async def get_default_model_config(main_id: str) -> dict[str, Any] | None:
     return await get_default_model_config_by_capability(main_id, capability="chat")
 
@@ -134,7 +139,7 @@ async def get_default_model_config_by_capability(
             "status": "active",
             "capabilities": _capability_query_value(capability),
         },
-    ).sort([("priority", 1), ("updated_at", -1)])
+    ).sort(model_order(capability))
     async for instance in cursor:
         try:
             group = await load_model_group(instance)
@@ -163,7 +168,7 @@ async def list_model_options(
             "status": "active",
             "capabilities": _capability_query_value(capability),
         }
-    ).sort([("priority", 1), ("updated_at", -1)])
+    ).sort(model_order(capability))
     instances = await cursor.to_list(length=200)
     group_ids = [str(item.get("group_id")) for item in instances if item.get("group_id")]
     active_groups = await active_group_ids(main_id, group_ids)
@@ -192,7 +197,12 @@ async def update_model_health(model_id: str, main_id: str, health_status: str, l
 
 
 def _to_public_option(instance: dict[str, Any], provider: dict[str, Any]) -> dict[str, Any]:
+    policy = instance.get("reasoning") or {}
+    choices = policy.get("choices")
     return {
+        **({"reasoning": {"levels": list(choices), "defaultLevel": policy.get("level") or "",
+                          **({"labels": policy["labels"]} if policy.get("labels") else {})}}
+           if choices and provider.get("provider_type") != "azure_openai" else {}),
         "id": str(instance.get("_id") or ""),
         "displayName": instance.get("display_name") or instance.get("model_name") or "",
         "modelName": instance.get("model_name") or "",
@@ -236,6 +246,7 @@ def _to_runtime_config(
         "is_default": bool(instance.get("is_default")),
         "runtime_kind": str(instance.get("runtime_kind") or provider.get("runtime_kind") or "").strip(),
         "settings": dict(settings or {}),
+        "reasoning": instance.get("reasoning"),
     }
     config["structured_output_mode"] = infer_structured_output_mode(
         provider_type=provider_type,
@@ -309,7 +320,9 @@ def build_llm_client_from_config(
             streaming=streaming,
         )
     else:
+        reasoning = config.get("reasoning") if stage in {"dsh_agent_turn", "model_connectivity_test"} else None
         client = DefaultOpenAIClient(
+            reasoning_body=reasoning.get("body") if isinstance(reasoning, dict) else None,
             api_key=api_key,
             base_url=str(config.get("base_url") or "").rstrip("/"),
             model=model_name,
@@ -332,6 +345,7 @@ def build_llm_client_from_config(
 async def get_llm_client_by_model_id(
     model_id: str | None,
     *,
+    reasoning_preview: dict | None = None,
     main_id: str,
     streaming: bool = True,
     intent: str | None = None,
@@ -340,6 +354,8 @@ async def get_llm_client_by_model_id(
     output_spec: dict[str, Any] | None = None,
 ) -> BaseLLMClient:
     config = await get_model_config(model_id, main_id) if model_id else await get_default_model_config(main_id)
+    if config and stage == "model_connectivity_test" and reasoning_preview is not None:
+        config = {**config, "reasoning": reasoning_preview}
     if config is None:
         raise ModelConfigError("没有可用的模型配置")
     

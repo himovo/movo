@@ -33,11 +33,11 @@ export const naiveThemeOverrides = {
   },
 }
 
-/** Naive's dark theme uses dark ink on filled primary buttons. Every desktop
- * renderer uses the same product blue, so Windows and macOS both need white
+/** Naive's dark theme uses dark ink on filled primary buttons. Desktop and
+ * non-Windows web renderers use the same product blue and need white
  * ink; text, ghost and secondary buttons keep their own tokens. */
-export function themeOverridesForPlatform(desktopDark: boolean) {
-  if (!desktopDark) return naiveThemeOverrides
+export function themeOverridesForPlatform(useDarkButtonOverrides: boolean) {
+  if (!useDarkButtonOverrides) return naiveThemeOverrides
   const whiteInk = {
     textColorPrimary: '#ffffff',
     textColorHoverPrimary: '#ffffff',

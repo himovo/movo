@@ -38,6 +38,32 @@ def fuse_candidate_sources(
     ]
 
 
+def fuse_ranked_sources(
+    sources: dict[str, list[dict[str, Any]]], *,
+    weights: dict[str, float] | None = None, rrf_k: int = 60,
+) -> list[dict[str, Any]]:
+    """Fuse independent recall lists by original chunk identity."""
+    source_weights = weights or {}
+    records: dict[tuple[str, str], dict[str, Any]] = {}
+    scores: dict[tuple[str, str], float] = {}
+    matched_by: dict[tuple[str, str], list[str]] = {}
+    for source_name, candidates in sources.items():
+        weight = max(0.0, float(source_weights.get(source_name, 1.0)))
+        if weight == 0:
+            continue
+        for rank, candidate in enumerate(distinct_chunks(candidates), start=1):
+            key = (str(candidate.get("documentId") or ""), str(candidate.get("chunkId") or ""))
+            if not all(key):
+                continue
+            records.setdefault(key, dict(candidate))
+            scores[key] = scores.get(key, 0.0) + weight / (max(1, rrf_k) + rank)
+            matched_by.setdefault(key, []).append(source_name)
+    return [
+        {**records[key], "fusionScore": scores[key], "matchedBy": matched_by[key]}
+        for key in sorted(records, key=lambda item: scores[item], reverse=True)
+    ]
+
+
 def select_final_chunks(items: list[dict[str, Any]], *, top_n: int) -> list[dict[str, Any]]:
     """Bound the model context only after all retrieval sources are ranked."""
     return distinct_chunks(items)[:top_n]

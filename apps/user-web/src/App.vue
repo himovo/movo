@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { provide } from "vue"
 import { codeHistoryReference } from './composables/code/historyContinuation'
 import { createDiscreteApi, darkTheme, NConfigProvider, NDialogProvider, NMessageProvider, NNotificationProvider } from 'naive-ui'
 import SkillCreationDialog from './components/SkillCreationDialog.vue'
@@ -15,7 +16,7 @@ import AppDesktopNavigation from './components/desktop/AppDesktopNavigation.vue'
 import SessionSnapshotViewer from './components/session/SessionSnapshotViewer.vue'
 import DesktopServerSetup from './components/desktop/DesktopServerSetup.vue'
 import CreateProjectDialog from './components/code/CreateProjectDialog.vue'
-import { capabilities } from './platform'
+import { capabilities, hasNativeDesktopAutomation } from './platform'
 import { useSkillManagement } from './composables/useSkillManagement'
 import { useSessionSearch } from './composables/useSessionSearch'
 import { useSessionDirectory } from './composables/useSessionDirectory'
@@ -36,6 +37,7 @@ import { useAppSessionState } from './composables/useAppSessionState'
 import { useAppNavigation } from './composables/useAppNavigation'
 import { useAccountIdentity } from './composables/useAccountIdentity'
 import { useAuthProfileRefresh } from './composables/useAuthProfileRefresh'
+import { useSsoLanding } from './composables/useSsoLanding'
 import { useAuthLogin } from './composables/useAuthLogin'
 import { useAuthSessionLifecycle } from './composables/useAuthSessionLifecycle'
 import { useTenantSwitch } from './composables/useTenantSwitch'
@@ -44,6 +46,7 @@ import { useChatRuntimeStore } from './composables/useChatRuntimeStore'
 import { usePaneTurnActions } from './composables/usePaneTurnActions'
 import { useAppSessionController } from './composables/useAppSessionController'
 import { useDshCodeRuntime } from './composables/code/useDshCodeRuntime'
+import { useDshNativeSessionRuntime } from './composables/desktop-native/useDshNativeSessionRuntime'
 import { useUserBoundProjects } from './composables/code/userBoundProjects'
 import { useProjectCreation } from './composables/code/useProjectCreation'
 import { useAppProjectBoundary } from './composables/code/useAppProjectBoundary'
@@ -51,8 +54,11 @@ import { useSidebarHistory } from './composables/useSidebarHistory'
 import { useEnterpriseAccessPolicy } from './composables/useEnterpriseAccessPolicy'
 import { useSkillShareInboxBadge } from './composables/useSkillShareInboxBadge'
 import { usePersonalKnowledgeBadge } from './composables/usePersonalKnowledgeBadge'
+import { useWorkspaceLauncher, workspaceLauncher } from './composables/desktop/useWorkspaceLauncher'
+import { desktopChromeMessages } from './locales/desktopChromeMessages'
 import { useAppDesktopTools } from './composables/desktop/useAppDesktopTools'
 import { syncDesktopAgentIdentity } from './composables/desktop/syncDesktopAgentIdentity'
+import { useMobileViewport } from './composables/useMobileViewport'
 
 const ProductLoginModal = productUiExtension.loginModal
 const ProductBillingModal = productUiExtension.billingModal
@@ -82,8 +88,13 @@ const {
 document.documentElement.classList.toggle('platform-desktop', capabilities.isDesktop)
 const isWindowsDesktop = capabilities.isDesktop && document.documentElement.classList.contains('platform-windows')
 const desktopSidebarCollapsed = ref(false)
+const { isMobile, hideMobileLogout } = useMobileViewport()
+const mobileDrawerOpen = ref(false)
+function closeMobileDrawer() {
+  mobileDrawerOpen.value = false
+}
 const platformThemeOverrides = computed(() => themeOverridesForPlatform(
-  isDarkTheme.value && capabilities.isDesktop,
+  isDarkTheme.value && (capabilities.isDesktop || !document.documentElement.classList.contains('platform-windows')),
 ))
 const {
   sessions, sessionsLoading, sessionsLoadingMore, sessionsHasMore,
@@ -168,25 +179,32 @@ const userBoundProjects = useUserBoundProjects({
 const workspaceTitles = userBoundProjects.titles
 const projectWorkspaces = userBoundProjects.workspaces
 const projectWorkspacesLoading = userBoundProjects.loading
+const removeProject = userBoundProjects.remove
 const {
   normalHistoryExpanded, sharedHistoryExpanded, pinnedHistoryExpanded,
   pinnedSessionIds, pinnedSessions, collapsedProjectHistory,
   isSessionPinned, toggleSessionPin, projectHistoryExpanded, toggleProjectHistory,
   historyItems, projectHistoryGroups, isUnavailableProjectHistory,
+  conversationGroups, ungroupedHistoryItems,
+  createConversationGroup, renameConversationGroup, setConversationGroupColor, deleteConversationGroup,
+  assignSessionToGroup, sessionGroupId, conversationGroupExpanded, toggleConversationGroup,
+  bindPendingPaneToGroup, resolvePendingPaneGroup,
 } = useSidebarHistory({
-  profile: userProfile, sessions, sharedSessions,
+  profile: userProfile, authToken, sessions, sharedSessions,
   workspaces: projectWorkspaces, workspaceTitles, canUseCode,
+  removedWorkspaceIds: userBoundProjects.removedWorkspaceIds,
   supportsLocalCodeProjects,
 })
 const chatRuntime = useChatRuntimeStore({
-  onSessionResolved: (sessionId) => {
+  onSessionResolved: (sessionId, paneKey) => {
+    resolvePendingPaneGroup(sessionId, paneKey)
     if (!sessions.value.some((item) => item.id === sessionId)) {
       loadSessions(true).catch(() => {})
     }
   },
-  onSessionUpdated: async () => {
+  onSessionUpdated: async (sessionId) => {
     try {
-      await loadSessions(true)
+      await refreshFinishedSession(sessionId)
     } catch {
       // Keep UI responsive even if the sidebar refresh fails.
     }
@@ -195,6 +213,7 @@ const chatRuntime = useChatRuntimeStore({
   onLoginRequired: () => openLogin(),
   onSessionBusy: () => shareToast.info(t('app.sidebar.session_running')),
 })
+provide('chatRuntime', chatRuntime)
 const visibleChatPanes = chatRuntime.panes
 const serverRunningSessionIds = computed(() => new Set(
   [...sessions.value, ...sharedSessions.value]
@@ -202,6 +221,8 @@ const serverRunningSessionIds = computed(() => new Set(
     .map((session) => session.id),
 ))
 const codeRuntime = useDshCodeRuntime(chatRuntime)
+const canUseNativeDesktop = computed(() => hasNativeDesktopAutomation() && (canUseBrowser.value || canUseCode.value))
+const nativeRuntime = useDshNativeSessionRuntime(chatRuntime, () => requestDesktopBrowser())
 const {
   selectBoundProject, clearUserBoundProjectState, prepareProjectBoundary,
 } = useAppProjectBoundary({ projects: userBoundProjects, codeRuntime, canUseCode })
@@ -213,21 +234,18 @@ const {
   sessionIsUnread, displaySessionTitle, compactSessionTitle,
   startEditSessionTitle, cancelSessionTitleEdit, commitSessionTitleEdit,
   handleDeleteSession, cancelDeleteSession, confirmDeleteSession,
-  loadSessions, refreshSessionSummaries, loadSharedSessions,
+  loadSessions, refreshFinishedSession, refreshSessionSummaries, loadSharedSessions,
   refreshSharedSummaries,
 } = useSessionDirectory({
   sessions, sessionsLoading, sessionsLoadingMore, sessionsHasMore,
   sharedSessions, sharedSessionsLoading, sharedSessionsLoadingMore, sharedSessionsHasMore,
   sessionSearchResults, deletingSessionId, pendingDeleteSession,
   editingSessionId, editingSessionTitle, renamingSessionId,
-  authToken, canUseCode, pageSize: sessionPageSize, getUserId, getMainId,
-  refreshWorkspaceTitles,
+  authToken, pageSize: sessionPageSize, getUserId, getMainId,
   sessionIsRunningLocally: chatRuntime.sessionIsRunning,
   sessionIsUnreadLocally: chatRuntime.sessionIsUnread,
-  needsAssistanceLocally: codeRuntime.needsAssistance,
-  hasActiveIntervention: sessionId => visibleChatPanes.value.some(
-    pane => pane.sessionId === sessionId && Boolean(pane.activeIntervention),
-  ),
+  needsAssistanceLocally: sessionId => codeRuntime.needsAssistance(sessionId) || nativeRuntime.needsAssistance(sessionId),
+  hasActiveIntervention: () => false,
   removeSession: chatRuntime.removeSession,
   syncActiveRuns: chatRuntime.syncActiveRuns,
 })
@@ -245,7 +263,7 @@ const {
   addProjectToActiveConversation, createProject, createProjectFromHistory, openProjectCreate,
   closeProjectCreate, chooseProjectFolder, commitProjectCreate,
 } = useProjectCreation({
-  canUseCode, localWorkspacePicker: capabilities.localWorkspacePicker,
+  requireLogin, canUseCode, localWorkspacePicker: capabilities.localWorkspacePicker,
   currentView, activeChatKey, token: authToken, profile: userProfile,
   syncIdentity: syncDesktopAgentIdentity, onAuthExpired: () => handleAuthExpired(),
   getPane: key => visibleChatPanes.value.find(item => item.key === key),
@@ -264,7 +282,10 @@ const { logout, handleAuthExpired } = useAuthSessionLifecycle({
   createProjectOpen, createProjectSelectionError,
   tokenStorageKey: authTokenKey, accountStorageKey: authAccountKey,
   profileStorageKey: authUserProfileKey,
-  clearProjectState: () => clearUserBoundProjectState(true),
+  clearProjectState: () => {
+    clearUserBoundProjectState(true)
+    nativeRuntime.resetAll()
+  },
   resetChat: () => chatRuntime.reset(),
   closeSessionSearch,
 })
@@ -274,12 +295,22 @@ const {
   desktopWorkspaceSummary, refreshDesktopWorkspaceSummary,
   desktopAvailableTools, desktopToolTabs, desktopActiveTool,
   desktopActiveToolKind, desktopToolTabsFor, desktopActiveToolFor,
-  openDesktopTool, revealDesktopTool, openDesktopFileTab, openDesktopDiffTab, openDesktopPreviewTab,
+  launchDesktopTool, openDesktopTool, revealDesktopTool, openDesktopFileTab, openDesktopDiffTab, openDesktopPreviewTab, openSideTab,
   selectDesktopTool, closeDesktopTool, hideDesktopTools,
   toggleDesktopCodePanel, reviewCodeChanges, openCodeFile, requestDesktopBrowser,
 } = useAppDesktopTools({
-  codeRuntime, activeChatKey, currentView, currentSessionId, locale, canUseBrowser,
+  codeRuntime, activeChatKey, currentView, currentSessionId, locale, canUseBrowser, canUseCode,
+  historyFolder: () => {
+    const pane = visibleChatPanes.value.find(item => item.key === activeChatKey.value)
+    if (!pane?.codeProject || pane.accessLost || pane.sessionId !== currentSessionId.value) return
+    return projectWorkspaces.value.find(row => row.workspace_id === pane.codeProject?.workspace_id)
+  },
 })
+provide(workspaceLauncher, useWorkspaceLauncher({
+  tools: desktopAvailableTools, tabs: desktopToolTabs, key: activeChatKey, session: currentSessionId,
+  open: launchDesktopTool,
+  onError: () => shareToast.error(desktopChromeMessages.openFailed[locale.value === 'en' ? 'en' : 'zh']),
+}))
 const activeChatHasMessages = computed(() => (
   visibleChatPanes.value.find((pane) => pane.key === activeChatKey.value)?.messages.length || 0
 ) > 0)
@@ -307,9 +338,10 @@ const {
 const {
   startLocalSession, selectSession, refreshOpenSession, handleSessionLeft,
 } = useAppSessionController({
-  chatRuntime, codeRuntime, sharedSessions,
+  chatRuntime, codeRuntime, nativeRuntime, sharedSessions,
   canUseCode: () => canUseCode.value,
-  refreshProjects: userBoundProjects.refresh,
+  canUseNativeDesktop: () => canUseNativeDesktop.value,
+  projectFolder: id => projectWorkspaces.value.find(row => row.workspace_id === id && row.status === 'ok'),
   canRestoreWorkspace: workspaceId => projectWorkspaces.value.some(workspace => workspace.workspace_id === workspaceId && Boolean(workspace.path) && workspace.status === 'ok'),
   authToken: () => authToken.value,
   userId: getUserId, mainId: getMainId,
@@ -329,9 +361,9 @@ const {
   openDesktopPrimarySection, openSkillConfig,
   closeSkillConfig, handleCompositeSaved, handleSkillConfigSaved,
 } = useAppFeatureActions({
-  isLoggedIn, currentSessionId, scheduledTaskInitialPrompt,
+  requireLogin, currentSessionId, scheduledTaskInitialPrompt,
   scheduledTaskInitialSessionId, scheduledTaskCreateRequestKey, selectedSkill,
-  sessionSearchOpen, navigateTo, openLogin, closeUserMenu, closeSessionSearch,
+  sessionSearchOpen, navigateTo, closeUserMenu, closeSessionSearch,
   startLocalSession, loadSkills, refreshSkillShareCount, refreshPersonalKnowledgeCount,
 })
 
@@ -340,7 +372,10 @@ const { switchingTenant, switchToTenant, handleSwitchTenant } = useTenantSwitch(
   billingSummary, billingSummaryLoaded,
   tokenStorageKey: authTokenKey, profileStorageKey: authUserProfileKey,
   accountStorageKey: authAccountKey, getMainId,
-  clearProjectState: () => clearUserBoundProjectState(true),
+  clearProjectState: () => {
+    clearUserBoundProjectState(true)
+    nativeRuntime.resetAll()
+  },
   loadBillingSummary,
   startLocalSession,
   loadSessions: () => loadSessions(true),
@@ -387,7 +422,10 @@ const { handleLoginSuccess } = useAuthLogin({
   tokenStorageKey: authTokenKey, accountStorageKey: authAccountKey,
   profileStorageKey: authUserProfileKey,
   resetChat: () => chatRuntime.reset(),
-  clearProjectState: () => clearUserBoundProjectState(true),
+  clearProjectState: () => {
+    clearUserBoundProjectState(true)
+    nativeRuntime.resetAll()
+  },
   persistSavedUser: persistSavedUsers,
   startLocalSession,
   loadSessions: () => loadSessions(true),
@@ -397,9 +435,17 @@ const { handleLoginSuccess } = useAuthLogin({
   canUseCode, refreshWorkspaceTitles,
 })
 
+const { ssoSigningIn, captureSsoUrlParams, processSsoStartup } = useSsoLanding({
+  onLoginSuccess: handleLoginSuccess,
+  selectSession,
+  showError: (msg) => shareToast.error(msg),
+})
+
 const { send: handlePaneSend, stop: handlePaneStop } = usePaneTurnActions({
-  chatRuntime, codeRuntime,
+  chatRuntime, codeRuntime, nativeRuntime,
   canUseCode: () => canUseCode.value,
+  canUseNativeDesktop: () => canUseNativeDesktop.value,
+  syncDesktopIdentity: syncDesktopAgentIdentity,
   authToken: () => authToken.value,
   userId: getUserId, mainId: getMainId,
   profile: () => userProfile.value,
@@ -411,7 +457,7 @@ const { handleDesktopServerConnected } = useAppStartup({
   storageKeys: { token: authTokenKey, account: authAccountKey, users: authUsersKey, profile: authUserProfileKey },
   locale, currentView, desktopServerState, timezoneValue, currentAccount, authToken,
   userProfile, loginOpen, sessionsLoading,
-  captureSessionShareToken, captureSnapshotToken, handleAuthExpired,
+  captureSessionShareToken, captureSnapshotToken, captureSsoUrlParams, processSsoStartup, handleAuthExpired,
   startThemeListener, stopThemeListener, loadSavedUsers, loadUserProfile,
   startLocalSession, refreshUserProfile,
   loadSessions: () => loadSessions(true),
@@ -427,7 +473,6 @@ const chatPaneActions = {
   openTools: openToolsPage,
   openKnowledge: openKnowledgePage,
   scheduleMessage: ({ prompt, sessionId }) => openScheduledTasks({ prompt, sessionId, create: true }),
-  clearIntervention: chatRuntime.clearPaneIntervention,
   approvalDecided: refreshSessionSummaries,
   chooseCodeWorkspace: openProjectCreate,
   selectCodeWorkspace: selectBoundProject,
@@ -435,27 +480,70 @@ const chatPaneActions = {
   codeWorktree: codeRuntime.setWorktree,
   startLocalCodeTask: createProjectFromHistory,
   codeSourceRef: codeRuntime.setSourceRef,
-  codePermissionMode: codeRuntime.setPermissionMode,
+  codePermissionMode: (key, mode) => {
+    const codeState = codeRuntime.stateFor(key)
+    if (codeState.workspace || codeState.session) codeRuntime.setPermissionMode(key, mode)
+    else nativeRuntime.setPermissionMode(key, mode)
+  },
   codeBranchUpdated: codeRuntime.setWorkspaceBranch,
-  codeApproval: codeRuntime.decide,
+  codeApproval: (key, approvalId, decision, scope) => (
+    codeRuntime.stateFor(key).session
+      ? codeRuntime.decide(key, approvalId, decision, scope)
+      : nativeRuntime.decideApproval(key, approvalId, decision, scope)
+  ),
+  loadSide: (id) => chatRuntime.selectSession(id, getUserId() || '', getMainId(), authToken.value, false),
   closeCodePanel: hideDesktopTools,
   selectDesktopTool,
   closeDesktopTool,
   openDesktopTool,
   openDesktopFileTab,
   openDesktopDiffTab,
-  openDesktopPreviewTab,
+  openDesktopPreviewTab, openSideTab,
   codeWorkspaceChange: refreshDesktopWorkspaceSummary,
   reviewCodeChanges,
   openCodeFile,
 } satisfies AppChatPaneActions
 
+function requireLogin(): boolean {
+  if (isLoggedIn.value) return true
+  openLogin()
+  return false
+}
+
+function createProjectSession(workspaceId: string): void {
+  if (!requireLogin()) return
+  if (!canUseCode.value) return
+  const workspace = projectWorkspaces.value.find(row => row.workspace_id === workspaceId && row.status === 'ok')
+  if (!workspace) return
+  if (!projectHistoryExpanded(workspaceId)) toggleProjectHistory(workspaceId)
+  const paneKey = startLocalSession({ shouldNavigate: true, inheritCurrentProject: false })
+  selectBoundProject(paneKey, workspace)
+}
+
+function createGroupSession(groupId: string): void {
+  if (!requireLogin()) return
+  if (!normalHistoryExpanded.value) normalHistoryExpanded.value = true
+  if (!conversationGroupExpanded(groupId)) toggleConversationGroup(groupId)
+  const paneKey = startLocalSession({ shouldNavigate: true, inheritCurrentProject: false })
+  bindPendingPaneToGroup(paneKey, groupId)
+}
+
+watch([isMobile, currentView], ([mobile, view]) => {
+  if (mobile && view !== 'chat') {
+    currentView.value = 'chat'
+  }
+  if (!mobile) {
+    mobileDrawerOpen.value = false
+  }
+}, { immediate: true })
+
 const sidebarBindings = useAppSidebarBindings({
-  desktopSecondaryNavigationVisible, sidebarItems, sessionSearchOpen, isLoggedIn,
+  desktopSecondaryNavigationVisible, isMobile, mobileDrawerOpen, hideMobileLogout, closeMobileDrawer,
+  sidebarItems, sessionSearchOpen, isLoggedIn, requireLogin,
   displayAvatar, displayAvatarText, displayName, accountTierLabel,
   handleSidebarAction, toggleUserMenu, openLogin, handleAvatarError,
   pinnedHistoryExpanded, normalHistoryExpanded, sharedHistoryExpanded,
-  editingSessionTitle, pinnedSessions, historyItems, sharedSessions,
+  editingSessionTitle, pinnedSessions, historyItems, conversationGroups, ungroupedHistoryItems, sharedSessions,
   projectHistoryGroups, projectWorkspacesLoading, currentSessionId, currentView, sessionsLoading,
   sessionsLoadingMore, sessionsHasMore, sharedSessionsLoading,
   sharedSessionsLoadingMore, sharedSessionsHasMore, sessionPageSize,
@@ -466,7 +554,9 @@ const sidebarBindings = useAppSidebarBindings({
   displaySessionTitle, compactSessionTitle, selectSession, toggleSessionPin,
   startEditSessionTitle, commitSessionTitleEdit, cancelSessionTitleEdit,
   handleDeleteSession, loadSessions, loadSharedSessions,
-  projectHistoryExpanded, toggleProjectHistory, createProject,
+  projectHistoryExpanded, toggleProjectHistory, createProject, createProjectSession, removeProject, relocateProject: userBoundProjects.relocate,
+  createConversationGroup, renameConversationGroup, setConversationGroupColor, deleteConversationGroup,
+  assignSessionToGroup, sessionGroupId, conversationGroupExpanded, toggleConversationGroup, createGroupSession,
   canUseSkills, canUseTools, pendingSkillShareCount, personalKnowledgeUnreadCount,
   openSkillsPage, navigateTo, openToolsPage, openKnowledgePage,
   userMenuOpen, maskedPhone, billingSummary, billingSummaryLoading,
@@ -500,9 +590,18 @@ const sidebarBindings = useAppSidebarBindings({
     @connected="handleDesktopServerConnected"
   />
   <div
+    v-else-if="ssoSigningIn"
+    class="flex h-screen flex-col items-center justify-center gap-3 bg-slate-50 text-sm text-slate-600"
+  >
+    <div class="flex h-14 w-16 items-center justify-center rounded-2xl bg-white shadow-lg" aria-hidden="true">
+      <img src="/movo-logo.png" alt="" class="h-10 w-12 object-contain" />
+    </div>
+    <span>{{ t('login.sso.silent_signing_in') }}</span>
+  </div>
+  <div
     v-else
     class="app-shell relative flex h-screen bg-white text-gray-800 font-sans"
-    :class="{ 'app-shell--desktop': capabilities.isDesktop, 'app-shell--windows-desktop': isWindowsDesktop, 'app-shell--windows-sidebar-collapsed': isWindowsDesktop && desktopSidebarCollapsed }"
+    :class="{ 'app-shell--desktop': capabilities.isDesktop, 'app-shell--windows-desktop': isWindowsDesktop, 'app-shell--windows-sidebar-collapsed': isWindowsDesktop && desktopSidebarCollapsed, 'app-shell--mobile': isMobile }"
   >
     <CreateProjectDialog
       v-if="canUseCode"
@@ -538,7 +637,6 @@ const sidebarBindings = useAppSidebarBindings({
       :has-messages="activeChatHasMessages"
       :active-tool="desktopActiveToolKind"
       :code-available="canUseCode"
-      :browser-available="canUseBrowser"
       :workspaces="projectWorkspaces"
       :workspaces-loading="projectWorkspacesLoading"
       :skills-available="canUseSkills"
@@ -560,20 +658,27 @@ const sidebarBindings = useAppSidebarBindings({
       @worktree="(enabled) => codeRuntime.setWorktree(activeChatKey, enabled)"
       @source-ref="(fullRef) => codeRuntime.setSourceRef(activeChatKey, fullRef)"
       @branch-updated="(branch) => codeRuntime.setWorkspaceBranch(activeChatKey, branch)"
-      @open-browser="requestDesktopBrowser"
       @toggle-code-panel="toggleDesktopCodePanel"
       @back="closeSkillsPage"
       @navigate="openDesktopPrimarySection"
       @account="toggleUserMenu"
       @avatar-error="handleAvatarError"
     />
+    <div
+      v-if="isMobile && mobileDrawerOpen"
+      class="mobile-drawer-backdrop"
+      @click="closeMobileDrawer"
+    />
     <AppSidebarContent :bindings="sidebarBindings" />
 
     <AppMainRegion
       :desktop="capabilities.isDesktop"
+      :mobile="isMobile"
       :current-view="currentView"
       :current-session-id="currentSessionId"
       :chat-header-title="chatHeaderTitle"
+      :session-header="chatRuntime.activeChatPane.value?.headerDetail"
+      :session-refreshing="chatRuntime.activeChatPane.value?.refreshingSession"
       :user-id="getUserId()"
       :main-id="getMainId()"
       :auth-token="authToken"
@@ -600,6 +705,8 @@ const sidebarBindings = useAppSidebarBindings({
       @scheduled-back="navigateTo('chat')"
       @open-session="selectSession"
       @usage-back="closeTokenUsagePage"
+      @open-mobile-drawer="mobileDrawerOpen = true"
+      @new-chat="handleSidebarAction('plus')"
     >
       <template #chat>
             <SessionSearchOverlay
@@ -625,7 +732,7 @@ const sidebarBindings = useAppSidebarBindings({
               @close="closeSessionSearch"
               @update:query="sessionSearchQuery = $event"
               @update:editing-title="editingSessionTitle = $event"
-              @new-session="startLocalSession({ inheritCurrentProject: true })"
+              @new-session="handleSidebarAction('plus')"
               @select-session="selectSession"
               @edit-session="startEditSessionTitle"
               @commit-title="commitSessionTitleEdit"
@@ -638,6 +745,7 @@ const sidebarBindings = useAppSidebarBindings({
             :server-running-session-ids="serverRunningSessionIds"
             :active-key="activeChatKey"
             :code-state-for="codeRuntime.stateFor"
+            :native-state-for="nativeRuntime.stateFor"
             :user-id="getUserId() || undefined"
             :main-id="getMainId()"
             :auth-token="authToken"
@@ -713,3 +821,4 @@ const sidebarBindings = useAppSidebarBindings({
 </template>
 
 <style src="./styles/appShell.css"></style>
+<style src="./styles/mobileChat.css"></style>

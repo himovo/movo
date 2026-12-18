@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 from bson.errors import InvalidDocument
 from pymongo import ReturnDocument
-from pymongo.errors import AutoReconnect, BulkWriteError
+from pymongo.errors import AutoReconnect, BulkWriteError, NetworkTimeout
 
 from app.dsh_runtime.events.persistence_retry import (
     PersistenceRetryPolicy,
@@ -82,6 +82,31 @@ def test_duplicate_upsert_race_is_retryable() -> None:
         }
     )
     assert is_retryable_persistence_error(error) is True
+
+
+def test_ordinal_reservation_retries_unknown_committed_increment() -> None:
+    async def run() -> None:
+        class Messages:
+            counter = 0
+            calls = 0
+
+            async def find_one_and_update(self, query, update, return_document):
+                self.calls += 1
+                self.counter += update['$inc'][MESSAGE_STREAM_COUNTER]
+                if self.calls == 1:
+                    raise NetworkTimeout('response lost after commit')
+                return {MESSAGE_STREAM_COUNTER: self.counter}
+
+        messages = Messages()
+        repo = KernelEventRepository.__new__(KernelEventRepository)
+        repo._messages = messages
+        first = await repo.reserve_stream_ordinals(message_id='qa', span=2)
+        second = await repo.reserve_stream_ordinals(message_id='qa', span=2)
+        assert first == [3, 4]
+        assert second == [5, 6]
+        assert messages.calls == 3
+
+    asyncio.run(run())
 
 
 def test_partial_batch_success_replays_both_idempotent_collections() -> None:

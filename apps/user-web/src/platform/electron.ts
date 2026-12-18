@@ -1,4 +1,4 @@
-import type { AgentStatus, BrowserBounds, BrowserOwner, BrowserPreviewFrame, BrowserPurpose, DesktopUpdateState, DshCodeSession, DshDirectoryEntry, DshExecutionEvent, DshFileDiff, DshFilePreview, DshGitBranchSnapshot, DshGitCommitResult, DshGitPushResult, DshPendingApproval, DshTaskChangeSet, DshTaskFileDiff, DshTerminalEvent, DshTurnCancelResult, DshWorkspace, DshWorkspaceInspection, DshWorkspaceSummary, EmbeddedBrowserState, EnterpriseConnectionResult, PlatformCapabilities, SaveResult, Settings } from './types'
+import type { BrowserPurpose, DesktopUpdateState, DshCodeSession, DshDirectoryEntry, DshExecutionEvent, DshFileDiff, DshFilePreview, DshGitBranchSnapshot, DshGitCommitResult, DshGitPushResult, DshPendingApproval, DshTaskChangeSet, DshTaskFileDiff, DshTerminalEvent, DshTurnCancelResult, DshWorkspace, DshWorkspaceInspection, DshWorkspaceSummary, EnterpriseConnectionResult, PlatformCapabilities, SaveResult, Settings } from './types'
 import { cloneQuestionAnswers } from './cloneQuestionAnswers'
 
 interface ElectronApi {
@@ -10,7 +10,6 @@ interface ElectronApi {
   }
   settings: { get(): Promise<Settings>; update(next: Settings): Promise<Settings> }
   enterprise: { connect(address: string): Promise<EnterpriseConnectionResult> }
-  agent: { status(): Promise<AgentStatus>; start(): Promise<AgentStatus>; stop(): Promise<AgentStatus>; restart(): Promise<AgentStatus> }
   updates: {
     state(): Promise<DesktopUpdateState>
     check(): Promise<DesktopUpdateState>
@@ -19,6 +18,9 @@ interface ElectronApi {
     onState(listener: (state: DesktopUpdateState) => void): () => void
   }
   dshWorkspace: {
+    prewarm?(id: string, model: string): Promise<void>
+    snapshot?(identity: string, token: string): Promise<{ bindings: import('../api/sessions').DesktopProject[]; workspaces: DshWorkspace[] }>
+    relocate(id: string): Promise<DshWorkspace | null>
     list(modelId?: string): Promise<DshWorkspace[]>
     select(modelId?: string): Promise<DshWorkspace | null>
     rename(workspaceId: string, title: string, modelId?: string): Promise<DshWorkspace>
@@ -32,8 +34,10 @@ interface ElectronApi {
     openPresentedFile(sessionId: string, artifactId: string): Promise<{ opened: boolean }>
     savePresentedFile(sessionId: string, artifactId: string): Promise<{ saved: boolean }>
     readPresentedText(sessionId: string, artifactId: string): Promise<{ text: string; filename: string }>
-    attach(conversationId: string): Promise<DshCodeSession | null>
-    send(sessionId: string, text: string, permissionMode?: import('./types').CodePermissionMode, selectedSkillId?: string): Promise<{ accepted: boolean; messageId: string }>
+    codeHistory?(id: string, tasks: string[]): Promise<{ sessionId: string; changes: DshTaskChangeSet[] } | null>
+    historyPreset?(id: string): Promise<string | null>
+    attach(conversationId: string, model?: string, prepare?: boolean): Promise<DshCodeSession | null>
+    send(sessionId: string, text: string, permissionMode?: import('./types').CodePermissionMode, selectedSkillId?: string, attachments?: Array<{ name: string; mediaType: string; data: Uint8Array }>, reasoningLevel?: string): Promise<{ accepted: boolean; messageId: string }>
     openPermissionConfig(): Promise<string>
     validatePermissionConfig(): Promise<string>
     cancel(sessionId: string): Promise<DshTurnCancelResult>
@@ -60,27 +64,10 @@ interface ElectronApi {
     onTerminalEvent(listener: (event: DshTerminalEvent) => void): () => void
     decideApproval(sessionId: string, approvalId: string, decision: 'approved' | 'rejected', grantScope: 'once' | 'session'): Promise<{ decided: boolean }>
   }
-  browser: {
-    state(): Promise<EmbeddedBrowserState>
-    capturePreview(sessionId: string): Promise<BrowserPreviewFrame | null>
-    selectSession(sessionId: string): Promise<void>
-    activateSession(sessionId: string): Promise<void>
-    attachSurface(surfaceId: string, sessionId: string): Promise<void>
-    showSurface(surfaceId: string): Promise<void>
-    hideSurface(surfaceId: string): Promise<void>
-    setSurfaceBounds(surfaceId: string, bounds: BrowserBounds): Promise<void>
-    show(): Promise<void>
-    hide(): Promise<void>
-    setBounds(bounds: BrowserBounds): Promise<void>
-    open(url: string, purpose: BrowserPurpose): Promise<void>
-    history(direction: 'back' | 'forward'): Promise<void>
-    reload(): Promise<void>
-    newTab(url?: string): Promise<void>
-    selectTab(tabId: string): Promise<void>
-    closeTab(tabId: string): Promise<void>
-    setOwner(owner: BrowserOwner): Promise<void>
-    onState(listener: (state: EmbeddedBrowserState) => void): () => void
-    onLayoutRequest(listener: () => void): () => void
+  dshNativeSession?: {
+    openPresentedFile(sessionId: string, artifactId: string): Promise<{ opened: boolean }>
+    savePresentedFile(sessionId: string, artifactId: string): Promise<{ saved: boolean }>
+    readPresentedText(sessionId: string, artifactId: string): Promise<{ text: string; filename: string }>
   }
   resources: {
     open(url: string, purpose?: BrowserPurpose | 'external'): Promise<void>
@@ -96,7 +83,6 @@ function api(): ElectronApi {
 
 export const capabilities: PlatformCapabilities = {
   isDesktop: true,
-  localAgentControl: true,
   localSettings: true,
   embeddedBrowser: true,
   managedDownloads: true,
@@ -117,10 +103,6 @@ export const localizePluginUiUrl = (url: string) => api().pluginUi.relay(url)
 export const getDesktopCompatibilityState = () => api().compatibility.state()
 export const checkDesktopCompatibility = () => api().compatibility.check()
 export const onDesktopCompatibilityState = (listener: (state: import('./types').DesktopCompatibilityState) => void) => api().compatibility.onState(listener)
-export const getAgentStatus = () => api().agent.status()
-export const startAgent = () => api().agent.start()
-export const stopAgent = () => api().agent.stop()
-export const restartAgent = () => api().agent.restart()
 export const getDesktopUpdateState = () => api().updates.state()
 export const checkDesktopUpdate = () => api().updates.check()
 export const downloadDesktopUpdate = () => api().updates.download()
@@ -136,13 +118,24 @@ export const switchDshWorkspaceBranch = (workspaceId: string, fullRef: string, m
 export const createDshWorkspaceBranch = (workspaceId: string, name: string, sourceRef = 'HEAD', modelId?: string) => api().dshWorkspace.createBranch(workspaceId, name, sourceRef, modelId)
 export const createDshCodeSession = (workspaceId: string, draftId: string, title: string, modelId?: string, useWorktree?: boolean, sourceRef?: string, permissionMode?: import('./types').CodePermissionMode) =>
   api().dshWorkspace.createCodeSession(workspaceId, draftId, title, modelId, useWorktree, sourceRef, permissionMode)
-export const sendDshCodeTurn = (sessionId: string, text: string, permissionMode?: import('./types').CodePermissionMode, selectedSkillId?: string) => api().dshCodeSession.send(sessionId, text, permissionMode, selectedSkillId)
-export const openDshPresentedFile = (sessionId: string, artifactId: string) => api().dshCodeSession.openPresentedFile(sessionId, artifactId)
-export const saveDshPresentedFile = (sessionId: string, artifactId: string) => api().dshCodeSession.savePresentedFile(sessionId, artifactId)
-export const readDshPresentedText = (sessionId: string, artifactId: string) => api().dshCodeSession.readPresentedText(sessionId, artifactId)
+export const sendDshCodeTurn = (sessionId: string, text: string, permissionMode?: import('./types').CodePermissionMode, selectedSkillId?: string, attachments?: Array<{ name: string; mediaType: string; data: Uint8Array }>, reasoningLevel?: string) => api().dshCodeSession.send(sessionId, text, permissionMode, selectedSkillId, attachments, reasoningLevel)
+export const openDshPresentedFile = (sessionId: string, artifactId: string) =>
+  sessionId.startsWith('dsh-native-') && api().dshNativeSession
+    ? api().dshNativeSession!.openPresentedFile(sessionId, artifactId)
+    : api().dshCodeSession.openPresentedFile(sessionId, artifactId)
+export const saveDshPresentedFile = (sessionId: string, artifactId: string) =>
+  sessionId.startsWith('dsh-native-') && api().dshNativeSession
+    ? api().dshNativeSession!.savePresentedFile(sessionId, artifactId)
+    : api().dshCodeSession.savePresentedFile(sessionId, artifactId)
+export const readDshPresentedText = (sessionId: string, artifactId: string) =>
+  sessionId.startsWith('dsh-native-') && api().dshNativeSession
+    ? api().dshNativeSession!.readPresentedText(sessionId, artifactId)
+    : api().dshCodeSession.readPresentedText(sessionId, artifactId)
 export const openDshCodePermissionConfig = () => api().dshCodeSession.openPermissionConfig()
 export const validateDshCodePermissionConfig = () => api().dshCodeSession.validatePermissionConfig()
-export const attachDshCodeConversation = (conversationId: string) => api().dshCodeSession.attach(conversationId)
+export const codeHistory = (id: string, tasks: string[]) => api().dshCodeSession.codeHistory?.(id, tasks)
+export const historyPreset = async (id: string) => api().dshCodeSession.historyPreset?.(id) ?? null
+export const attachDshCodeConversation = (conversationId: string, model?: string, prepare?: boolean) => api().dshCodeSession.attach(conversationId, model, prepare)
 export const cancelDshCodeTurn = (sessionId: string) => api().dshCodeSession.cancel(sessionId)
 export const subscribeDshCodeEvents = (sessionId: string, after?: number) => api().dshCodeSession.subscribe(sessionId, after)
 export const unsubscribeDshCodeEvents = (sessionId: string) => api().dshCodeSession.unsubscribe(sessionId)
@@ -168,26 +161,9 @@ export const closeDshProjectTerminal = (terminalId: string) => api().dshCodeSess
 export const onDshProjectTerminalEvent = (listener: (event: DshTerminalEvent) => void) => api().dshCodeSession.onTerminalEvent(listener)
 export const decideDshCodeApproval = (sessionId: string, approvalId: string, decision: 'approved' | 'rejected', grantScope: 'once' | 'session') =>
   api().dshCodeSession.decideApproval(sessionId, approvalId, decision, grantScope)
-export const getEmbeddedBrowserState = () => api().browser.state()
-export const captureEmbeddedBrowserPreview = (sessionId: string) => api().browser.capturePreview(sessionId)
-export const selectEmbeddedBrowserSession = (sessionId: string) => api().browser.selectSession(sessionId)
-export const activateEmbeddedBrowserSession = (sessionId: string) => api().browser.activateSession(sessionId)
-export const attachEmbeddedBrowserSurface = (surfaceId: string, sessionId: string) => api().browser.attachSurface(surfaceId, sessionId)
-export const showEmbeddedBrowserSurface = (surfaceId: string) => api().browser.showSurface(surfaceId)
-export const hideEmbeddedBrowserSurface = (surfaceId: string) => api().browser.hideSurface(surfaceId)
-export const setEmbeddedBrowserSurfaceBounds = (surfaceId: string, bounds: BrowserBounds) =>
-  api().browser.setSurfaceBounds(surfaceId, bounds)
-export const showEmbeddedBrowser = () => api().browser.show()
-export const hideEmbeddedBrowser = () => api().browser.hide()
-export const setEmbeddedBrowserBounds = (bounds: BrowserBounds) => api().browser.setBounds(bounds)
-export const openEmbeddedBrowser = (url: string, purpose: BrowserPurpose) => api().browser.open(url, purpose)
-export const navigateEmbeddedBrowserHistory = (direction: 'back' | 'forward') => api().browser.history(direction)
-export const reloadEmbeddedBrowser = () => api().browser.reload()
-export const createEmbeddedBrowserTab = (url?: string) => api().browser.newTab(url)
-export const selectEmbeddedBrowserTab = (tabId: string) => api().browser.selectTab(tabId)
-export const closeEmbeddedBrowserTab = (tabId: string) => api().browser.closeTab(tabId)
-export const setEmbeddedBrowserOwner = (owner: BrowserOwner) => api().browser.setOwner(owner)
-export const onEmbeddedBrowserState = (listener: (state: EmbeddedBrowserState) => void) => api().browser.onState(listener)
-export const onEmbeddedBrowserLayoutRequest = (listener: () => void) => api().browser.onLayoutRequest(listener)
 export const openResource = (url: string, purpose?: BrowserPurpose | 'external') => api().resources.open(url, purpose)
 export const saveBytes = (filename: string, bytes: Uint8Array) => api().resources.saveBytes(filename, bytes)
+
+export const desktopProjectSnapshot = (identity: string, token: string) => api().dshWorkspace.snapshot?.(identity, token)
+export const relocateProject = (id: string) => api().dshWorkspace.relocate(id)
+export async function prewarmDshWorkspace(id: string, model: string) { await api().dshWorkspace.prewarm?.(id, model) }

@@ -7,6 +7,7 @@ import re
 import resource
 import shutil
 import time
+from threading import Event
 from pathlib import Path
 from uuid import uuid4
 from typing import Any, AsyncIterator, Dict, Iterable, List, Tuple
@@ -20,9 +21,11 @@ from app.utils.oss_uploader import AliyunOSSUploader
 from app.enterprise_capabilities.data.script_engine.error_summary import execution_error_summary
 from app.enterprise_capabilities.data.script_engine.artifact_export import export_script_artifacts
 from app.enterprise_capabilities.data.script_engine.personal_outputs import save_outputs
+from app.execution_isolation.environment_prepare import reserve_clean_task
 from app.execution_isolation.script_backend import child_path, container_backend_enabled, run_script_job, script_workspace
 from app.execution_isolation.skill_bundle import SkillBundle, cache_skill_bundle, stage_skill_bundle
 from app.execution_isolation.runner_source import runner_source
+from app.execution_isolation.environment_receipt import environment_receipt
 from app.execution_isolation.call_audit import record_call
 from app.infrastructure.observability.spans import log_span
 
@@ -48,16 +51,21 @@ class ScriptPluginExecutor(BaseExecutor):
         skills: Dict[str, Any],
     ) -> AsyncIterator[Tuple[Dict[str, Any], Dict[str, Any]]]:
         yield {"type": "skill_step_started", "content": f"Run script plugin for {node.node_id}"}, {}
+        cancelled = Event()
         try:
             artifacts = await asyncio.to_thread(
-                self._run_plugin,
+                self._run_plugin, cancelled=cancelled,
                 node=node,
                 inputs=inputs,
                 task_id=task_id,
                 run_id=run_id,
+                requested_environment=skills.get("_requested_environment"),
                 skill_bundle=skills.get("_movo_selected_skill_bundle"),
                 execution_permit=str(skills.get("_movo_execution_permit") or ""),
             )
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
         except Exception as exc:
             error = execution_error_summary(exc)
             yield {
@@ -104,7 +112,8 @@ class ScriptPluginExecutor(BaseExecutor):
             return self._run_plugin_impl(**kwargs)
 
     def _run_plugin_impl(self, *, node: CapabilityTask, inputs: CapabilityInputs, task_id: str, run_id: str,
-                    skill_bundle: SkillBundle | None = None, execution_permit: str = "") -> Dict[str, Any]:
+                    requested_environment: str | None = None,
+                    skill_bundle: SkillBundle | None = None, execution_permit: str = "", cancelled: Event | None = None) -> Dict[str, Any]:
         semantic_config = (node.meta or {}).get("semantic_config")
         config = dict(semantic_config or {}) if isinstance(semantic_config, dict) else {}
         plugin_code = str(
@@ -124,7 +133,7 @@ class ScriptPluginExecutor(BaseExecutor):
             user_id = str(get_request_context().get("user_id") or "anonymous")
 
         task_scope = task_id if container_backend_enabled() and task_id else ""
-        with script_workspace(task_scope) as work_dir:
+        with script_workspace(task_scope, digest=skill_bundle.digest if skill_bundle else "") as work_dir:
             call_id = uuid4().hex if task_scope else ""
             call_dir = work_dir / "calls" / call_id if task_scope else work_dir
             call_dir.mkdir(parents=True, exist_ok=True)
@@ -136,6 +145,8 @@ class ScriptPluginExecutor(BaseExecutor):
                 skill_dir = Path("/job/skills") / skill_bundle.root_prefix
             else:
                 skill_dir = stage_skill_bundle(skill_bundle, work_dir) if skill_bundle else None
+            if task_scope and (work_dir.parent / "personal-space-key").is_file():
+                reserve_clean_task(work_dir.parent, skill_digest)
             input_dir = call_dir / "inputs" if task_scope else work_dir / "inputs"
             output_dir = call_dir / "out" if task_scope else work_dir / "out"
             input_dir.mkdir(parents=True, exist_ok=True)
@@ -201,7 +212,7 @@ class ScriptPluginExecutor(BaseExecutor):
                         limit_child_process=self._limit_child_process,
                         skill_digest=skill_digest,
                         task_id=task_scope, call_id=call_id,
-                        execution_permit=execution_permit,
+                        execution_permit=execution_permit, cancelled=cancelled,
                     )
             except Exception as exc:
                 if task_scope:
@@ -210,10 +221,12 @@ class ScriptPluginExecutor(BaseExecutor):
                                 status="failed", error=str(exc), started_ns=started_ns)
                 raise
             duration_ms = int((time.monotonic() - started) * 1000)
+            receipt = None
             stdout = (completed.stdout or "")[: self._MAX_STDOUT_BYTES]
             stderr = (completed.stderr or "")[:8000]
             image_ref = str(getattr(completed, "image_ref", ""))
             try:
+                receipt = environment_receipt(completed, skill_digest, requested_environment)
                 if completed.returncode != 0:
                     raise RuntimeError(f"script plugin exited with code {completed.returncode}: {stderr or stdout}")
                 result = self._parse_stdout(stdout)
@@ -240,12 +253,14 @@ class ScriptPluginExecutor(BaseExecutor):
                     record_call(call_dir, action_id=run_id, skill_digest=skill_digest,
                                 duration_ms=duration_ms, status="failed", stdout=stdout,
                                 stderr=stderr, error=str(exc), started_ns=started_ns,
-                                image_ref=image_ref)
+                                image_ref=image_ref, environment=receipt)
                 raise
             if task_scope:
                 record_call(call_dir, action_id=run_id, skill_digest=skill_digest,
                             duration_ms=duration_ms, status="succeeded", stdout=stdout,
-                            stderr=stderr, started_ns=started_ns, image_ref=image_ref)
+                            stderr=stderr, started_ns=started_ns, image_ref=image_ref, environment=receipt)
+            if receipt:
+                artifacts["execution_environment"] = receipt
             return artifacts
 
     def _materialize_input_files(self, *, input_dir: Path, node: CapabilityTask, inputs: CapabilityInputs) -> List[Dict[str, Any]]:

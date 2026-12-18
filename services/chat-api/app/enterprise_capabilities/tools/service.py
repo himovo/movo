@@ -7,6 +7,7 @@ import re
 from collections import defaultdict
 from typing import Any
 
+from app.dsh_runtime.profile.models import RuntimeProfileSnapshot
 from app.dsh_runtime.profile.store import RuntimeProfileStore
 from app.dsh_runtime.profile.tools import ToolProfileDefinition
 from app.dsh_runtime.tool_gateway import ToolGatewayClaims
@@ -18,7 +19,7 @@ from app.product.execution_access import execution_is_allowed
 from app.services.presentation.execution import PresentationJobRepository
 
 from app.enterprise_capabilities.runtime import CapabilityExecutionContext, InternalCapabilityService
-from app.execution_isolation.skill_context import invoked_skill_source_id
+from app.execution_isolation.skill_context import resolve_script_environment
 from app.dsh_runtime.profile.enterprise_approval_policy import skips_enterprise_approval
 from app.enterprise_capabilities.evidence import ExecutionEvidenceRepository
 from app.enterprise_capabilities.content.invocation_contract import (
@@ -45,10 +46,7 @@ from .receipt_wait import wait_for_receipt
 from .observability import tool_stage, ToolControlPlaneTimeout
 from uuid import uuid4
 from .cancellation import ActiveCapabilityExecutions
-
-
-class ToolPolicyDenied(RuntimeError):
-    pass
+from .errors import ToolPolicyDenied
 
 
 class EnterpriseToolService:
@@ -93,7 +91,8 @@ class EnterpriseToolService:
         return cancelled + self._active_executions.cancel_conversation(conversation_id)
 
     async def request_approval(self, request: ApprovalAskRequest, claims: ToolGatewayClaims) -> str:
-        tool, binding = await self._authorize(request.toolName, request.profileVersion, request.sessionId, claims)
+        tool, binding, profile = await self._authorize(request.toolName, request.profileVersion, request.sessionId, claims)
+        resolve_script_environment(tool, profile, request.arguments)
         if not self._approval_required(tool, request.arguments):
             return "allowed-once"
         scope = approval_scope(tool, request.arguments)
@@ -249,21 +248,27 @@ class EnterpriseToolService:
 
     @tool_stage("gateway", total=True)
     async def execute(self, request: ToolExecuteRequest, claims: ToolGatewayClaims) -> EnterpriseActionReceipt:
-        tool, binding = await self._authorize(request.toolName, request.profileVersion, request.sessionId, claims)
+        tool, binding, profile = await self._authorize(request.toolName, request.profileVersion, request.sessionId, claims)
+        selection = resolve_script_environment(tool, profile, request.arguments, request.currentSkillName)
+        from app.product.operations import govern_tool
+        governed = await govern_tool(request, claims, tool, binding)
         try:
-            return await asyncio.wait_for(self._execute_authorized(request, claims, tool, binding),
+            return await asyncio.wait_for(self._execute_authorized(request, claims, tool, binding, profile, selection, governed=governed),
                                           timeout=tool.timeout_ms / 1000 + 20)
         except asyncio.TimeoutError as exc:
             raise ToolControlPlaneTimeout('Tool gateway deadline exceeded; check the recorded outcome before retrying') from exc
 
-    async def _execute_authorized(self, request, claims, tool, binding):
+    async def _execute_authorized(self, request, claims, tool, binding, profile, selection, *, governed=False):
         existing = await self._repository.receipt_by_idempotency(request.idempotencyKey)
         if existing is not None:
             if existing.action_id != request.actionId or existing.tool_name != request.toolName:
                 raise ToolPolicyDenied("idempotency key is bound to another action")
             return await wait_for_receipt(self._repository, request.idempotencyKey) if existing.status == 'running' else existing
-        if self._approval_required(tool, request.arguments):
+        if not governed and self._approval_required(tool, request.arguments):
             approval = await self._repository.approval(request.actionId)
+            if (tool.name == "run_script" and approval and approval.status == "approved"
+                    and approval.arguments != request.arguments):
+                raise ToolPolicyDenied("Script arguments changed after approval")
             if approval is None or approval.status != "approved":
                 scope = approval_scope(tool, request.arguments)
                 grant = await self._repository.active_session_grant(
@@ -347,16 +352,12 @@ class EnterpriseToolService:
                     **dict(active_turn.get("turn_metadata") or {}),
                 }
                 capability_turn_context['_execution_permit'] = request.executionPermit
-                if str(tool.capability_ref or "") == "data.run_script@v1" and request.currentSkillName:
-                    profile = await self._profiles.get(request.profileVersion)
-                    try:
-                        capability_turn_context["selected_skill_id"] = invoked_skill_source_id(
-                            profile, request.currentSkillName,
-                        )
-                    except ValueError as exc:
-                        raise ToolPolicyDenied(str(exc)) from exc
+                if str(tool.capability_ref or "") == "data.run_script@v1":
+                    execution_arguments.pop("environment", None)
+                    capability_turn_context.pop("_expected_bundle_digest", None)
+                    capability_turn_context.pop("_requested_environment", None)
+                    capability_turn_context.update(selection)
                 if str(tool.capability_ref or "") == "content.produce@v1":
-                    profile = await self._profiles.get(request.profileVersion)
                     try:
                         execution_arguments, capability_turn_context = apply_writing_style_ref(
                             execution_arguments, capability_turn_context, profile,
@@ -509,7 +510,7 @@ class EnterpriseToolService:
     @tool_stage("authorization", timeout_seconds=5)
     async def _authorize(
         self, tool_name: str, profile_version: str, session_id: str, claims: ToolGatewayClaims
-    ) -> tuple[ToolProfileDefinition, dict[str, Any]]:
+    ) -> tuple[ToolProfileDefinition, dict[str, Any], RuntimeProfileSnapshot]:
         if profile_version != claims.profile_version or tool_name not in claims.tool_names:
             raise ToolPolicyDenied("tool is outside the signed Runtime Profile scope")
         profile = await self._profiles.get(profile_version)
@@ -556,7 +557,7 @@ class EnterpriseToolService:
             str(binding.get("profile_version")) != profile_version,
         )):
             raise ToolPolicyDenied("Kernel Session scope mismatch")
-        return tool, binding
+        return tool, binding, profile
 
     @staticmethod
     def _approval_outcome(status: str) -> str:
@@ -573,7 +574,7 @@ class EnterpriseToolService:
         return str(arguments.get(tool.approval_argument) or "") in set(tool.approval_values)
 
     @staticmethod
-    def _bounded_result(result: dict[str, Any], max_bytes: int = 64 * 1024) -> dict[str, Any]:
+    def _bounded_result(result: dict[str, Any], max_bytes: int | None = None) -> dict[str, Any]:
         return compact_tool_result(result, max_bytes=max_bytes)
 
     @staticmethod

@@ -2,6 +2,21 @@ import type { LabelMap } from '../messages';
 
 /** Knowledge document list labels that are shared by the admin list and filters. */
 export const knowledgeMessages: Record<string, LabelMap> = {
+  'knowledgeRag.generateQuestions': { 'zh-CN': '预生成检索问题', 'en-US': 'Generate retrieval questions' },
+  'knowledgeRag.questionIndexSettings': { 'zh-CN': '检索问题索引', 'en-US': 'Retrieval question index' },
+  'knowledgeRag.generateQuestionsHelp': { 'zh-CN': '仅控制新上传或重新学习文档时是否生成问题索引；关闭后，已有的问题索引仍可供混合检索使用。', 'en-US': 'Controls question indexing for new or relearned documents. Existing question indexes remain available to hybrid retrieval when this is off.' },
+  'knowledgeRag.vectorRetrievalHelp': { 'zh-CN': '根据原文分块的向量相似度检索，不使用关键词和预生成问题索引；仍支持精确编号匹配。', 'en-US': 'Searches original chunks by vector similarity without keyword or generated-question retrieval; exact identifier matching remains available.' },
+  'knowledgeRag.hybridRetrievalHelp': { 'zh-CN': '结合原文向量与关键词检索；如有预生成问题索引，也自动参与召回。没有问题索引的文档仍可正常检索。', 'en-US': 'Combines original-chunk vectors and keyword search. Existing generated-question indexes also contribute when available; documents without them remain searchable.' },
+  'knowledgeRag.questionModel': { 'zh-CN': '问题生成模型', 'en-US': 'Question generation model' },
+  'knowledgeRag.questionCount': { 'zh-CN': '每个分块的问题数', 'en-US': 'Questions per chunk' },
+  'knowledgeRag.expandParents': { 'zh-CN': '检索后补充父分块上下文', 'en-US': 'Expand parent context after retrieval' },
+  'knowledgeRag.expandParentsHelp': { 'zh-CN': '先检索相关片段，再补充其所属父分块的上下文供回答使用；仅对已建立父子分块关系的文档生效，无需重新学习即可切换。', 'en-US': 'Retrieve relevant passages first, then add their parent chunk as answer context. Applies only to documents with parent-child chunks; switching this setting does not require relearning.' },
+  'knowledgeRag.selectQuestionModel': { 'zh-CN': '开启预生成问题后请选择对话模型', 'en-US': 'Select a chat model for question generation' },
+  'knowledgeRag.rebuildSelected': { 'zh-CN': '重学所选', 'en-US': 'Relearn selected' },
+  'knowledgeRag.rebuildKnowledgeBase': { 'zh-CN': '重学知识库', 'en-US': 'Relearn knowledge base' },
+  'knowledgeRag.rebuildSubmitted': { 'zh-CN': '已提交 {count} 份文档重新学习', 'en-US': 'Submitted {count} documents for rebuilding' },
+  'knowledgeRag.rebuilding': { 'zh-CN': '重新学习中', 'en-US': 'Relearning' },
+  'knowledgeRag.rebuildFailed': { 'zh-CN': '重建失败，旧索引可用', 'en-US': 'Rebuild failed; previous index available' },
   'knowledgeSource.pageTitle': { 'zh-CN': '知识库配置', 'en-US': 'Knowledge base settings' },
   'knowledgeSource.pageSubtitle': { 'zh-CN': '选择问答检索来源；MOVO 文档解析参数仅影响 MOVO 知识库。', 'en-US': 'Choose the Q&A source. MOVO parsing settings affect only MOVO knowledge.' },
   'knowledgeSource.title': { 'zh-CN': '知识检索来源', 'en-US': 'Knowledge source' },

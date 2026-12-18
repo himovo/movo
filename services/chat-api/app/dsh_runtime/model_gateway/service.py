@@ -9,7 +9,9 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.enterprise_capabilities.data.script_environment_help import SCRIPT_WORKSPACE_SYSTEM_INSTRUCTION
+from app.memory.context import with_reference
 from app.llm.base import BaseLLMClient
+from app.llm.stream_metrics import StreamMetrics
 from app.llm.configured_models import (
     ModelConfigError,
     build_llm_client_from_config,
@@ -17,7 +19,8 @@ from app.llm.configured_models import (
 )
 from app.llm.types import Message, Role
 
-from .message_compat import normalize_tool_history
+from .message_compat import collect_tool_images, normalize_tool_history
+from .reasoning import apply_turn_reasoning
 from .stream_guard import EmptyModelStreamError, nonempty_model_stream
 from .token import ModelGatewayClaims
 from .tool_schema import to_openai_chat_tools
@@ -38,6 +41,7 @@ class ModelGatewayRequest(BaseModel):
     maxTokens: int | None = Field(default=None, ge=1)
     sessionId: str | None = None
     knowledgeQaEnabled: bool = False
+    imageRefs: bool = False
 
 
 class ModelGatewayResponse(BaseModel):
@@ -80,7 +84,7 @@ class ModelGatewayService:
             if tools:
                 kwargs["tools"] = to_openai_chat_tools(tools)
                 kwargs["tool_choice"] = "auto"
-            messages = self._messages(request, provider_tools=kwargs.get("tools"))
+            messages = await with_reference(request, claims, self._messages(request, provider_tools=kwargs.get("tools")))
             log_tool_offer(session_id=request.sessionId or "", profile_version=request.profileVersion,
                            model_id=request.modelInstanceId, model_name=request.model,
                            incoming=request.tools, visible=tools, knowledge_only=request.knowledgeQaEnabled)
@@ -111,6 +115,18 @@ class ModelGatewayService:
     ) -> AsyncIterator[dict[str, Any]]:
         """Prepare an authenticated provider stream and expose incremental chunks."""
         self._validate_scope(request, claims)
+        metrics = StreamMetrics(request.sessionId, request.model)
+        try:
+            events = await self._prepare_stream(request, claims, metrics)
+        except Exception:
+            metrics.log("prepare_error")
+            raise
+        metrics.mark("prepared_ms")
+        return metrics.observe(events)
+
+    async def _prepare_stream(
+        self, request: ModelGatewayRequest, claims: ModelGatewayClaims, metrics: StreamMetrics,
+    ) -> AsyncIterator[dict[str, Any]]:
         try:
             client = await self._client_factory(claims.model_instance_id, claims.tenant_id, request, claims.user_id)
         except ModelConfigError as exc:
@@ -132,7 +148,7 @@ class ModelGatewayService:
         if tools:
             kwargs["tools"] = to_openai_chat_tools(tools)
             kwargs["tool_choice"] = "auto"
-        messages = self._messages(request, provider_tools=kwargs.get("tools"))
+        messages = await with_reference(request, claims, self._messages(request, provider_tools=kwargs.get("tools")))
         log_tool_offer(session_id=request.sessionId or "", profile_version=request.profileVersion,
                        model_id=request.modelInstanceId, model_name=request.model,
                        incoming=request.tools, visible=tools, knowledge_only=request.knowledgeQaEnabled)
@@ -143,7 +159,7 @@ class ModelGatewayService:
             raw_count = 0
             try:
                 saw_text = False
-                async for chunk in nonempty_model_stream(client, messages, kwargs, model=request.model):
+                async for chunk in nonempty_model_stream(client, messages, kwargs, model=request.model, metrics=metrics):
                     content = chunk.content
                     text = content if isinstance(content, str) else str(content or "")
                     if text:
@@ -205,6 +221,7 @@ class ModelGatewayService:
         config = await get_model_config(model_instance_id, tenant_id)
         if config is None:
             raise ModelConfigError("模型配置不存在")
+        config = await apply_turn_reasoning(config, tenant_id, user_id, request.sessionId, model_instance_id)
         return build_llm_client_from_config(
             config,
             streaming=True,
@@ -238,6 +255,7 @@ class ModelGatewayService:
             system = "\n\n".join(filter(None, (system, SCRIPT_WORKSPACE_SYSTEM_INSTRUCTION)))
         if system:
             result.append(Message(role=Role.SYSTEM, content=system))
+        tool_images = []
         for raw in normalize_tool_history(request.messages):
             role_value = str(raw.get("role") or "user")
             try:
@@ -260,6 +278,7 @@ class ModelGatewayService:
                     )
                 else:
                     text = str(content or "")
+                collect_tool_images(tool_images, call_id, content)
                 result.append(Message(role=Role.TOOL, content=text, tool_call_id=call_id))
                 continue
             if isinstance(content, list):
@@ -267,6 +286,7 @@ class ModelGatewayService:
                 tool_results = [block for block in blocks if block.get("type") == "tool-result"]
                 if tool_results:
                     for block in tool_results:
+                        collect_tool_images(tool_images, block["toolCallId"], block.get("content"))
                         result_text = "\n".join(
                             str(item.get("text") or "")
                             for item in list(block.get("content") or [])
@@ -295,8 +315,14 @@ class ModelGatewayService:
                 text = str(content or "")
                 calls = []
                 image_blocks = []
+            # Keep parallel tool replies contiguous before forwarding their images.
+            if tool_images:
+                result.append(Message(role=Role.USER, content=tool_images))
+                tool_images = []
             content: Any = ([{"type": "text", "text": text}, *image_blocks] if image_blocks and role == Role.USER else text)
             result.append(Message(role=role, content=content, tool_calls=calls or None))
+        if tool_images:
+            result.append(Message(role=Role.USER, content=tool_images))
         return result
 
     @staticmethod

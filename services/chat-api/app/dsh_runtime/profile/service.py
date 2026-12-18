@@ -32,6 +32,8 @@ class RuntimeProfilePublisher:
             **({"local_workspace": True} if local_workspace else {}),
             **({"selected_plugin_id": selected_plugin_id} if selected_plugin_id else {}),
         )
+        from app.product.operations import validate_profile
+        await validate_profile(snapshot)
         await self._store.publish(snapshot, actor_id=actor_id, activate=activate)
         return snapshot
 
@@ -46,7 +48,7 @@ class RuntimeProfilePublisher:
         selected_plugin_id: str = "",
     ) -> RuntimeProfileSnapshot:
         """Compile the desired immutable snapshot without producing an audit row."""
-        return await self._compiler.compile(
+        snapshot = await self._compiler.compile(
             tenant_id=tenant_id,
             user_id=user_id,
             model_instance_id=model_instance_id,
@@ -54,6 +56,9 @@ class RuntimeProfilePublisher:
             **({"local_workspace": True} if local_workspace else {}),
             **({"selected_plugin_id": selected_plugin_id} if selected_plugin_id else {}),
         )
+        from app.product.operations import validate_profile
+        await validate_profile(snapshot)
+        return snapshot
 
     async def publish_snapshot(
         self,

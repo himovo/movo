@@ -19,7 +19,7 @@ class ExecutionTarget(str, Enum):
 
 _CODE_CAPABILITIES = frozenset({"data.run_script@v1", "file.run_script_plugin"})
 _TRUSTED_CAPABILITIES = frozenset({
-    "artifact.export@v1", "artifact.table_generate@v1", "browser.task@v1",
+    "artifact.export@v1", "artifact.table_generate@v1",
     "content.produce@v1", "data.compute_metrics@v1", "document.annotate@v1",
     "document.extract_resources@v1", "document.fill_form@v1", "document.parse@v1",
     "document.pdf_retain_pages@v1", "document.review_source@v1",

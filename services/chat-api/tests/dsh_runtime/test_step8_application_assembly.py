@@ -47,7 +47,7 @@ def test_production_router_and_scheduler_do_not_register_legacy_agent_execution(
     assert not any(item in scheduled_sources for item in forbidden)
     assert "dsh_runtime_application" in scheduled_sources
 
-    task_routes = (CHAT_API_ROOT / "app" / "api" / "endpoints" / "tasks.py").read_text(
+    task_routes = (CHAT_API_ROOT / "app" / "api" / "endpoints" / "dsh_chat.py").read_text(
         encoding="utf-8"
     )
     assert "app.runtime.contracts.task_graph" not in task_routes

@@ -638,12 +638,16 @@ test('T7 store: one stream per viewed pane, one snapshot refresh per invalidatio
   assert.equal(live.calls[0].headers.Authorization, 'Bearer token-1')
   assert.equal(api.gets.filter((id) => id === 'sess-a').length, 1)
   assert.equal(runtime.membersRevisionFor('sess-a'), 0)
+  assert.equal(paneA.headerDetail?.participant_count, 2)
+  assert.ok(!("messages" in paneA.headerDetail!))
+  api.detailBySession.set("sess-a", { participant_count: 3 })
 
   live.calls[0].push(frame('members.changed', { session_id: 'sess-a', revision: 'rev-2' }))
   await until(() => runtime.membersRevisionFor('sess-a') === 1, 'members revision bump')
   await until(() => live.calls.length === 2, 'control-frame reopen')
   assert.equal(api.gets.filter((id) => id === 'sess-a').length, 2, 'exactly one authoritative snapshot per invalidation')
   assert.match(live.calls[1].url, /after=cursor-a-2/)
+  assert.equal(paneA.headerDetail?.participant_count, 3)
   await settleTicks()
   assert.equal(live.calls.length, 2, 'no refresh storm and no duplicate reopen')
 
@@ -870,4 +874,27 @@ test('T7 threading contract: single stream constructor, single latch writer, clo
   assert.match(app, /:members-revision="currentSessionId \? chatRuntime\.membersRevisionFor\(currentSessionId\) : undefined"/, 'the root selects the current session revision')
   assert.match(mainRegion, /:refresh-token="membersRevision"/, 'the main region threads the revision to the header')
   assert.match(sessions, /live_cursor\?: string/, 'SessionDetail closed shape is extended')
+})
+
+test('late foreground reads cannot replace a newer pane, draft or signed-out state', async () => {
+  const live = liveHub()
+  ;(globalThis as { fetch?: typeof fetch }).fetch = live.impl
+  const api = createSessionApi()
+  const runtime = await loadStore(api)
+  runtime.reset()
+  for (const action of ['switch', 'draft', 'reset']) {
+    const id = 'delayed-' + action
+    api.holdNextGet(id)
+    const pending = runtime.selectSession(id, 'user', 'tenant', 'token')
+    await until(() => api.gets.includes(id), 'held history request')
+    if (action === 'switch') await runtime.selectSession('newer', 'user', 'tenant', 'token')
+    if (action === 'draft') runtime.startLocalSession()
+    if (action === 'reset') runtime.reset()
+    const selected = runtime.activeChatKey.value
+    api.releaseGet()
+    assert.equal(await pending, null)
+    assert.equal(runtime.activeChatKey.value, selected)
+    assert.ok(!runtime.panes.value.some(pane => pane.sessionId === id))
+  }
+  runtime.reset()
 })

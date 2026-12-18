@@ -3,7 +3,7 @@
     <n-tag size="small" :type="tagType" :bordered="false">{{ t(`plugins.cardStatus.${cardStatus}`) }}</n-tag>
     <span v-if="issue && cardStatus === 'unavailable'" class="issue-label">{{ t(`plugins.issue.${issue}`) }}</span>
     <span v-if="conversationAvailable" class="conversation-capability"><n-icon :component="ChatbubbleOutline" />{{ t('plugins.conversationAvailable') }}</span>
-    <n-popover trigger="click" placement="bottom-start" style="max-width: 360px">
+    <n-popover class="plugin-availability-popover" trigger="click" placement="bottom-start" style="max-width: 360px">
       <template #trigger><n-button size="small" text type="primary" :title="t('plugins.diagnosis')" :aria-label="t('plugins.diagnosis')"><template #icon><n-icon :component="InformationCircleOutline" /></template></n-button></template>
       <div class="diagnosis">
         <strong>{{ t('plugins.diagnosis') }}</strong>
@@ -66,4 +66,34 @@ const showRawReason = computed(() => Boolean(props.availability?.reason && !know
 
 <style scoped>
 .availability{display:flex;align-items:center;gap:8px;min-width:0}.availability :deep(.n-button){margin-left:auto}.issue-label{color:#66758e;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.conversation-capability{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#45648c}.conversation-capability .n-icon{font-size:15px}.diagnosis{font-size:12px;line-height:1.6;color:#4b5972;max-height:min(70vh,520px);overflow-y:auto;min-width:280px}.diagnosis p{margin:6px 0;overflow-wrap:anywhere}.diagnosis strong{font-size:13px;color:#17233d}.diagnosis-cause{font-weight:600;color:#17233d}.check{display:flex;gap:5px}.checks,.capabilities{margin:10px 0;border-top:1px solid #e9edf3;padding-top:8px}.next-step{color:#596b86}.raw-diagnostic{margin:8px 0}.raw-diagnostic :deep(.n-button){margin-left:0}.raw-diagnostic pre{max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6fa;border-radius:6px;padding:8px;font-size:11px}
+:global(html.theme-dark:not(.platform-windows) .plugin-availability-popover) {
+  background: #1e293b;
+  color: #e2e8f0;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
+}
+:global(html.theme-dark:not(.platform-windows) .plugin-availability-popover .n-popover-arrow) {
+  background: #1e293b;
+}
+:global(html.theme-dark:not(.platform-windows) .plugin-availability-popover .diagnosis) {
+  color: #cbd5e1;
+}
+:global(html.theme-dark:not(.platform-windows) .plugin-availability-popover .diagnosis strong),
+:global(html.theme-dark:not(.platform-windows) .plugin-availability-popover .diagnosis-cause) {
+  color: #f1f5f9;
+}
+:global(html.theme-dark:not(.platform-windows) .plugin-availability-popover .next-step) {
+  color: #b2c1d5;
+}
+:global(html.theme-dark:not(.platform-windows) .plugin-availability-popover .checks),
+:global(html.theme-dark:not(.platform-windows) .plugin-availability-popover .capabilities) {
+  border-color: #475569;
+}
+:global(html.theme-dark:not(.platform-windows) .plugin-availability-popover .raw-diagnostic pre) {
+  background: #111827;
+  color: #cbd5e1;
+}
+:global(html.theme-dark:not(.platform-windows) .availability .issue-label),
+:global(html.theme-dark:not(.platform-windows) .availability .conversation-capability) {
+  color: #a8b7ca;
+}
 </style>

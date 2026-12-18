@@ -14,7 +14,7 @@ test('Windows detection works in browsers and Electron without marking Mac', () 
   assert.equal(isWindowsPlatform({ platform: 'Linux x86_64', userAgent: '' }), false)
 })
 
-test('dark selectors cover every desktop while light presentation stays Windows-only', () => {
+test('dark selectors cover supported surfaces while light presentation stays Windows-only', () => {
   const directory = resolve(import.meta.dirname, '../src/styles/windows-dark')
   const files = readdirSync(directory).filter(name => name !== 'index.css' && name.endsWith('.css'))
   const indexCss = readFileSync(resolve(directory, 'index.css'), 'utf8')
@@ -28,14 +28,14 @@ test('dark selectors cover every desktop while light presentation stays Windows-
         if (selector.includes(':not(.theme-dark)')) {
           assert.match(selector, /^html\.platform-windows:not\(\.theme-dark\)(?:\b|[\s.#:[>+~])/, `${file}: ${selector}`)
         } else {
-          assert.match(selector, /^html\.platform-desktop\.theme-dark(?:\b|[\s.#:[>+~])/, `${file}: ${selector}`)
+          assert.match(selector, /^html(?:\.platform-desktop\.theme-dark|\.theme-dark)(?:\b|[\s.#:[>+~])/, `${file}: ${selector}`)
         }
       }
     })
   }
 })
 
-test('filled blue actions use white ink on every desktop dark renderer', () => {
+test('filled blue actions use white ink across interaction states', () => {
   assert.equal(themeOverridesForPlatform(false), naiveThemeOverrides)
   const overrides = themeOverridesForPlatform(true)
   assert.equal(overrides.Button.textColorPrimary, '#ffffff')
@@ -43,6 +43,11 @@ test('filled blue actions use white ink on every desktop dark renderer', () => {
   assert.equal(overrides.Button.textColorInfo, '#ffffff')
   assert.equal(overrides.Button.textColorTextPrimary, '#b9d3ff')
   assert.equal(overrides.Button.textColorGhostPrimary, '#b9d3ff')
+  for (const type of ['Primary', 'Info'] as const) {
+    for (const state of ['', 'Hover', 'Pressed', 'Focus', 'Disabled']) {
+      assert.equal(overrides.Button[`textColor${state}${type}` as keyof typeof overrides.Button], '#ffffff')
+    }
+  }
 })
 
 test('dark callout surfaces and their strong text colors are paired', () => {

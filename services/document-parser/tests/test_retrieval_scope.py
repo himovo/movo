@@ -104,6 +104,17 @@ def test_anonymous_retrieval_never_returns_personal_knowledge(monkeypatch):
     assert [item["documentId"] for item in result] == ["org"]
 
 
+def test_rebuild_keeps_old_hits_until_generation_switch(monkeypatch):
+    document = {"_id": "doc", "main_id": "tenant", "scope": "organization", "deleted_at": None}
+    monkeypatch.setattr(policy_module, "get_db", lambda: _Db(documents=[document]))
+    old = {"documentId": "doc", "chunkId": "chunk_000001"}
+    staged = {"documentId": "doc", "chunkId": "g_" + "a" * 32 + "_chunk_000001"}
+    policy = OpenSourceKnowledgeRetrievalAccessPolicy()
+    assert [item["chunkId"] for item in policy.filter_candidates([old, staged], main_id="tenant", user_id="")] == [old["chunkId"]]
+    document["active_generation_id"] = "a" * 32
+    assert [item["chunkId"] for item in policy.filter_candidates([old, staged], main_id="tenant", user_id="")] == [staged["chunkId"]]
+
+
 def test_same_named_documents_keep_original_extension_in_citations(monkeypatch):
     monkeypatch.setattr(policy_module, "get_db", lambda: _Db(documents=[
         {"_id": "pdf", "main_id": "tenant", "name": "李煜最著名的十首词", "original_filename": "李煜最著名的十首词.pdf", "deleted_at": None},

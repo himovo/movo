@@ -39,6 +39,7 @@ from app.services.image_model_configuration import (
     serialize_image_settings,
 )
 from app.services.model_image_connectivity import run_saved_image_model_test
+from app.services.model_reasoning import ReasoningChoice, catalog, reasoning_config
 from app.services.model_test_tls import build_model_test_ssl_context
 from app.services.model_pricing import normalize_pricing
 from app.api.routes import model_knowledge_tests
@@ -114,6 +115,9 @@ def _format_instance(doc: dict[str, Any], provider_map: dict[str, dict[str, Any]
         "capabilities": capabilities,
         "runtimeKind": runtime_kind,
         "imageSettings": serialize_image_settings(image_settings),
+        "reasoning": ({**{key: doc["reasoning"][key] for key in ("preset", "level", "rows") if key in doc["reasoning"]},
+                       **({"allowOverride": True} if doc["reasoning"].get("choices") else {})}
+                      if doc.get("reasoning") else None),
         "maxContextTokens": doc.get("max_context_tokens", 0),
         "status": doc.get("status", "active"),
         "healthStatus": doc.get("health_status", "unknown"),
@@ -141,6 +145,7 @@ class ModelInstancePayload(BaseModel):
     capabilities: list[str] = Field(default_factory=lambda: ["chat"])
     runtimeKind: str = Field(default="", max_length=40)
     imageSettings: dict[str, Any] = Field(default_factory=dict)
+    reasoning: ReasoningChoice | None = None
     maxContextTokens: int = Field(default=0, ge=0, le=5000000)
     status: str = Field(default="active", pattern=r"^(active|disabled)$")
     isDefault: bool = False
@@ -149,6 +154,7 @@ class ModelInstancePayload(BaseModel):
 
 
 class ModelTestPayload(BaseModel):
+    reasoning: ReasoningChoice | None = None
     prompt: str = Field(default="Reply in one sentence to test the current model connection.", max_length=500)
 
 
@@ -164,6 +170,11 @@ async def get_model_providers(current_user: dict = Depends(get_current_admin_use
     del current_user
     providers = await list_providers()
     return [_format_provider(item) for item in providers]
+
+
+@router.get("/reasoning-presets")
+async def get_reasoning_presets(current_user: dict = Depends(get_current_admin_user)):
+    return catalog()
 
 
 @router.get("/instances")
@@ -258,7 +269,8 @@ async def post_model_instance(
                 "runtime_kind": runtime_kind,
                 "settings": image_settings if runtime_kind else None,
                 "max_context_tokens": payload.maxContextTokens,
-                "is_default": payload.isDefault,
+                "reasoning": reasoning_config(payload.reasoning, payload.modelName, provider, capabilities),
+                "is_default": payload.isDefault and payload.status == "active" and "chat" in capabilities and (not group or group.get("status") == "active"),
                 "main_id": main_id,
                 "pricing": _validated_pricing(payload.pricing),
             }
@@ -334,7 +346,9 @@ async def put_model_instance(
                 "runtime_kind": runtime_kind,
                 "settings": image_settings if runtime_kind else None,
                 "max_context_tokens": payload.maxContextTokens,
-                "is_default": payload.isDefault,
+                "reasoning": reasoning_config(payload.reasoning, payload.modelName, provider, capabilities)
+                if "reasoning" in payload.model_fields_set or payload.modelName != existing.get("model_name")
+                else existing.get("reasoning"),
                 "main_id": main_id,
                 "pricing": _validated_pricing(payload.pricing),
             },
@@ -373,14 +387,34 @@ async def remove_model_instance(
     return {"success": True}
 
 
+class DefaultChatModelPayload(BaseModel):
+    reasoning: ReasoningChoice | None = None
+
+
 @router.post("/instances/{instance_id}/default")
 async def make_default_model_instance(
     instance_id: str,
     current_user: dict = Depends(get_current_admin_user),
+    payload: DefaultChatModelPayload | None = None,
 ) -> dict[str, bool]:
     main_id = str(current_user.get("main_id", "default"))
     try:
-        ok = await set_default_instance(instance_id, main_id)
+        instance = await find_instance_by_id(instance_id, main_id)
+        if not instance:
+            raise HTTPException(status_code=404, detail="model_not_found")
+        group_id = instance.get("group_id")
+        group = await find_group(str(group_id), main_id) if group_id else None
+        capabilities = normalize_capabilities(instance.get("capabilities", []))
+        if (instance.get("status") != "active" or "chat" not in capabilities
+                or (group_id and (not group or group.get("status") != "active"))):
+            raise HTTPException(status_code=400, detail="default_chat_model_unavailable")
+        options = {}
+        if payload and "reasoning" in payload.model_fields_set:
+            provider = await find_provider_by_id(str(instance["provider_id"]))
+            if not provider:
+                raise HTTPException(status_code=400, detail="model_provider_unavailable")
+            options["reasoning"] = reasoning_config(payload.reasoning, instance["model_name"], provider, capabilities)
+        ok = await set_default_instance(instance_id, main_id, **options)
     except InvalidId as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="模型配置ID无效") from exc
     if not ok:
@@ -513,11 +547,22 @@ async def stream_model_instance_test(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="模型配置ID无效") from exc
     if instance is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="模型配置不存在")
+    preview = None
+    if "reasoning" in payload.model_fields_set:
+        provider = await find_provider_by_id(str(instance["provider_id"]))
+        if not provider:
+            raise HTTPException(400, "model_provider_unavailable")
+        config = reasoning_config(payload.reasoning, instance["model_name"], provider,
+                                  normalize_capabilities(instance.get("capabilities")))
+        if config != instance.get("reasoning"):
+            preview = {"body": (config or {}).get("body")}
+
     async def event_stream():
         final_text = ""
-        await update_instance_health(instance_id, main_id, "unknown", "")
+        if preview is None:
+            await update_instance_health(instance_id, main_id, "unknown", "")
         yield _sse({"type": "start", "message": localize_detail("正在连接 backend 模型运行时...", 200, request.headers.get("accept-language"))})
-        iterator = backend_model_test_events(instance_id, main_id, payload.prompt)
+        iterator = backend_model_test_events(instance_id, main_id, payload.prompt, **({"preview": preview} if preview is not None else {}))
         while True:
             has_event, event = await asyncio.to_thread(next_event, iterator)
             if not has_event:
@@ -525,13 +570,15 @@ async def stream_model_instance_test(
             if event["type"] == "delta":
                 final_text += str(event.get("content") or "")
             if event["type"] == "error":
-                await update_instance_health(instance_id, main_id, "failed", str(event.get("message") or ""))
+                if preview is None:
+                    await update_instance_health(instance_id, main_id, "failed", str(event.get("message") or ""))
                 if isinstance(event.get("message"), str):
                     event = {**event, "message": localize_detail(event["message"], 400, request.headers.get("accept-language"))}
                 yield _sse(event)
                 return
             yield _sse(event)
-        await update_instance_health(instance_id, main_id, "healthy", "")
+        if preview is None:
+            await update_instance_health(instance_id, main_id, "healthy", "")
         yield _sse({"type": "done", "message": final_text or localize_detail("模型连接测试成功。", 200, request.headers.get("accept-language"))})
 
     return StreamingResponse(

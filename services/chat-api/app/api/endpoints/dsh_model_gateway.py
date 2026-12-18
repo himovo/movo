@@ -7,6 +7,7 @@ import json
 from fastapi import APIRouter, Header
 from starlette.responses import JSONResponse, StreamingResponse
 
+from app.dsh_runtime.model_gateway.image_cache import ImageMiss, image_cache
 from app.core.config import get_settings
 from app.dsh_runtime.model_gateway.service import (
     ModelGatewayFailure,
@@ -33,6 +34,8 @@ def _token_service() -> ModelGatewayTokenService:
 async def generate(
     request: ModelGatewayRequest,
     authorization: str = Header(default=""),
+    x_movo_images: str = Header(default=""),
+    content_length: int | None = Header(default=None),
 ):
     if not authorization.startswith("Bearer "):
         return JSONResponse(
@@ -41,6 +44,14 @@ async def generate(
         )
     try:
         claims = _token_service().verify(authorization.removeprefix("Bearer ").strip())
+        image_headers = {}
+        if x_movo_images == "v1" or request.imageRefs:
+            ModelGatewayService._validate_scope(request, claims)
+            try:
+                if image_cache.resolve(request, claims, content_length):
+                    image_headers["X-Movo-Images"] = "v1"
+            except ImageMiss:
+                return JSONResponse(status_code=409, content={"error": {"code": "image_cache_miss"}})
         events = await ModelGatewayService().stream(request, claims)
 
         async def ndjson_stream():
@@ -51,6 +62,7 @@ async def generate(
             ndjson_stream(),
             media_type="application/x-ndjson",
             headers={
+                **image_headers,
                 "Cache-Control": "no-cache, no-transform",
                 "X-Accel-Buffering": "no",
             },

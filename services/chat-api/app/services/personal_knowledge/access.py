@@ -5,6 +5,7 @@ from typing import Any
 
 from app.core.db import get_db
 from app.core.tenant import resolve_main_id
+from app.product.extensions import get_product_extension
 
 
 RESOURCE_COLLECTION = "knowledge_resources"
@@ -29,6 +30,21 @@ class PersonalKnowledgeAccessService:
         })
         if resource is None:
             return None
+        space_id = str(resource.get("space_id") or "").strip()
+        if space_id:
+            team_policy = get_product_extension().team_space_policy
+            is_team_member = bool(
+                team_policy is not None
+                and await team_policy.is_member(get_db(), main_id=tenant_id, space_id=space_id, user_id=str(user_id))
+            )
+            return KnowledgeAccess(
+                resource=resource,
+                grant=None,
+                is_owner=is_team_member,
+                can_view=is_team_member,
+                can_share=False,
+                can_manage=is_team_member,
+            )
         owner = str(resource.get("owner_user_id") or "") == str(user_id)
         grant = None
         if not owner:

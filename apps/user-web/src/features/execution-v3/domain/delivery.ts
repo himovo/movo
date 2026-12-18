@@ -34,6 +34,8 @@ export interface EvidenceSourceItem {
   content_type?: string
   source_chunk_ids?: string[]
   source_anchor?: Record<string, any>
+  retrieval_channels?: Array<'original' | 'wiki' | 'graph'>
+  citation_status?: 'cited' | 'candidate'
 }
 
 export interface EvidenceBundleItem {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { t } from '../../../composables/i18n'
 
+import { failureMessageKey } from '../domain/failureMessage'
+
 defineProps<{ error: string }>()
 </script>
 
@@ -10,7 +12,7 @@ defineProps<{ error: string }>()
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 3 5 5-5 5" /></svg>
       <span class="sr-only">{{ t('execution.v3.tool_attempt_details') }}</span>
     </summary>
-    <pre>{{ error }}</pre>
+    <pre>{{ failureMessageKey(error) === 'execution.v3.service_connection_failed' ? t('execution.v3.service_connection_failed') : error }}</pre>
   </details>
 </template>
 

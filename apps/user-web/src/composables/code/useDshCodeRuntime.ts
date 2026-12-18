@@ -29,7 +29,11 @@ export type CodePaneState = {
   worktree: boolean
   sourceRef: string
   permissionMode: CodePermissionMode
+  preparingText?: string
+  preparation?: AbortController
   busy: boolean
+  historyId?: string
+  checkingHistory?: boolean
   restoring: boolean
   stopping: boolean
   error: string
@@ -40,7 +44,7 @@ export type CodePaneState = {
 }
 
 type ChatRuntimeBoundary = {
-  beginExternalTurn(key: string, text: string, sessionId: string): ExternalTurnHandle
+  beginExternalTurn(key: string, text: string, sessionId: string, project: DshCodeSession): ExternalTurnHandle
 }
 
 function draftState(): CodePaneState {
@@ -79,10 +83,10 @@ export function useDshCodeRuntime(chat: ChatRuntimeBoundary) {
           entry.stopping = false
           entry.approvals = []
           void refreshApprovals(entry)
+          turn?.finish()
           if (turn) void getLatestDshTaskChanges(sessionId).then(changes => {
             if (changes?.files.length) turn.setCodeChanges(changes)
           }).catch(error => { console.warn('[code] failed to summarize task changes', error) })
-            .finally(() => turn.finish())
         }
       })
     : () => {}
@@ -99,15 +103,24 @@ export function useDshCodeRuntime(chat: ChatRuntimeBoundary) {
   function beginRestore(key: string): void { stateFor(key).restoring = true }
   function finishRestore(key: string): void { stateFor(key).restoring = false }
 
-  async function attach(key: string, conversationId: string) {
+  async function attach(key: string, conversationId: string, model?: string, prepare = false) {
     if (!capabilities.codeExecution) return null
     const state = stateFor(key)
     state.restoring = true
     state.error = ''
     try {
-      const session = await attachDshCodeConversation(conversationId)
+      const session = await attachDshCodeConversation(conversationId, model, prepare)
       if (!session) return null
+      const previous = state.session?.kernel_session_id
+      if (previous && (previous !== session.kernel_session_id || state.session?.runtime_id !== session.runtime_id)) {
+        subscribed.delete(previous)
+        await unsubscribeDshCodeEvents(previous).catch(() => {})
+        state.cursor = -1
+        state.events = []
+        state.approvals = []
+      }
       state.session = session
+      state.historyId = conversationId
       state.worktree = session.worktree
       state.sourceRef = session.source_ref || (session.git_branch ? `refs/heads/${session.git_branch}` : 'HEAD')
       const workspaces = await listDshWorkspaces(session.model_instance_id)
@@ -227,7 +240,7 @@ export function useDshCodeRuntime(chat: ChatRuntimeBoundary) {
     }
   }, 2_000) : null
 
-  async function send(key: string, text: string, modelId?: string, selectedSkillId?: string) {
+  async function send(key: string, text: string, modelId?: string, selectedSkillId?: string, files: File[] = [], reasoningLevel?: string, onCreated?: (id: string) => void) {
     const state = stateFor(key)
     const workspace = state.workspace
     if (!workspace) return false
@@ -236,6 +249,13 @@ export function useDshCodeRuntime(chat: ChatRuntimeBoundary) {
     state.busy = true
     state.error = ''
     try {
+      if (files.length > 20 || files.reduce((total, file) => total + file.size, 0) > 50 * 1024 * 1024) {
+        throw new Error('Task attachment limits exceeded')
+      }
+      const attachments = await Promise.all(files.map(async file => ({
+        name: file.name, mediaType: file.type, data: new Uint8Array(await file.arrayBuffer()),
+      })))
+      if (state.preparation?.signal.aborted) return false
       if (!state.session) {
         state.session = await createDshCodeSession(
           workspace.workspace_id, state.draftId, text.trim().slice(0, 120) || 'Code task', modelId, state.worktree,
@@ -247,8 +267,19 @@ export function useDshCodeRuntime(chat: ChatRuntimeBoundary) {
       const conversationId = state.session.conversation_id
       if (!conversationId) throw new Error('desktop Code Session was not committed to MOVO history')
       await ensureSubscribed(state)
-      turns.set(sessionId, chat.beginExternalTurn(key, text, conversationId))
-      const sent = await sendDshCodeTurn(sessionId, withCodeHistoryReference(text, state.historyReference), state.permissionMode, selectedSkillId)
+      if (state.preparation?.signal.aborted) return false
+      onCreated?.(conversationId)
+      const turn = chat.beginExternalTurn(key, text, conversationId, state.session)
+      turns.set(sessionId, turn)
+      delete state.preparingText
+      const sent = await sendDshCodeTurn(sessionId, withCodeHistoryReference(text, state.historyReference), state.permissionMode, selectedSkillId, attachments, reasoningLevel)
+      if (!sent.accepted) {
+        if (!sent.messageId) turn.discardPending()
+        else { turn.bindMessageId(sent.messageId); turn.finish() }
+        turns.delete(sessionId)
+        state.busy = false
+        return false
+      }
       state.historyReference = ''
       turns.get(sessionId)?.bindMessageId(sent.messageId)
       await refreshApprovals(state)
@@ -260,6 +291,8 @@ export function useDshCodeRuntime(chat: ChatRuntimeBoundary) {
       state.busy = false
       state.approvals = []
       throw error
+    } finally {
+      if (state.preparation?.signal.aborted) state.busy = false
     }
   }
 

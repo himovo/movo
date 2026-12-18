@@ -1,0 +1,46 @@
+{
+  "name": "movo-desktop-electron",
+  "version": "0.3.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "dist/main/index.js",
+  "description": "MOVO Electron desktop with an embedded Chromium browser and native CDP agent bridge.",
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
+  },
+  "scripts": {
+    "postinstall": "node scripts/fix-node-pty-permissions.mjs",
+    "dev": "node scripts/dev.mjs",
+    "start": "electron .",
+    "build:ui": "node scripts/build-community-ui.mjs",
+    "compile": "node scripts/clean-dist.mjs && tsc -p tsconfig.json && node scripts/bundle-preload.mjs",
+    "compile:watch": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run compile && node --test dist/shared/*.test.js dist/main/embedded_browser/*.test.js dist/main/compatibility/*.test.js dist/main/dsh/*.test.js dist/main/dsh/native_session/*.test.js dist/main/settings/*.test.js dist/main/ui/*.test.js dist/main/update/*.test.js dist/main/window/*.test.js runtime/*.test.mjs scripts/patch-dsh-win32-console.test.mjs scripts/patch-dsh-windows-console.test.mjs scripts/stage-cua-macos-helper.test.mjs scripts/packaging-policy.test.mjs",
+    "test:dsh-runtime-smoke": "npm run compile && electron . --dsh-runtime-smoke",
+    "test:cua-macos": "npm run compile && electron scripts/native-probe/run.cjs",
+    "test:packaged-dsh-runtime": "node scripts/run-packaged-dsh-smoke.mjs",
+    "icons": "swift scripts/generate-icons.swift",
+    "build": "node scripts/build.mjs",
+    "build:mac:x64": "node scripts/build.mjs --mac --x64",
+    "build:mac:arm64": "node scripts/build.mjs --mac --arm64",
+    "build:mac:universal": "node scripts/build.mjs --mac --universal",
+    "build:win:x64": "node scripts/build.mjs --win --x64",
+    "build:win:arm64": "node scripts/build.mjs --win --arm64",
+    "test:packaging-policy": "node --test scripts/packaging-policy.test.mjs"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.9",
+    "node-pty": "^1.1.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.10",
+    "electron": "44.11.5",
+    "electron-builder": "^26.0.0",
+    "esbuild": "^0.28.2",
+    "pnpm": "^10.15.0",
+    "typescript": "^5.8.0"
+  }
+}

@@ -44,8 +44,10 @@ class SeedAttachmentTransfer:
                 yield from SeedAttachmentTransfer._references(child)
 
     @staticmethod
-    def _copy(source: Path, target: Path, *, boundary: Path, owner: tuple[int, int]) -> None:
-        if target.is_symlink():
+    def _copy(source: Path, target: Path, *, origin: Path, boundary: Path, owner: tuple[int, int]) -> None:
+        if source.is_symlink() or source.resolve() != origin.resolve() / source.relative_to(origin):
+            raise ValueError("Runtime attachment source is a symbolic link")
+        if target.is_symlink() or target.resolve() != boundary.resolve() / target.relative_to(boundary):
             raise ValueError("Runtime attachment target is a symbolic link")
         if target.is_file():
             return
@@ -60,7 +62,7 @@ class SeedAttachmentTransfer:
         finally:
             temporary.unlink(missing_ok=True)
 
-    def transfer(self, *, source_key: str, target_key: str, session_id: str) -> None:
+    def transfer(self, *, source_key: str, target_key: str, session_id: str, host_target: bool = False) -> None:
         if source_key == target_key:
             return
         source_domain, journal_path = self.storage.predecessor(source_key, session_id)
@@ -69,13 +71,14 @@ class SeedAttachmentTransfer:
             for line in journal:
                 references.update(self._references(json.loads(line)))
         source = source_domain / "dsh-home" / "attachments" / "v1"
-        domain = self.storage.successor(target_key)
+        locator = RuntimeStorageLocator(self.storage.primary_root) if host_target else self.storage
+        domain = locator.successor(target_key)
         target = domain / "dsh-home" / "attachments" / "v1"
         owner = runtime_owner(self.storage.primary_root)
         for kind, digest, name in references:
             directory = "file-objects" if kind == "file" else "objects"
             relative = Path(directory) / digest[:2] / digest
-            self._copy(source / relative, target / relative, boundary=domain, owner=owner)
+            self._copy(source / relative, target / relative, origin=source_domain, boundary=domain, owner=owner)
             if kind == "file":
                 alias = Path("files") / digest[:2] / digest / name
-                self._copy(source / alias, target / alias, boundary=domain, owner=owner)
+                self._copy(source / alias, target / alias, origin=source_domain, boundary=domain, owner=owner)

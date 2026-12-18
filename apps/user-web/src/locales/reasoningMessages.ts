@@ -1,0 +1,16 @@
+export const reasoningMessages: Record<string, { zh: string; en: string }> = {
+  effort: { zh: '思考强度', en: 'Reasoning effort' },
+  reset: { zh: '恢复默认强度', en: 'Reset effort' },
+  switchModel: { zh: '切换模型', en: 'Switch model' },
+  light: { zh: '使用最低思考强度', en: 'Use lowest reasoning effort' },
+  default: { zh: '默认', en: 'Default' },
+  off: { zh: '关闭', en: 'Off' },
+  none: { zh: '关闭', en: 'Off' },
+  on: { zh: '开启', en: 'On' },
+  minimal: { zh: '极轻', en: 'Minimal' },
+  low: { zh: '轻度', en: 'Low' },
+  medium: { zh: '中等', en: 'Medium' },
+  high: { zh: '深度', en: 'High' },
+  xhigh: { zh: '超高', en: 'Extra high' },
+  max: { zh: '最高', en: 'Maximum' },
+}

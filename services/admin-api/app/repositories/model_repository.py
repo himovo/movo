@@ -148,6 +148,7 @@ async def create_instance(payload: dict[str, Any]) -> str:
         "api_secret_masked": mask_secret(payload.get("api_secret") or ""),
         "api_version": str(payload.get("api_version") or "").strip(),
         "capabilities": normalize_capabilities(payload.get("capabilities") or ["chat"]),
+        "reasoning": payload.get("reasoning"),
         "max_context_tokens": int(payload.get("max_context_tokens") or 0),
         "status": payload.get("status") or "active",
         "health_status": "unknown",
@@ -179,13 +180,17 @@ async def update_instance(instance_id: str, payload: dict[str, Any]) -> bool:
         "api_version": str(payload.get("api_version") or "").strip(),
         "capabilities": normalize_capabilities(payload.get("capabilities") or ["chat"]),
         "runtime_kind": str(payload.get("runtime_kind") or "").strip(),
+        "reasoning": payload.get("reasoning"),
         "max_context_tokens": int(payload.get("max_context_tokens") or 0),
         "status": payload.get("status") or "active",
-        "is_default": bool(payload.get("is_default", False)),
         "priority": int(payload.get("priority") or 100),
         "pricing": payload.get("pricing"),
         "updated_at": utcnow(),
     }
+    # Only the dedicated default action may promote a model. An editor may
+    # have been open while another administrator changed the default.
+    if set_doc["status"] != "active" or "chat" not in set_doc["capabilities"]:
+        set_doc["is_default"] = False
     if payload.get("settings") is not None:
         set_doc["settings"] = dict(payload.get("settings") or {})
     if payload.get("api_key"):
@@ -199,8 +204,6 @@ async def update_instance(instance_id: str, payload: dict[str, Any]) -> bool:
         {"_id": ObjectId(instance_id), "main_id": payload["main_id"]},
         {"$set": set_doc},
     )
-    if result.matched_count > 0 and set_doc["is_default"]:
-        await set_default_instance(instance_id, payload["main_id"])
     return result.matched_count > 0
 
 
@@ -220,19 +223,21 @@ async def delete_instance(instance_id: str, main_id: str) -> bool:
     return result.deleted_count > 0
 
 
-async def set_default_instance(instance_id: str, main_id: str) -> bool:
-    db = get_db()
-    instance = await find_instance_by_id(instance_id, main_id)
-    if instance is None:
-        return False
-    now = utcnow()
-    await db[INSTANCE_COLLECTION].update_many(
-        {"main_id": main_id, "_id": {"$ne": ObjectId(instance_id)}},
-        {"$set": {"is_default": False, "updated_at": now}},
+async def set_default_instance(instance_id: str, main_id: str, **options: Any) -> bool:
+    collection = get_db()[INSTANCE_COLLECTION]
+    target = ObjectId(instance_id)
+    changes = {"is_default": True, "updated_at": utcnow()}
+    if "reasoning" in options:
+        changes["reasoning"] = options["reasoning"]
+    result = await collection.update_one(
+        {"_id": target, "main_id": main_id, "status": "active", "capabilities": "chat"},
+        {"$set": changes},
     )
-    await db[INSTANCE_COLLECTION].update_one(
-        {"_id": ObjectId(instance_id), "main_id": main_id},
-        {"$set": {"is_default": True, "updated_at": now}},
+    if not result.matched_count:
+        return False
+    await collection.update_many(
+        {"main_id": main_id, "_id": {"$ne": target}, "is_default": True},
+        {"$set": {"is_default": False}},
     )
     return True
 

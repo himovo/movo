@@ -19,6 +19,7 @@ from app.services.pdf_ocr_policy import PdfOcrPolicy, inspect_pdf_ocr_policy
 from app.services.office_image_ocr import add_office_image_ocr
 from app.services.rag_chunk_optimizer import RagChunkOptions, build_rag_chunks
 from app.services.chunk_identifiers import extract_identifiers
+from app.services.parent_child_chunks import attach_parent_chunks
 
 logger = logging.getLogger(__name__)
 
@@ -64,29 +65,34 @@ def run_document_parse(job_id: str, request: ParseDocumentJobRequest) -> None:
         )
         for chunk in rag_chunks:
             chunk["searchIdentifiers"] = extract_identifiers(str(chunk.get("text") or ""))
+        rag_chunks, parent_chunks = attach_parent_chunks(rag_chunks)
         update_job_progress(job_id, 75)
 
         markdown_key = f"{artifact_prefix}/parsed.md"
         json_key = f"{artifact_prefix}/parsed.json"
         raw_chunks_key = f"{artifact_prefix}/raw_chunks.json"
         rag_chunks_key = f"{artifact_prefix}/rag_chunks.json"
+        parent_chunks_key = f"{artifact_prefix}/parent_chunks.json"
         chunks_key = f"{artifact_prefix}/chunks.json"
 
         _write_text_artifact(artifact_storage, markdown_key, parsed.markdown)
         _write_json_artifact(artifact_storage, json_key, parsed.raw)
         _write_json_artifact(artifact_storage, raw_chunks_key, {"chunkStage": "raw", "chunks": raw_chunks})
         _write_json_artifact(artifact_storage, rag_chunks_key, {"chunkStage": "rag", "chunks": rag_chunks})
+        _write_json_artifact(artifact_storage, parent_chunks_key, {"chunkStage": "parent", "chunks": parent_chunks})
         _write_json_artifact(artifact_storage, chunks_key, {"chunkStage": "rag", "chunks": rag_chunks})
 
     parse_quality = dict(parsed.raw.get("movoParseQuality") or {})
     if office_image_quality := parsed.raw.get("movoOfficeImageOcr"):
         parse_quality["officeEmbeddedImages"] = office_image_quality
     result = {
+        "generationId": request.generationId,
         "markdownKey": markdown_key,
         "jsonKey": json_key,
         "rawChunksKey": raw_chunks_key,
         "rawChunkCount": len(raw_chunks),
         "ragChunksKey": rag_chunks_key,
+        "parentChunksKey": parent_chunks_key,
         "ragChunkCount": len(rag_chunks),
         "chunksKey": chunks_key,
         "chunkCount": len(rag_chunks),
@@ -957,6 +963,7 @@ def post_parse_failure_callback(job_id: str, request: ParseDocumentJobRequest, e
         {
             "jobId": job_id,
             "status": "failed",
+            "generationId": request.generationId,
             "markdownKey": "",
             "jsonKey": "",
             "rawChunksKey": "",

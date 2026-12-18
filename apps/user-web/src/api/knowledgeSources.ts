@@ -51,9 +51,9 @@ export async function fetchKnowledgeSourceDocument(documentId: string, token?: s
   )
 }
 
-export async function fetchKnowledgeSourceChunk(documentId: string, chunkId: string, token?: string | null) {
+export async function fetchKnowledgeSourceChunk(documentId: string, chunkId: string, token?: string | null, generationId?: string) {
   return readJson<KnowledgeSourceChunk>(
-    `/askai-api/api/knowledge/sources/documents/${encodeURIComponent(documentId)}/chunks/${encodeURIComponent(chunkId)}`,
+    `/askai-api/api/knowledge/sources/documents/${encodeURIComponent(documentId)}/chunks/${encodeURIComponent(chunkId)}${generationId !== undefined ? `?generationId=${encodeURIComponent(generationId)}` : ''}`,
     token,
   )
 }

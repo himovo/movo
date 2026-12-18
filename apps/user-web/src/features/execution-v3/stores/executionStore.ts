@@ -18,10 +18,10 @@ function statusFor(type: ExecutionEventV3['type']): V3ItemStatus {
   return 'running'
 }
 
-export function createExecutionStoreV3() {
-  const state = reactive<ExecutionStateV3>(freshState())
+export function createExecutionStoreV3(history?: unknown[]) {
+  let state = freshState()
 
-  function applyEvent(event: ExecutionEventV3) {
+  function applyEvent(event: unknown) {
     if (!isExecutionEventV3(event) || state.seenEventIds.has(event.event_id)) return
     state.seenEventIds.add(event.event_id)
     state.rawEvents.push(event)
@@ -112,8 +112,8 @@ export function createExecutionStoreV3() {
     }
   }
 
-  function loadHistory(events: any[] | undefined) {
-    for (const event of events || []) if (isExecutionEventV3(event)) applyEvent(event)
+  function loadHistory(events: unknown[] | undefined) {
+    for (const event of events || []) applyEvent(event)
     if (state.runStatus === 'running') {
       state.runStatus = 'failed'
       state.runEndedAt = Math.max(state.runStartedAt || 0, ...state.rawEvents.map((event) => Number(event.ts) || 0)) || null
@@ -135,6 +135,10 @@ export function createExecutionStoreV3() {
   }
 
   function reset() { Object.assign(state, freshState()) }
+
+  // Replay before publishing the store. Live events still mutate reactive state.
+  if (history?.length) loadHistory(history)
+  state = reactive(state)
 
   const visibleItems = computed(() => state.order
     .map((id) => state.items[id])

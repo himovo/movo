@@ -26,7 +26,7 @@ export class ChatStreamHttpError extends Error {
   status: number
   code: string | null
 
-  constructor(status: number, code: string | null, message: string) {
+  constructor(status: number, code: string | null, message: string, readonly disposition?: 'deferred') {
     super(message)
     this.name = 'ChatStreamHttpError'
     this.status = status
@@ -37,6 +37,7 @@ export class ChatStreamHttpError extends Error {
 export interface ChatStreamRequest {
   messages: any[]
   modelId?: string
+  reasoningLevel?: string
   output_spec?: Record<string, any>
   knowledgeQaEnabled?: boolean
   knowledgeBaseIds?: string[]
@@ -104,6 +105,10 @@ export function startChatStream(
           if (contentType.includes('application/json')) {
             const payload = await resp.json()
             const detail = payload?.detail
+            if (typeof detail?.conversationId === 'string' && detail?.code === 'automation_pending') {
+              handle.sessionId = detail.conversationId
+              opts.onSessionId?.(detail.conversationId)
+            }
             if (typeof detail === 'string' && detail.trim()) {
               errorMessage = detail.trim()
             } else if (detail?.message) {
@@ -120,7 +125,9 @@ export function startChatStream(
         } catch {
           // Ignore parse failures and keep the status-based fallback.
         }
-        throw new ChatStreamHttpError(resp.status, errorCode, errorMessage)
+        const {apiErrorPresentation}=await import('../api/errorPresentation')
+        const presented=apiErrorPresentation({response:{data:{detail:{code:errorCode}}}})
+        throw new ChatStreamHttpError(resp.status, errorCode, presented?.message || errorMessage, presented?.disposition)
       }
       const sid = resp.headers.get('X-Session-Id')
       if (sid) {

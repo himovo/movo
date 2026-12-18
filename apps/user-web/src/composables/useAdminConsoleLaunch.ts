@@ -1,8 +1,7 @@
 import { nextTick, type Ref } from 'vue'
 import { getAdminSSOToken, type TenantCandidate, type UserProfile } from '../api/auth'
 import {
-  activateEmbeddedBrowserSession, capabilities, openResource,
-  selectEmbeddedBrowserSession,
+  capabilities, hasNativeDesktopAutomation, nativeEmbeddedBrowser, openResource,
 } from '../platform'
 import { t } from './i18n'
 import { buildAdminSsoUrl } from '../utils/adminUrl'
@@ -55,13 +54,13 @@ export function useAdminConsoleLaunch(options: Options) {
         else options.startLocalSession()
         options.revealDesktopBrowser()
         const browserSessionId = options.currentSessionId.value || options.activeChatKey.value
-        if (browserSessionId) {
-          await selectEmbeddedBrowserSession(browserSessionId)
-          await activateEmbeddedBrowserSession(browserSessionId)
+        if (browserSessionId && hasNativeDesktopAutomation()) {
+          await nativeEmbeddedBrowser.open(browserSessionId, adminUrl)
+        } else {
+          await nextTick()
+          await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()))
+          await openResource(adminUrl, 'internal')
         }
-        await nextTick()
-        await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()))
-        await openResource(adminUrl, 'internal')
       } else if (adminWindow) {
         adminWindow.location.href = adminUrl
       } else {

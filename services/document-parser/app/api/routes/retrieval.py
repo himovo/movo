@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from starlette.concurrency import run_in_threadpool
 
 from app.core.security import verify_service_token
 from app.domain.jobs import RetrievalSearchRequest
@@ -17,7 +18,7 @@ async def search_retrieval(
     _: None = Depends(verify_service_token),
 ) -> dict:
     try:
-        return search_knowledge(payload)
+        return await run_in_threadpool(search_knowledge, payload)
     except EmbeddingProviderError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
