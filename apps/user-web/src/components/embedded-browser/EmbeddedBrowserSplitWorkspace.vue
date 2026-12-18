@@ -168,17 +168,17 @@ function expandFromPill(): void {
   overflow: hidden;
   background: #ffffff;
 }
-:global(html.theme-dark:not(.platform-windows) .eb-split-workspace) {
+:global(html.theme-dark .eb-split-workspace) {
   background: #111827;
 }
-:global(html.theme-dark:not(.platform-windows) .eb-browser-pane) {
+:global(html.theme-dark .eb-browser-pane) {
   background: #111827;
   border-color: #334155;
 }
-:global(html.theme-dark:not(.platform-windows) .eb-split-handle) {
+:global(html.theme-dark .eb-split-handle) {
   background: #172438;
 }
-:global(html.theme-dark:not(.platform-windows) .eb-split-handle span) {
+:global(html.theme-dark .eb-split-handle span) {
   background: #5b7394;
 }
 .eb-split-workspace.dragging {

@@ -82,9 +82,6 @@ html.platform-desktop.theme-dark .desktop-window-chrome__actions :is(.desktop-wi
 }
 html.platform-desktop.theme-dark .desktop-window-chrome__badge { border-color: #0e192b !important; }
 
-html.platform-desktop.theme-dark .browser-workspace .split-handle { background: #172438 !important; }
-html.platform-desktop.theme-dark .browser-workspace .split-handle span { background: #5b7394 !important; }
-html.platform-desktop.theme-dark .browser-workspace .browser-pane { border-color: #34445c !important; }
 html.platform-desktop.theme-dark .browser-mini {
   border-color: #405674 !important;
   background: #17263a !important;

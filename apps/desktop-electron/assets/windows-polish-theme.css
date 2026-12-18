@@ -61,7 +61,7 @@ html:not(.theme-dark) .desktop-window-chrome__title {
   font-weight: 600 !important;
 }
 
-html .app-shell--desktop .browser-workspace {
+html .app-shell--desktop .eb-split-workspace {
   background: radial-gradient(ellipse 74% 62% at 57% 36%, var(--win-glow), var(--win-canvas) 88%) !important;
 }
 

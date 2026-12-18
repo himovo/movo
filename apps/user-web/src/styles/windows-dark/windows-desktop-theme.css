@@ -3,7 +3,6 @@
 
 /* The desktop chat has a hard-coded white workspace while the shared dark
    utilities turn its text light. Keep both sides of that contrast pair dark. */
-html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .browser-workspace,
 html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .app-main {
   background: #111827 !important;
 }
@@ -12,12 +11,12 @@ html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .assistant-markdo
   color: #e2e8f0 !important;
 }
 
-html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .browser-workspace .bg-blue-50 {
+html.theme-dark .eb-split-workspace .bg-blue-50 {
   background-color: #1e3a5f !important;
 }
 
-html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .browser-workspace .text-slate-800,
-html.theme-dark:is(.platform-desktop, :not(.platform-windows)) .browser-workspace .text-gray-900 {
+html.theme-dark .eb-split-workspace .text-slate-800,
+html.theme-dark .eb-split-workspace .text-gray-900 {
   color: #f1f5f9 !important;
 }
 
