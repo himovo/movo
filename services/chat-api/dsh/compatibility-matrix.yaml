@@ -47,7 +47,7 @@ supported_releases:
     old_session_resume: verified
     status: production
   - dsh_release_train: 0.2.2-rc.2
-    source_ref: 5cfac51e6d9826dd64188b89ee52f788b563e6d6
+    source_ref: e6f2e87de14edd4054454b5751a8b42c6dc7478c
     node_runtime: ">=24.9.0"
     host_protocol: askai.dsh-host.v1
     host_overlay: askai-dsh-host-v2
