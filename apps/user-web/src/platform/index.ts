@@ -2,25 +2,19 @@
 
 import type { BrowserBounds, BrowserPurpose, DesktopUpdateState, DshCodeSession, DshDirectoryEntry, DshExecutionEvent, DshFileDiff, DshFilePreview, DshGitBranchSnapshot, DshGitCommitResult, DshGitPushResult, DshPendingApproval, DshTaskChangeSet, DshTaskFileDiff, DshTerminalEvent, DshTurnCancelResult, DshWorkspace, DshWorkspaceInspection, DshWorkspaceSummary, EnterpriseConnectionResult, PlatformCapabilities, SaveResult, Settings } from './types'
 import * as web from './web'
+import * as electron from './electron'
 
 if (import.meta.env.DEV && new URLSearchParams(globalThis.location?.search || '').has('desktop-ui-contract')) {
   const { installDesktopUiTestHarness } = await import('./desktopUiTestHarness')
   installDesktopUiTestHarness()
 }
 
-let impl: typeof web = web
-
 function runningInElectron(): boolean {
   return typeof (globalThis as any)?.__ASKAI_ELECTRON__ !== 'undefined'
 }
 
-if (runningInElectron()) {
-  try {
-    impl = (await import('./electron')) as unknown as typeof web
-  } catch (err) {
-    console.warn('[platform] Electron impl failed to load; falling back to web', err)
-  }
-}
+// A lazy adapter can import shared helpers from this entry chunk and deadlock its top-level await.
+const impl = runningInElectron() ? electron : web
 
 export const capabilities: PlatformCapabilities = impl.capabilities
 export const localizePluginUiUrl: (url: string) => Promise<string> = impl.localizePluginUiUrl
