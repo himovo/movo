@@ -13,6 +13,11 @@ from app.dsh_runtime.profile import storage_ownership
 from app.dsh_runtime.runtime_coordinator import RuntimeCoordinator
 
 
+@pytest.fixture(autouse=True)
+def isolated_profile_ownership(monkeypatch):
+    monkeypatch.setattr(storage_ownership.os, "chown", lambda *_args: None)
+
+
 def test_provisions_system_prompt_patch(tmp_path):
     key = "tenant:example:profile:v1"
     provisioner = PresentationProfileProvisioner(tmp_path)

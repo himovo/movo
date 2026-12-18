@@ -42,6 +42,29 @@ for (const app of ['admin-web', 'user-web']) {
     visit(tree)
   }
 
+  // Split language catalogs are merged at runtime rather than stored as
+  // { zh, en } entries. Accept only keys present in both language files.
+  const splitCatalog = path.join(sourceRoot, 'locales', 'desktop-automation')
+  if (app === 'user-web' && fs.existsSync(splitCatalog)) {
+    const languageKeys = language => {
+      const file = path.join(splitCatalog, `${language}.ts`)
+      const tree = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
+      const keys = new Set()
+      function visit(node) {
+        if (ts.isPropertyAssignment(node) && ts.isStringLiteral(node.name)) keys.add(node.name.text)
+        ts.forEachChild(node, visit)
+      }
+      visit(tree)
+      return keys
+    }
+    const enKeys = languageKeys('en')
+    const zhKeys = languageKeys('zh')
+    for (const key of new Set([...enKeys, ...zhKeys])) {
+      if (!enKeys.has(key) || !zhKeys.has(key)) failures.push(`desktop-automation: missing ${enKeys.has(key) ? 'Chinese' : 'English'} translation for ${JSON.stringify(key)}`)
+      else catalogKeys.add(key)
+    }
+  }
+
   for (const file of sourceFiles) {
     const source = fs.readFileSync(file, 'utf8')
     if (file.endsWith('.vue')) {

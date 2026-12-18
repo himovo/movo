@@ -33,6 +33,7 @@ export type Locale = 'zh' | 'en'
 export type MessageValue = string | Record<Locale, string>
 
 export const messages = {
+  'teamSpaces.sidebar': { zh: '团队空间', en: 'Team spaces' },
   ...passwordMessages,
   ...ssoMessages,
   ...diagramMessages,

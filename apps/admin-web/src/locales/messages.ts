@@ -18,6 +18,8 @@ export type MessageKey = keyof typeof messages;
 export type LabelMap = Record<Locale, string>;
 
 export const messages = {
+  'enterprise.versions': { 'zh-CN': '版本历史', 'en-US': 'Version history' },
+  'automation.requestSubmitted': { 'zh-CN': '申请已提交', 'en-US': 'Request submitted' },
   ...previewMessages,
   ...wikiMessages,
   ...connectorMessages,

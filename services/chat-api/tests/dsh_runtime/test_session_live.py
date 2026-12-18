@@ -2168,6 +2168,9 @@ def test_t3_normalization_both_writers_ascending_distinct_with_zero_skipped(real
 def test_t3_restart_sweep_finalizes_orphaned_claim_and_admits_next_send(
     real_mongo_db, monkeypatch
 ):
+    from app.dsh_runtime.profile import storage_ownership
+
+    monkeypatch.setattr(storage_ownership.os, "chown", lambda *_args: None)
     harness = real_mongo_db
     session_id, message_id, binding = _t3_seed_claimed_turn(harness, message_id="msg-restart")
     assert binding["active_turn"]["claim_state"] == "running"
