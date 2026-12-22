@@ -2,26 +2,13 @@
 
 from __future__ import annotations
 
+from .runner_bootstrap import runner_bootstrap
 
-RUNNER_SOURCE = r'''
-import importlib.util
+
+RUNNER_SOURCE = runner_bootstrap("network access is disabled in script_plugin") + r'''
 import builtins
 import io
-import json
-import os
-import socket
-import sys
 import sysconfig
-
-def _deny_network(*args, **kwargs):
-    raise RuntimeError("network access is disabled in script_plugin")
-
-plugin_path, stdin_path = sys.argv[1], sys.argv[2]
-with open(stdin_path, "r", encoding="utf-8") as f:
-    payload = json.load(f)
-if not (payload.get("context") or {}).get("allow_network"):
-    socket.socket = _deny_network
-    socket.create_connection = _deny_network
 
 spec = importlib.util.spec_from_file_location("askai_user_plugin", plugin_path)
 module = importlib.util.module_from_spec(spec)
@@ -30,7 +17,6 @@ run = getattr(module, "run", None)
 if not callable(run):
     raise RuntimeError("script plugin must define run(inputs, context)")
 
-context = payload.get("context") or {}
 work_dir = os.path.realpath(str(context.get("work_dir") or ""))
 skill_dir = os.path.realpath(str(context.get("skill_dir") or "")) if context.get("skill_dir") else ""
 _open = builtins.open
@@ -97,7 +83,7 @@ if result is None:
 if not isinstance(result, dict):
     raise RuntimeError("run(inputs, context) must return a dict")
 print(json.dumps(result, ensure_ascii=False))
-'''.strip()
+'''
 
 
 def runner_source() -> str:

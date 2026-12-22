@@ -2,26 +2,12 @@
 
 from __future__ import annotations
 
+from .runner_bootstrap import runner_bootstrap
 
-RUNNER_SOURCE = r'''
+
+RUNNER_SOURCE = runner_bootstrap("network access is disabled for this execution") + r'''
 import errno
-import importlib.util
 import inspect
-import json
-import os
-import socket
-import sys
-
-def _deny_network(*args, **kwargs):
-    raise RuntimeError("network access is disabled for this execution")
-
-plugin_path, stdin_path = sys.argv[1], sys.argv[2]
-with open(stdin_path, "r", encoding="utf-8") as stream:
-    payload = json.load(stream)
-context = payload.get("context") or {}
-if not context.get("allow_network"):
-    socket.socket = _deny_network
-    socket.create_connection = _deny_network
 
 # The container has a read-only root, a private writable task workspace, and
 # an optional read-only Skill mount. Filesystem isolation belongs to Docker;
@@ -64,7 +50,7 @@ if result is None:
 if not isinstance(result, dict):
     raise RuntimeError("run(inputs, context) must return a dict")
 print(json.dumps(result, ensure_ascii=False))
-'''.strip()
+'''
 
 
 def runner_source(*, container_isolated: bool = False) -> str:
