@@ -65,7 +65,7 @@ def test_finalizer_saves_image_and_workspace_attachments_together(monkeypatch):
     workspace = {"object_path": "owner/report.html", "type": "html"}
     monkeypatch.setattr(module, "deliver_personal_outputs", AsyncMock(return_value=[workspace]))
     monkeypatch.setattr(module, "index_plugin_calls", AsyncMock())
-    monkeypatch.setattr(module, "finalize_task_audit", AsyncMock(return_value=False))
+    monkeypatch.setattr(module, "register_terminal", AsyncMock(return_value=False))
     conversations = SimpleNamespace(update_assistant_projection=AsyncMock(), clear_active_run=AsyncMock())
     finalizer = module.TurnStateFinalizer(SimpleNamespace(finish_turn=AsyncMock(return_value=True)), conversations)
     asyncio.run(finalizer.finalize(

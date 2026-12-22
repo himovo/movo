@@ -6,11 +6,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 import logging
-import asyncio
 
 from app.dsh_runtime.bindings import KernelBindingRepository
 from app.dsh_runtime.conversation import ConversationRepository
-from app.execution_isolation.task_audit import cleanup_task_audit, finalize_task_audit
+from app.execution_isolation.task_lifecycle import register_terminal, schedule_terminal
 from app.dsh_runtime.plugin_management.audit import index_plugin_calls
 from app.dsh_runtime.personal_output_delivery import deliver_personal_outputs
 from app.dsh_runtime.projected_documents import projected_documents
@@ -117,14 +116,14 @@ class TurnStateFinalizer:
         audit_pending = False
         if clear_conversation:
             audit_pending = await self._step(
-                lambda: finalize_task_audit(
+                lambda: register_terminal(
                     message_id=message_id,
                     tenant_id=str(binding["tenant_id"]),
                     user_id=str(binding["user_id"]),
                     conversation_id=str(binding["conversation_id"]),
                     status=status,
                 ),
-                "archive and release the code execution task",
+                "register terminal script task",
             )
         await self._step(
             lambda: self._finish_binding(binding, message_id, status),
@@ -141,10 +140,7 @@ class TurnStateFinalizer:
                 "clear the session active_run",
             )
             if audit_pending:
-                asyncio.create_task(cleanup_task_audit(
-                    message_id=message_id,
-                    audit_id=f"{binding['tenant_id']}:{message_id}",
-                ))
+                schedule_terminal(message_id)
         elif intervention is not None:
             await self._step(
                 lambda: self._conversations.suspend_active_run(

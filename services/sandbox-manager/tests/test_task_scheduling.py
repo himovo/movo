@@ -169,3 +169,31 @@ def test_restart_stops_interrupted_exec_but_preserves_idle_task(tmp_path, monkey
     assert restored.execute('b'*32, 'd'*32)['exit_code'] == 0
     with pytest.raises(RuntimeError, match='finalizing'):
         restored.execute('a'*32, 'd'*32)
+
+
+def test_capacity_timeout_signals_cleanup_and_fast_fails_until_free(tmp_path, monkeypatch):
+    from app.resident_capacity import ResidentCapacity
+
+    setup(tmp_path, monkeypatch)
+    tasks = TaskContainers(Engine(), residents=ResidentCapacity(1))
+    tasks.execute('a'*32, 'c'*32)
+    original = tasks.scheduler.slot
+    attempts = []
+
+    def short_slot(*args, **kwargs):
+        attempts.append(args)
+        return original(*args, timeout=.02, **kwargs)
+
+    monkeypatch.setattr(tasks.scheduler, 'slot', short_slot)
+    with pytest.raises(RuntimeError, match="Resident capacity is full"):
+        tasks.execute('b'*32, 'c'*32)
+    assert (tmp_path / '.resident-pressure').exists()
+    for _ in range(135):
+        with pytest.raises(RuntimeError, match="Stop retrying"):
+            tasks.execute('b'*32, 'c'*32)
+    assert len(attempts) == 1
+    assert tasks.scheduler.status()['pending'] == 0
+    tasks.execute('a'*32, 'd'*32)
+    tasks.dispose('a'*32)
+    assert tasks.execute('b'*32, 'c'*32)['exit_code'] == 0
+    assert tasks.residents.status()['resident_containers'] == 1

@@ -41,15 +41,15 @@ def test_cleanup_runs_after_conversation_unlock(monkeypatch) -> None:
             order.append("conversation_unlocked")
 
     async def archive(**kwargs):
-        order.append("audit_archived")
+        order.append("audit_registered")
         return True
 
-    async def cleanup(**kwargs):
-        order.append("sandbox_cleaned")
+    def cleanup(message_id):
+        order.append("cleanup_scheduled")
         return True
 
-    monkeypatch.setattr(turn_finalization, "finalize_task_audit", archive)
-    monkeypatch.setattr(turn_finalization, "cleanup_task_audit", cleanup)
+    monkeypatch.setattr(turn_finalization, "register_terminal", archive)
+    monkeypatch.setattr(turn_finalization, "schedule_terminal", cleanup)
 
     async def run() -> None:
         finalizer = turn_finalization.TurnStateFinalizer(Bindings(), Conversations())
@@ -57,8 +57,6 @@ def test_cleanup_runs_after_conversation_unlock(monkeypatch) -> None:
             binding={"tenant_id": "tenant", "user_id": "user", "conversation_id": "session", "binding_id": "binding"},
             message_id="message", status="completed",
         )
-        assert order == ["audit_archived", "binding_finished", "conversation_unlocked"]
-        await asyncio.sleep(0)
-        assert order == ["audit_archived", "binding_finished", "conversation_unlocked", "sandbox_cleaned"]
+        assert order == ["audit_registered", "binding_finished", "conversation_unlocked", "cleanup_scheduled"]
 
     asyncio.run(run())

@@ -22,6 +22,7 @@ from .script_backend import container_backend_enabled, task_key, task_workspace
 
 MAX_AUDIT_BYTES = 512 * 1024 * 1024
 MAX_INDEXED_FILES = 1000
+EXCLUDED_ROOTS = {"environments", ".terminal.json", ".binding.json", ".compute-released"}
 logger = logging.getLogger(__name__)
 
 
@@ -32,7 +33,7 @@ def _archive(workspace: Path) -> tuple[bytes, list[dict], list[dict]]:
     memory = io.BytesIO()
     with zipfile.ZipFile(memory, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
         for path in sorted(workspace.rglob("*")):
-            if path.relative_to(workspace).parts[0] == "environments" or path.is_symlink():
+            if path.relative_to(workspace).parts[0] in EXCLUDED_ROOTS or path.is_symlink():
                 continue
             if not path.is_file():
                 continue
@@ -65,13 +66,14 @@ def _manager_action(task_id: str, *, freeze: bool) -> None:
 
 
 async def finalize_task_audit(*, message_id: str, tenant_id: str, user_id: str,
-                              conversation_id: str, status: str) -> bool:
+                              conversation_id: str, status: str, released: bool = False) -> bool:
     if not container_backend_enabled():
         return False
     workspace = task_workspace(message_id)
     if not (workspace / "work").is_dir():
         return False
-    await asyncio.to_thread(_manager_action, message_id, freeze=True)
+    if not released:
+        await asyncio.to_thread(_manager_action, message_id, freeze=True)
     collection = get_db().sandbox_task_audits
     audit_id = f"{tenant_id}:{message_id}"
     existing = await collection.find_one({"_id": audit_id}, {"object_path": 1, "cleanup_pending": 1})
@@ -99,10 +101,11 @@ async def finalize_task_audit(*, message_id: str, tenant_id: str, user_id: str,
     return True
 
 
-async def cleanup_task_audit(*, message_id: str, audit_id: str) -> bool:
+async def cleanup_task_audit(*, message_id: str, audit_id: str, released: bool = False) -> bool:
     """Release archived resources without holding the conversation's run lock."""
     try:
-        await asyncio.to_thread(_manager_action, message_id, freeze=False)
+        if not released:
+            await asyncio.to_thread(_manager_action, message_id, freeze=False)
         workspace = task_workspace(message_id)
         if workspace.exists():
             await asyncio.to_thread(shutil.rmtree, workspace)

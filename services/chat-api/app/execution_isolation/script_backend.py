@@ -48,7 +48,9 @@ def script_workspace(task_id: str = "", *, digest: str = "") -> Iterator[Path]:
         task_root.chmod(0o777)
         work.chmod(0o777)
         temporary.chmod(0o777)
-        yield work
+        from .task_lifecycle import workspace_lock
+        with workspace_lock(task_root, writer=True):
+            yield work
         return
     path = root / uuid4().hex
     path.mkdir(mode=0o700)

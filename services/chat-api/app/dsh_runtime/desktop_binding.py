@@ -7,6 +7,7 @@ from time import time
 from typing import Any
 from uuid import uuid4
 
+from app.execution_isolation.task_lifecycle import register_terminal, schedule_terminal
 from app.memory.jobs import finish_memory
 from app.memory.turn import prepare_memory
 
@@ -238,11 +239,17 @@ class DesktopCodeBindingService:
         }), None)
         if terminal is not None:
             status = {"run.completed": "completed", "run.failed": "failed", "run.cancelled": "cancelled"}[str(terminal["type"])]
+            pending = await register_terminal(
+                message_id=message_id, tenant_id=tenant_id, user_id=user_id,
+                conversation_id=str(binding["conversation_id"]), status=status,
+            )
             await self._bindings.finish_turn(str(binding["binding_id"]), message_id=message_id, status=status)
             await self._conversations.clear_active_run(
                 conversation_id=str(binding["conversation_id"]), tenant_id=tenant_id,
                 user_id=user_id, message_id=message_id,
             )
+            if pending:
+                schedule_terminal(message_id)
             if active.get("status") == "running" and status in ("completed", "failed"):
                 await finish_memory(binding, status)
         return {"cursor": cursor, "terminal": terminal is not None}

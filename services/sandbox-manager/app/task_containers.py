@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .clean_pool import CleanPool
+from .resident_pressure import ResidentPressure
 from .docker_engine import DockerEngine
 from .task_environment import environment_mount, prepare_call, runtime_root
 from .skill_environments import SkillEnvironments
@@ -62,6 +63,7 @@ class TaskContainers:
         self._store = TaskLeaseStore(manager_state_root())
         self._restore()
         self.pool = CleanPool(self)
+        self.pressure = ResidentPressure(self.root)
 
     @property
     def capacity(self) -> int:
@@ -86,9 +88,7 @@ class TaskContainers:
         parent = self.permits.parent_key(execution_permit) if execution_permit and self.permits else None
         if execution_permit and self.permits is None:
             raise ValueError('Execution delegation is unavailable')
-        with self.scheduler.slot(f"task:{task_id}", parent=parent,
-                                 ready=lambda active: self.residents.available(f'task:{task_id}') if self.residents else self._capacity_available(task_id, active),
-                                 reserve=(lambda: self.residents.claim(f'task:{task_id}')) if self.residents else None), self._task_locks.hold(task_id):
+        with self.pressure.admit(self, f"task:{task_id}", parent), self._task_locks.hold(task_id):
             try:
                 with execution_phase("container_prepare", task_id):
                     if not call_root.is_dir() or (task_root / "finalizing").exists():
