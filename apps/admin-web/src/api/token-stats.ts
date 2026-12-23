@@ -19,6 +19,9 @@ export interface TokenStatsSummary {
 }
 
 export interface TokenStatsItem {
+  tools?: string[];
+  callKind?: string;
+  caption?: string;
   requestId: string;
   userRequestId?: string;
   mainId: string;
@@ -27,6 +30,7 @@ export interface TokenStatsItem {
   departmentName: string;
   modelName: string;
   stage: string;
+  category: 'conversation' | 'other';
   status: string;
   requestTitle: string;
   promptPreview: string;
@@ -53,7 +57,10 @@ export interface TokenStatsFilterOptions {
   statuses: TokenStatsOption[];
 }
 
+export type AuditAccess = Record<'statistics' | 'cost' | 'content' | 'execution' | 'calls' | 'preview' | 'download', boolean>;
+
 export interface TokenStatsPage {
+  permissions: AuditAccess;
   summary: TokenStatsSummary;
   items: TokenStatsItem[];
   offset: number;
@@ -64,11 +71,13 @@ export interface TokenStatsPage {
 }
 
 export interface TokenStatsQuery {
+  callId?: string;
   q?: string;
   departmentId?: string;
   userId?: string;
   modelName?: string;
   stage?: string;
+  category?: 'all' | 'conversation' | 'other';
   status?: string;
   offset?: number;
   limit?: number;
@@ -106,10 +115,12 @@ const defaultOptions: TokenStatsFilterOptions = {
 
 export async function fetchTokenStats(query: TokenStatsQuery = {}): Promise<TokenStatsPage> {
   const params = {
+    callId: query.callId || '',
     q: query.q || '',
     departmentId: query.departmentId || '',
     userId: query.userId || '',
     modelName: query.modelName || '',
+    category: query.category || 'all',
     stage: query.stage || '',
     status: query.status || '',
     offset: query.offset || 0,
@@ -119,8 +130,9 @@ export async function fetchTokenStats(query: TokenStatsQuery = {}): Promise<Toke
     userRequestId: query.userRequestId || '',
   };
 
-  const { data } = await apiClient.get('/api/analytics/token-usage', { params });
+  const { data } = await apiClient.get('/api/analytics/token-usage', { params, timeout: 30000 });
   return {
+    permissions: data.permissions,
     summary: {
       ...defaultSummary,
       ...(data?.summary || {}),
@@ -137,36 +149,18 @@ export async function fetchTokenStats(query: TokenStatsQuery = {}): Promise<Toke
   };
 }
 
-export interface TokenStatsDetail {
-  requestId: string;
-  prompt: string;
-  requestPayload: any;
-  responsePayload: any;
+export interface RequestHistory {
+  match: 'exact' | 'unlinked' | 'unavailable';
+  messages: {
+    id: string;
+    role: string;
+    content: string;
+    attachments: { name: string; kind: string; size?: number }[];
+    createdAt: string | null;
+  }[];
 }
 
-export async function fetchTokenStatsDetail(requestId: string): Promise<TokenStatsDetail> {
-  const { data } = await apiClient.get(`/api/analytics/token-usage/${requestId}`);
-  return data;
-}
-
-export interface ChatMessageItem {
-  id: string;
-  role: string;
-  content: string;
-  plan?: any;
-  progress?: any[];
-  documents?: any[];
-  images?: any[];
-  createdAt: string | null;
-}
-
-export interface SessionChatHistory {
-  sessionId: string;
-  title: string;
-  messages: ChatMessageItem[];
-}
-
-export async function fetchSessionChatHistory(requestId: string): Promise<SessionChatHistory> {
-  const { data } = await apiClient.get(`/api/analytics/token-usage/${requestId}/chat-history`);
+export async function fetchRequestHistory(requestId: string): Promise<RequestHistory> {
+  const { data } = await apiClient.get(`/api/analytics/token-usage/${encodeURIComponent(requestId)}/chat-history`);
   return data;
 }

@@ -66,6 +66,9 @@ def calculate_cost(row: dict[str, Any], prices: tuple[dict[str, dict[str, Any]],
         return None
     prompt = Decimal(int(row.get("prompt_tokens") or 0))
     completion = Decimal(int(row.get("completion_tokens") or 0))
+    # A total alone cannot be priced using separate input/output rates.
+    if not prompt and not completion and (row.get("tokens") or row.get("total_tokens")):
+        return None
     amount = (prompt * Decimal(price["inputPerMillion"]) + completion * Decimal(price["outputPerMillion"])) / Decimal(1000000)
     return price["currency"], amount
 

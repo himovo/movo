@@ -8,6 +8,7 @@ import urllib.request
 from typing import Any
 
 from app.core.config import settings
+from app.services.knowledge_usage import record_usage
 from app.services.model_center_runtime import ModelCenterConfigError, resolve_model_instance
 
 
@@ -45,14 +46,15 @@ def embed_texts(texts: list[str], config: dict[str, Any]) -> list[list[float]]:
             raise EmbeddingProviderError(str(exc)) from exc
         return _model_center_embed_texts(
             texts,
-            runtime=runtime,
+            runtime=runtime, main_id=str(config.get("_mainId") or ""),
+            model_id=str(embedding_config.get("modelInstanceId") or ""),
             batch_size=int(embedding_config.get("batchSize") or 32),
             timeout=int(embedding_config.get("timeoutSeconds") or 30),
         )
     if provider != "default_azure":
         raise EmbeddingProviderError(f"不支持的 embedding provider: {provider}")
     return _azure_embed_texts(
-        texts,
+        texts, main_id=str(config.get("_mainId") or ""),
         batch_size=int(embedding_config.get("batchSize") or 32),
         timeout=int(embedding_config.get("timeoutSeconds") or 30),
     )
@@ -65,7 +67,7 @@ def embed_query(query: str, config: dict[str, Any]) -> list[float]:
     return embeddings[0]
 
 
-def _azure_embed_texts(texts: list[str], *, batch_size: int, timeout: int) -> list[list[float]]:
+def _azure_embed_texts(texts: list[str], *, batch_size: int, timeout: int, main_id: str = "") -> list[list[float]]:
     endpoint = settings.azure_embedding_endpoint.rstrip("/")
     deployment = settings.azure_embedding_deployment_name.strip()
     api_key = settings.azure_embedding_api_key.strip()
@@ -88,7 +90,9 @@ def _azure_embed_texts(texts: list[str], *, batch_size: int, timeout: int) -> li
             },
             method="POST",
         )
+        started = time.time()
         body = _open_json_with_retry(request, timeout=timeout)
+        record_usage(main_id, "knowledge_embedding", "", deployment, started, body)
         data = body.get("data")
         if not isinstance(data, list):
             raise EmbeddingProviderError("Azure embedding 返回格式不正确")
@@ -102,7 +106,8 @@ def _azure_embed_texts(texts: list[str], *, batch_size: int, timeout: int) -> li
 
 
 def _model_center_embed_texts(
-    texts: list[str], *, runtime: dict[str, str], batch_size: int, timeout: int
+    texts: list[str], *, runtime: dict[str, str], batch_size: int, timeout: int,
+    main_id: str = "", model_id: str = "",
 ) -> list[list[float]]:
     base_url = runtime["baseUrl"]
     model_name = runtime["modelName"]
@@ -135,6 +140,7 @@ def _model_center_embed_texts(
             headers=headers,
             method="POST",
         )
+        started = time.time()
         try:
             body = _open_json_with_retry(request, timeout=timeout)
         except EmbeddingProviderError as exc:
@@ -146,6 +152,7 @@ def _model_center_embed_texts(
                 raise
             batch = min(batch, reported_limit)
             continue
+        record_usage(main_id, "knowledge_embedding", model_id, model_name, started, body)
         data = body.get("data")
         if not isinstance(data, list):
             raise EmbeddingProviderError("模型中心 embedding 返回格式不正确")

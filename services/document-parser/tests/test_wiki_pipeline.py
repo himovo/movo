@@ -45,8 +45,8 @@ def test_real_repository_documents_merge_relearn_and_delete(monkeypatch) -> None
     monkeypatch.setattr(wiki_tree, "call_json", _fake_model)
     root = Path(__file__).resolve().parents[3]
     files = [
-        root / "docs/knowledge-rag-upgrade-plan.md",
-        root / "docs/knowledge-wiki-implementation.md",
+        root / "README.zh-CN.md",
+        root / "SANDBOX_CONTAINERS.md",
         root / "README.md",
     ]
     config = {"wiki": {"enabled": True, "modelInstanceId": "mock", "granularity": "standard", "language": "auto"}}

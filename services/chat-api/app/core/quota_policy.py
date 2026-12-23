@@ -121,6 +121,7 @@ async def sum_usage(main_id: str, *, user_id: str = "", start_at: datetime, end_
         "main_id": main_id,
         "created_at": {"$gte": start_at, "$lt": end_at},
         "status": {"$ne": "failed"},
+        "report_only": {"$ne": True},
     }
     if user_id:
         match["user_id"] = user_id

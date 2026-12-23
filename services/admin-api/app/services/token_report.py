@@ -25,7 +25,7 @@ def _format_utc_datetime(value: Any) -> str | None:
     return normalized.isoformat().replace("+00:00", "Z")
 
 
-def pipeline(match):
+def pipeline(match, *, live=False):
     group_id_expr = {
         "$cond": {
             "if": {"$or": [{"$eq": ["$user_request_id", ""]}, {"$not": ["$user_request_id"]}]},
@@ -50,7 +50,7 @@ def pipeline(match):
             "failed_count": {"$sum": {"$cond": [{"$eq": ["$status", "failed"]}, 1, 0]}},
             "error_text": {"$first": {"$ifNull": ["$response_payload.error", "$push_error"]}},
             "model_name": {"$first": "$model_name"},
-            "usage_parts": {"$push": {"model_id": "$model_id", "model_name": "$model_name", "prompt_tokens": "$prompt_tokens", "completion_tokens": "$completion_tokens"}},
+            "usage_parts": {"$push": {"tokens": "$total_tokens", "model_id": "$model_id", "model_name": "$model_name", "prompt_tokens": "$prompt_tokens", "completion_tokens": "$completion_tokens"}},
             "request_title_zh": {"$first": "$request_title_zh"},
             "request_title_en": {"$first": "$request_title_en"},
             "prompt": {"$first": "$prompt"},
@@ -65,6 +65,11 @@ def pipeline(match):
         }},
         {"$sort": {"created_at": -1, "_id": -1}},
     ]
+    if live:
+        # Live titles come from scoped messages. Preserve the offline pipeline contract.
+        group = next(stage["$group"] for stage in data_pipeline if "$group" in stage)
+        for field in ("prompt", "request_title_en", "request_title_zh"):
+            group.pop(field)
     return data_pipeline
 
 
@@ -78,9 +83,11 @@ async def normalize(rows, tenant):
 
 async def records(db, match, grouped, status, tenant):
     coll = db.token_usage_logs
-    cursor = (coll.aggregate(pipeline(match), allowDiskUse=True, batchSize=256) if grouped else
-              coll.find(match, {"request_payload": 0, "response_payload": 0}).sort(
-                  [("end_time", -1), ("created_at", -1), ("_id", -1)]).batch_size(256))
+    order = ([("start_time", 1), ("end_time", 1), ("_id", 1)] if match.get("user_request_id")
+             else [("end_time", -1), ("created_at", -1), ("_id", -1)])
+    excluded = {"request_payload": 0, "response_payload": 0, "prompt": 0}
+    cursor = (coll.aggregate(pipeline(match, live=True), allowDiskUse=True, batchSize=256) if grouped else
+              coll.find(match, excluded).sort(order).batch_size(256))
     try:
         while batch := await cursor.to_list(length=256):
             if grouped and status in REQUEST_STATUS_VALUES:

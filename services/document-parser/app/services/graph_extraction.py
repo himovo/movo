@@ -8,7 +8,7 @@ from collections import Counter
 from typing import Any
 
 from app.services.wiki_document import ordered_segments
-from app.services.wiki_llm import call_json
+from app.services.wiki_llm import call_graph_json as call_json
 from app.services.graph_prompts import ENTITY_SYSTEM, RELATION_SYSTEM
 from app.services.graph_identity import consolidate_aliases
 from app.services.graph_admission import admit_node, attach_properties, validated_qualifiers, compatible_endpoints

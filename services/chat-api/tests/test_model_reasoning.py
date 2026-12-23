@@ -61,11 +61,13 @@ def test_scoped_turn_selection_and_catalog(monkeypatch):
     async def run():
         args = ("tenant", "user", "kernel", "model")
         locked = {"reasoning": {"body": policy["body"]}}
-        assert await reasoning.apply_turn_reasoning(locked, *args) == locked
-        collection.find_one.assert_not_called()
+        collection.find_one.return_value = {"active_turn": {"message_id": "reply-2"}}
+        assert await reasoning.resolve_turn_config(locked, *args) == (locked, "reply-2")
+        collection.find_one.return_value = None
+        assert await reasoning.resolve_turn_config(config, *args) == (config, "")
         for level in ("off", "forged", None):
             collection.find_one.return_value = {"active_turn": {"turn_metadata": {"reasoning_level": level}}}
-            result = await reasoning.apply_turn_reasoning(config, *args)
+            result, _ = await reasoning.resolve_turn_config(config, *args)
             assert result["reasoning"]["body"] == ({"enable_thinking": False} if level == "off" else policy["body"])
         assert collection.find_one.call_args.args[0] == {
             "tenant_id": "tenant", "current": True, "model_instance_id": "model", "kernel_session_id": "kernel",
@@ -115,3 +117,29 @@ def test_preview_requires_service_identity():
         asyncio.run(stream_model_test("model", ModelTestPayload(preview={"body": {"test": 1}}),
                                       principal=ApiPrincipal("end_user", "tenant", "user")))
     assert caught.value.status_code == 403
+
+
+def test_gateway_propagates_active_reply_to_usage_without_reasoning_options(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.dsh_runtime.model_gateway import reasoning, service
+
+    collection = AsyncMock()
+    collection.find_one.side_effect = [
+        {"active_turn": {"message_id": value}} for value in ("reply-a", "reply-a", "reply-b")
+    ]
+    monkeypatch.setattr(reasoning, "get_db", lambda: {"agent_kernel_bindings": collection})
+    monkeypatch.setattr(service, "get_model_config", AsyncMock(return_value={"id": "model"}))
+    monkeypatch.setattr(service, "build_llm_client_from_config", lambda config, **kw: kw["output_spec"])
+    request = SimpleNamespace(sessionId="opaque-session", profileVersion="profile")
+
+    async def run():
+        specs = [
+            await service.ModelGatewayService._configured_client("model", "tenant", request, "user")
+            for _ in range(3)
+        ]
+        assert [spec["message_id"] for spec in specs] == ["reply-a", "reply-a", "reply-b"]
+        assert all(spec["session_id"] == request.sessionId for spec in specs)
+
+    asyncio.run(run())

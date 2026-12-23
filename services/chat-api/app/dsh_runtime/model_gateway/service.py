@@ -20,7 +20,7 @@ from app.llm.configured_models import (
 from app.llm.types import Message, Role
 
 from .message_compat import collect_tool_images, normalize_tool_history
-from .reasoning import apply_turn_reasoning
+from .reasoning import resolve_turn_config
 from .stream_guard import EmptyModelStreamError, nonempty_model_stream
 from .token import ModelGatewayClaims
 from .tool_schema import to_openai_chat_tools
@@ -221,7 +221,7 @@ class ModelGatewayService:
         config = await get_model_config(model_instance_id, tenant_id)
         if config is None:
             raise ModelConfigError("模型配置不存在")
-        config = await apply_turn_reasoning(config, tenant_id, user_id, request.sessionId, model_instance_id)
+        config, message_id = await resolve_turn_config(config, tenant_id, user_id, request.sessionId, model_instance_id)
         return build_llm_client_from_config(
             config,
             streaming=True,
@@ -232,6 +232,7 @@ class ModelGatewayService:
                 "user_id": user_id,
                 "model_instance_id": model_instance_id,
                 "session_id": request.sessionId or "",
+                "message_id": message_id,
                 "profile_version": request.profileVersion,
             },
         )

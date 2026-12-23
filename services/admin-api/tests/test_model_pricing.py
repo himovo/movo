@@ -62,3 +62,11 @@ def test_different_prices_require_instance_id() -> None:
     prices = asyncio.run(load_model_prices({"admin_model_instances": Collection()}, "tenant-a"))
     assert calculate_cost({"model_id": "group-model", "model_name": "same-name", "prompt_tokens": 1000000}, prices) == ("CNY", Decimal("2"))
     assert calculate_cost({"model_id": "same-name", "model_name": "same-name", "prompt_tokens": 1000000}, prices) is None
+
+
+def test_total_only_usage_is_unpriced_instead_of_free():
+    from app.services.model_pricing import calculate_cost
+
+    prices = ({"wiki": {"currency": "CNY", "inputPerMillion": "1", "outputPerMillion": "2"}}, {})
+    for field in ("total_tokens", "tokens"):
+        assert calculate_cost({"model_id": "wiki", field: 25}, prices) is None

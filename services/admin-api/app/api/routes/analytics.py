@@ -12,9 +12,10 @@ from app.api.deps import get_current_admin_user
 from app.core.db import get_db
 from app.repositories.directory_repository import DEPARTMENT_COLLECTION, USER_COLLECTION, USER_ORG_REL_COLLECTION
 from app.services.token_usage_analytics_helpers import (
-    extract_user_question_from_prompt,
     load_user_request_texts,
 )
+from app.services.token_usage_category import UsageCategory, category_filter, usage_category
+from app.services.token_audit import call_tools, permissions, require, safe_text, visible_summary
 from app.services.token_usage_chat_history import load_visible_turn
 from app.services.directory_scope import department_user_ids
 
@@ -63,10 +64,16 @@ async def list_token_usage(
     q: str = Query(default=""),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=200),
+    category: UsageCategory = "all",
     groupBy: str = Query(default="user_request"),
     sessionId: str = Query(default=""),
     userRequestId: str = Query(default=""),
+    callId: str = "",
 ) -> dict[str, Any]:
+    access = permissions(current_user)
+    grouped = groupBy in {"user_request", "session"}
+    if not grouped:
+        require(access, "calls")
     db = get_db()
     usage_coll = db.token_usage_logs
     user_coll = db[USER_COLLECTION]
@@ -75,7 +82,7 @@ async def list_token_usage(
 
     scope_match, resolved_main_id = _resolve_main_scope(current_user, mainId)
 
-    match: dict[str, Any] = dict(scope_match)
+    match: dict[str, Any] = {**scope_match, **category_filter(category)}
     if modelName.strip():
         match["model_name"] = modelName.strip()
     if userId.strip():
@@ -84,6 +91,8 @@ async def list_token_usage(
         match["stage"] = stage.strip()
     requested_status = statusText.strip()
 
+    if callId.strip():
+        match["request_id"] = callId.strip()
     session_id_val = sessionId.strip()
     if session_id_val:
         match["session_id"] = session_id_val
@@ -98,29 +107,18 @@ async def list_token_usage(
 
     keyword = q.strip()
     if keyword:
+        from app.services.token_question_search import question_keys
+
         regex = _escape_regex(keyword)
-        match = {
-            "$and": [
-                match,
-                {
-                    "$or": [
-                        {"prompt": regex},
-                        {"model_name": regex},
-                        {"stage": regex},
-                        {"status": regex},
-                        {"request_title_zh": regex},
-                        {"request_title_en": regex},
-                        {"user_request_id": regex},
-                        {"trace_id": regex},
-                    ]
-                },
-            ]
-        }
+        terms = [{key: regex} for key in ("model_name", "stage", "status", "request_id", "trace_id", "user_request_id")]
+        if access["content"] and category != "other":
+            keys = await question_keys(db, resolved_main_id, regex)
+            terms.append({"user_request_id": {"$in": keys}})
+        match = {"$and": [match, {"$or": terms}]}
 
     from app.services.token_report import report
     from app.product.extensions import get_admin_product_extension
 
-    grouped = groupBy in {"user_request", "session"}
     reader = get_admin_product_extension().token_report_reader
     cached = None
     if reader and grouped and match == scope_match and not requested_status:
@@ -155,7 +153,8 @@ async def list_token_usage(
         dept_docs = await dept_coll.find({"_id": {"$in": list(dept_oid_map.values())}}, {"name": 1}).to_list(length=50000)
     dept_map = {str(doc.get("_id")): str(doc.get("name") or "") for doc in dept_docs}
 
-    request_texts = await load_user_request_texts(rows, resolved_main_id)
+    request_texts = await load_user_request_texts(rows, resolved_main_id) if grouped and access["content"] else {}
+    tools = await call_tools(db, resolved_main_id, rows) if not grouped and access["execution"] else {}
 
     items: list[dict[str, Any]] = []
     for row in rows:
@@ -174,20 +173,8 @@ async def list_token_usage(
         start_time = int(row.get("start_time") or 0)
         end_time = int(row.get("end_time") or 0)
         duration_ms = max(0, end_time - start_time) if start_time and end_time else 0
-        title_zh = str(row.get("request_title_zh") or "").strip()
-        title_en = str(row.get("request_title_en") or "").strip()
-        intent = str(row.get("intent") or "").strip()
-        prompt_text = str(row.get("prompt") or "").strip()
         user_request_id = str(row.get("user_request_id") or "").strip()
-        request_text = request_texts.get(user_request_id, "")
-        title = request_text
-        if not title and intent == "knowledge_qa":
-            title = extract_user_question_from_prompt(prompt_text)
-        if not title:
-            title = title_zh or title_en or intent or "LLM 调用"
-            if (title in ("意图路由", "LLM 调用", "LLM_Call", "Knowledge Qa", "Knowledge QA") or not title) and prompt_text:
-                title = extract_user_question_from_prompt(prompt_text)
-        prompt_preview = request_text or extract_user_question_from_prompt(prompt_text)
+        title = safe_text(request_texts.get(user_request_id, ""))
         items.append(
             {
                 "requestId": str(row.get("request_id") or ""),
@@ -198,9 +185,14 @@ async def list_token_usage(
                 "departmentName": dept_name,
                 "modelName": str(row.get("model_name") or ""),
                 "stage": str(row.get("stage") or ""),
+                "category": usage_category(row),
                 "status": str(row.get("status") or ""),
                 "requestTitle": title,
-                "promptPreview": prompt_preview,
+                "promptPreview": title,
+                "tools": tools.get(row.get("request_id"), []),
+                "callKind": row.get("call_kind", "") if not grouped and access["execution"] else "",
+                "caption": safe_text(row.get("call_caption"))[:121]
+                if not grouped and access["execution"] and access["content"] else "",
                 "totalTokens": int(row.get("total_tokens") or 0),
                 "promptTokens": int(row.get("prompt_tokens") or 0),
                 "completionTokens": int(row.get("completion_tokens") or 0),
@@ -224,7 +216,8 @@ async def list_token_usage(
     statuses = ["completed", "user_cancelled", "runtime_error", "network_error"]
 
     return {
-        "summary": summary,
+        "summary": visible_summary(summary, access),
+        "permissions": access,
         "items": items,
         "offset": offset,
         "limit": limit,
@@ -246,24 +239,22 @@ async def get_token_usage_detail(
     request_id: str,
     current_user: dict[str, Any] = Depends(get_current_admin_user),
 ) -> dict[str, Any]:
-    db = get_db()
-    usage_coll = db.token_usage_logs
+    access = permissions(current_user)
+    require(access, "calls")
+    row = await _authorized_call(request_id, current_user)
+    return {"requestId": request_id, "stage": row.get("stage"), "status": row.get("status"),
+            "modelName": row.get("model_name"), "totalTokens": row.get("total_tokens")}
 
-    own_main_id = str(current_user.get("main_id") or "default")
 
-    row = await usage_coll.find_one({"request_id": request_id})
+async def _authorized_call(request_id: str, current_user: dict) -> dict:
+    tenant = str(current_user.get("main_id") or "default")
+    row = await get_db().token_usage_logs.find_one(
+        {"main_id": tenant, "request_id": request_id},
+        {"request_payload": 0, "response_payload": 0, "prompt": 0},
+    )
     if not row:
-        raise HTTPException(status_code=404, detail="未找到对应的调用记录")
-
-    if str(row.get("main_id") or "default") != own_main_id:
-        raise HTTPException(status_code=403, detail="无权查看该记录")
-
-    return {
-        "requestId": str(row.get("request_id") or ""),
-        "prompt": str(row.get("prompt") or ""),
-        "requestPayload": row.get("request_payload") or {},
-        "responsePayload": row.get("response_payload") or {},
-    }
+        raise HTTPException(404, "Request unavailable")
+    return row
 
 
 @router.get("/token-usage/{request_id}/chat-history")
@@ -272,15 +263,11 @@ async def get_session_chat_history(
     request: Request,
     current_user: dict[str, Any] = Depends(get_current_admin_user),
 ) -> dict[str, Any]:
-    db = get_db()
-    own_main_id = str(current_user.get("main_id") or "default")
-    row = await db.token_usage_logs.find_one({"request_id": request_id})
-    if not row:
-        raise HTTPException(status_code=404, detail="未找到对应的调用记录")
-    if str(row.get("main_id") or "default") != own_main_id:
-        raise HTTPException(status_code=403, detail="无权查看该记录")
-
-    # Resolve messages only from this authorized usage record.
-    return await load_visible_turn(
-        db, row, own_main_id, language=request.headers.get("accept-language") or "zh",
+    access = permissions(current_user)
+    require(access, "content")
+    row = await _authorized_call(request_id, current_user)
+    data = await load_visible_turn(
+        get_db(), row, row["main_id"], language=request.headers.get("accept-language") or "zh",
+        allow_estimate=False,
     )
+    return {k: data[k] for k in ("messages", "match")}

@@ -43,7 +43,7 @@ async def load_user_request_texts(rows: list[dict[str, Any]], main_id: str) -> d
                          {"$match": {"main_id": main_id, "role": "user",
                                      "message_type": {"$ne": "context_summary"},
                                      "$expr": {"$and": [{"$eq": ["$session_id", "$$session"]},
-                                                         {"$lt": ["$seq", "$$before"]}]}}},
+                                                         {"$lte": ["$seq", "$$before"]}]}}},
                          {"$sort": {"seq": -1}}, {"$limit": 1}, {"$project": {"content": 1}},
                      ], "as": "previous"}},
         {"$unwind": "$previous"},

@@ -7,6 +7,8 @@ from typing import Any
 
 from bson import ObjectId
 
+from app.services.token_audit import attachments, safe_text
+
 
 def _format_time(value: Any) -> str | None:
     if not isinstance(value, datetime):
@@ -20,100 +22,87 @@ def _payload(message: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": str(message.get("_id")),
         "role": str(message.get("role") or ""),
-        "content": str(message.get("content") or ""),
-        "plan": message.get("plan") or None,
-        "progress": message.get("progress") or None,
-        "documents": message.get("documents") or [],
-        "images": message.get("images") or [],
+        "content": safe_text(message.get("content")),
+        "attachments": attachments(message),
         "createdAt": _format_time(message.get("created_at")),
     }
 
 
-async def load_visible_turn(db: Any, row: dict[str, Any], main_id: str, *, language: str = "zh") -> dict[str, Any]:
-    """Return the real turn when a call can be tied to a tenant's conversation.
+def _call_time(row: dict[str, Any]) -> datetime | None:
+    try:
+        start = int(row.get("start_time") or 0)
+        if start > 0:
+            return datetime.fromtimestamp(start / 1000, timezone.utc)
+    except (ValueError, TypeError, OverflowError, OSError):
+        pass
+    return row.get("created_at") if isinstance(row.get("created_at"), datetime) else None
 
-    Model prompts and raw responses are deliberately excluded: they can contain
-    system instructions, tool results, or provider-specific payloads.
-    """
+
+async def load_visible_turn(
+    db: Any, row: dict[str, Any], main_id: str, *, language: str = "zh",
+    allow_estimate: bool = True,
+) -> dict[str, Any]:
+    """Resolve one page of visible history using only the authorized usage row."""
+    fallback_title = "Conversation details" if language.lower().startswith("en") else "\u5bf9\u8bdd\u8be6\u60c5"
+    result = {
+        "sessionId": "", "title": fallback_title, "messages": [], "hasTitle": False,
+        "match": "unlinked",
+    }
     session_id = str(row.get("session_id") or "").strip()
-    fallback_title = "Conversation details" if language.lower().startswith("en") else "对话详情"
     request_id = str(row.get("user_request_id") or "").strip()
-    assistant = None
-    session_oid = None
-
-    if session_id.startswith("dsh-"):
+    if not request_id and not allow_estimate:
+        return result
+    oid = ObjectId(session_id) if ObjectId.is_valid(session_id) else None
+    if session_id and not oid:
         binding = await db.agent_kernel_bindings.find_one(
-            {"kernel_session_id": session_id, "tenant_id": main_id},
-            {"conversation_id": 1},
+            {"tenant_id": main_id, "kernel_session_id": session_id}, {"conversation_id": 1},
         )
-        conversation_id = str((binding or {}).get("conversation_id") or "")
-        if ObjectId.is_valid(conversation_id):
-            session_oid = ObjectId(conversation_id)
+        conversation = (binding or {}).get("conversation_id")
+        if ObjectId.is_valid(conversation):
+            oid = ObjectId(conversation)
 
+    scope = {"main_id": main_id, "message_type": {"$ne": "context_summary"}}
+    if oid:
+        scope["session_id"] = oid
+    if not oid and not request_id:
+        return result
+    messages = db.chat_messages
+    anchor = None
     if request_id:
-        query: dict[str, Any] = {
-            "main_id": main_id,
-            "message_id": request_id,
-            "role": "assistant",
-            "message_type": {"$ne": "context_summary"},
-        }
-        if session_oid:
-            query["session_id"] = session_oid
-        assistant = await db.chat_messages.find_one(query)
-        if assistant and session_oid is None:
-            session_oid = assistant.get("session_id")
-
-    if session_oid is None:
-        return {"sessionId": "", "title": fallback_title, "messages": []}
-
-    session = await db.chat_sessions.find_one(
-        {"_id": session_oid, "main_id": main_id}, {"title": 1}
-    )
+        anchor = await messages.find_one({**scope, "message_id": request_id, "role": "assistant"})
+        if not anchor:
+            anchor = await messages.find_one({**scope, "message_id": request_id, "role": "user"})
+        if anchor and not oid:
+            oid = anchor.get("session_id")
+    if not oid:
+        return result
+    session = await db.chat_sessions.find_one({"_id": oid, "main_id": main_id}, {"title": 1})
     if not session:
-        return {"sessionId": "", "title": fallback_title, "messages": []}
+        return {**result, "match": "unavailable"}
 
-    if assistant is None and session_id.startswith("dsh-"):
-        call_time = row.get("created_at")
-        if isinstance(call_time, datetime):
-            user = await db.chat_messages.find_one(
-                {
-                    "main_id": main_id,
-                    "session_id": session_oid,
-                    "role": "user",
-                    "runtime_owner": "dsh",
-                    "created_at": {"$lte": call_time},
-                },
-                sort=[("seq", -1)],
-            )
-            if user:
-                assistant = await db.chat_messages.find_one(
-                    {
-                        "main_id": main_id,
-                        "session_id": session_oid,
-                        "role": "assistant",
-                        "runtime_owner": "dsh",
-                        "seq": int(user.get("seq") or 0) + 1,
-                    }
-                )
-
-    messages = []
-    if assistant:
-        user = await db.chat_messages.find_one(
-            {
-                "main_id": main_id,
-                "session_id": session_oid,
-                "role": "user",
-                "message_type": {"$ne": "context_summary"},
-                "seq": {"$lt": int(assistant.get("seq") or 0)},
-            },
-            sort=[("seq", -1)],
+    scope["session_id"] = oid
+    title = safe_text(session.get("title")).strip()
+    result.update(sessionId=str(oid), title=title or fallback_title, hasTitle=bool(title))
+    questions = {**scope, "role": "user", "seq": {"$gt": 0}}
+    assistant = anchor if anchor and anchor["role"] == "assistant" else None
+    user = None
+    if anchor:
+        user = anchor if not assistant else await messages.find_one(
+            {**questions, "seq": {"$gt": 0, "$lt": assistant["seq"]}}, sort=[("seq", -1)],
+        )
+        result["match"] = "exact"
+    elif allow_estimate and (when := _call_time(row)):
+        user = await messages.find_one(
+            {**questions, "created_at": {"$lte": when}}, sort=[("seq", -1)],
         )
         if user:
-            messages.append(_payload(user))
-        messages.append(_payload(assistant))
-
-    return {
-        "sessionId": str(session_oid),
-        "title": str(session.get("title") or fallback_title),
-        "messages": messages,
-    }
+            result["match"] = "time"
+    if user and not assistant:
+        following = await messages.find_one(
+            {**scope, "role": {"$in": ["user", "assistant"]}, "seq": {"$gt": user["seq"]}},
+            sort=[("seq", 1)],
+        )
+        if following and following["role"] == "assistant":
+            assistant = following
+    result["messages"] = [_payload(m) for m in (user, assistant) if m]
+    return result

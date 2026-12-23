@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.services.graph_extraction import key
 from app.services.graph_prompts import IDENTITY_SYSTEM
-from app.services.wiki_llm import call_json
+from app.services.wiki_llm import call_graph_json as call_json
 
 
 @contextmanager

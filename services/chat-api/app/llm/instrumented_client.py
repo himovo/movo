@@ -14,6 +14,7 @@ from app.llm.types import LLMResponse, Message
 from app.infrastructure.observability.execution_trace import ensure_trace_id
 from app.infrastructure.observability.spans import log_span
 from app.infrastructure.request_context import get_request_context
+from app.token_usage.call_purpose import CallPurpose
 from app.token_usage.models import TokenUsageRecord
 from app.token_usage.model_identity import usage_model_id
 from app.token_usage.sanitize import (
@@ -24,6 +25,8 @@ from app.token_usage.sanitize import (
     extract_prompt,
 )
 
+
+from app.token_usage.turn_scope import current_turn
 
 logger = logging.getLogger(__name__)
 
@@ -80,11 +83,14 @@ class InstrumentedLLMClient(BaseLLMClient):
         started_at = _now_ms()
         call_output_spec = self._resolved_output_spec()
         status = "completed"
+        purpose = CallPurpose() if self._stage == "dsh_agent_turn" else None
         final_response: LLMResponse | None = None
         error_text = ""
         try:
             async with log_span("llm.stream", stage=self._stage or "astream", model=self._model_name, method="astream"):
                 async for chunk in self._inner.astream(messages, **kwargs):
+                    if purpose is not None:
+                        purpose.observe(chunk)
                     if chunk.usage or chunk.raw_response:
                         final_response = chunk
                     yield chunk
@@ -95,6 +101,7 @@ class InstrumentedLLMClient(BaseLLMClient):
         finally:
             await self._submit_record(
                 method="astream",
+                purpose=purpose,
                 messages=messages,
                 kwargs=kwargs,
                 started_at=started_at,
@@ -155,6 +162,7 @@ class InstrumentedLLMClient(BaseLLMClient):
         error_text: str,
         structured_output: Dict[str, Any] | None,
         output_spec: Dict[str, Any],
+        purpose: CallPurpose | None = None,
     ) -> None:
         try:
             provider_meta = self._inner.consume_invocation_record() or {}
@@ -173,6 +181,7 @@ class InstrumentedLLMClient(BaseLLMClient):
             record = TokenUsageRecord(
                 request_id="llm_%s" % uuid.uuid4().hex[:20],
                 user_request_id=user_request_id,
+                **(purpose.fields(ephemeral, status) if purpose else {}),
                 main_id=resolve_main_id(output_spec.get("main_id") or output_spec.get("mainId")),
                 user_id=coerce_user_id(output_spec.get("user_id")),
                 session_id=str(output_spec.get("session_id") or output_spec.get("task_id") or "").strip(),
@@ -232,6 +241,10 @@ class InstrumentedLLMClient(BaseLLMClient):
             if isinstance(value, str) and not value.strip():
                 continue
             resolved[key] = value
+        turn = current_turn.get()
+        if turn and self._stage not in {"memory", "model_connectivity_test", "model_vision_probe", "verification_policy_test"}:
+            if resolved.get("main_id", turn.tenant) == turn.tenant and resolved.get("user_id", turn.user) == turn.user:
+                resolved.update(main_id=turn.tenant, user_id=turn.user, session_id=turn.session, message_id=turn.message)
         return resolved
 
 

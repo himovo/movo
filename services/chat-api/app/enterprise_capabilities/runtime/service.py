@@ -5,6 +5,8 @@ from typing import Any, Awaitable, Callable
 from app.llm.configured_models import get_model_config
 from app.infrastructure.request_context import reset_request_context, set_request_context
 
+from app.token_usage.turn_scope import TurnScope, usage_turn
+
 from .contracts import CapabilityExecutionContext
 from .registry import CapabilityHandlerRegistry
 
@@ -35,7 +37,9 @@ class InternalCapabilityService:
             "configured_model": configured_model or {},
         })
         try:
-            result = await handler(dict(arguments), context)
+            scope = TurnScope(context.tenant_id, context.user_id, context.kernel_session_id, context.message_id)
+            with usage_turn(scope):
+                result = await handler(dict(arguments), context)
         finally:
             reset_request_context(previous)
         if not isinstance(result, dict):

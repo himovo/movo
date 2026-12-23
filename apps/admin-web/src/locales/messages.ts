@@ -1,3 +1,4 @@
+import { tokenTurnMessages } from './modules/tokenTurns';
 import {previewMessages} from './modules/preview';
 import { presentationAvailabilityMessages } from './modules/presentationAvailability';
 import { auditExportMessages } from './modules/auditExport';
@@ -31,6 +32,7 @@ export const messages = {
   'provider.deepseek': { 'zh-CN': 'DeepSeek', 'en-US': 'DeepSeek' },
   ...uncoveredMessages,
   ...additionalMessages,
+  ...tokenTurnMessages,
   ...deepseekSearchMessages,
   ...schemaDescriptionMessages,
   ...sandboxSettingsMessages,
