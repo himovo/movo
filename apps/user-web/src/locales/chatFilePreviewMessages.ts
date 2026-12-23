@@ -1,4 +1,7 @@
 export const chatFilePreviewMessages = {
+  'chat.filePreview.preview': { zh: '\u9884\u89c8', en: 'Preview' },
+  'chat.filePreview.source': { zh: '\u6e90\u7801', en: 'Source' },
+  'chat.filePreview.workspace': { zh: '预览当前工作区文件', en: 'Preview current workspace file' },
   'chat.filePreview.title': { zh: '文件预览', en: 'File preview' },
   'chat.filePreview.fullscreen': { zh: '全屏预览', en: 'Fullscreen preview' },
   'chat.filePreview.exitFullscreen': { zh: '退出全屏', en: 'Exit fullscreen' },

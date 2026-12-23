@@ -89,7 +89,8 @@ export function useDesktopToolTabs(options: DesktopToolTabsOptions) {
   }
 
   function openPreview(document: DocumentInfo, previewSessionId?: string): void {
-    const key = document.object_path || (document.local_session_id && document.local_artifact_id ? `${document.local_session_id}:${document.local_artifact_id}` : '') || document.url
+    const workspace = document.workspacePreview
+    const key = workspace ? JSON.stringify([workspace.sessionId, workspace.taskId, workspace.path]) : document.object_path || (document.local_session_id && document.local_artifact_id ? `${document.local_session_id}:${document.local_artifact_id}` : '') || document.url
     if (!key) return
     addOrActivate({ id: `preview:${encodeURIComponent(previewSessionId || '')}:${encodeURIComponent(key)}`, kind: 'preview', title: document.filename || document.title || key, resource: { document, previewSessionId } })
   }

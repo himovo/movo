@@ -144,10 +144,6 @@ export function useAppDesktopTools(options: Options) {
     openDesktopTool(kind)
   }
 
-  function requestDesktopBrowser() {
-    openDesktopTool('browser')
-  }
-
   return {
     desktopBrowserRequest, activeCodeState,
     desktopCodeReviewPath, desktopCodeReviewChanges, desktopCodeFilePath,
@@ -156,6 +152,6 @@ export function useAppDesktopTools(options: Options) {
     desktopActiveToolKind, desktopToolTabsFor, desktopActiveToolFor,
     launchDesktopTool, openDesktopTool, revealDesktopTool, openDesktopFileTab, openDesktopDiffTab, openDesktopPreviewTab, openSideTab,
     selectDesktopTool, closeDesktopTool, hideDesktopTools,
-    toggleDesktopCodePanel, reviewCodeChanges, openCodeFile, requestDesktopBrowser,
+    toggleDesktopCodePanel, reviewCodeChanges, openCodeFile,
   }
 }

@@ -8,6 +8,7 @@ export interface PendingDocument {
 }
 
 export interface DocumentInfo {
+  workspacePreview?: { sessionId: string; taskId: string; path: string; kind: 'html' | 'markdown' | 'image' }
   local_only?: boolean
   image_model_id?: string
   id?: string

@@ -56,7 +56,6 @@ function isTerminal(event: DshExecutionEvent): boolean {
 
 export function useDshNativeSessionRuntime(
   chat: ChatRuntimeBoundary,
-  onBrowserToolStarted?: (conversationOrPaneKey: string) => void,
 ) {
   const panes = reactive(new Map<string, NativeSessionPaneState>())
   const turns = new Map<string, ExternalTurnHandle>()
@@ -66,16 +65,11 @@ export function useDshNativeSessionRuntime(
     ? nativeDshSession.onEvent((sessionId, event) => {
         const pair = [...panes.entries()].find(([, item]) => item.session?.kernel_session_id === sessionId)
         if (!pair) return
-        const [paneKey, entry] = pair
+        const [, entry] = pair
         if (event.stream_seq <= entry.cursor) return
         entry.cursor = event.stream_seq
         entry.events.push(event)
         if (entry.events.length > 10_000) entry.events.splice(0, entry.events.length - 10_000)
-
-        const toolName = String(event.payload?.name || '')
-        if (event.item_kind === 'tool' && event.type === 'item.started' && toolName.startsWith('mcp__chrome-devtools-mcp__')) {
-          onBrowserToolStarted?.(entry.session?.conversation_id || paneKey)
-        }
 
         turns.get(sessionId)?.apply(event)
         if (event.item_kind === 'approval') void refreshApprovals(entry)

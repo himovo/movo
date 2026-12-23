@@ -16,7 +16,7 @@ export class NativeTurnCoordinator {
   constructor(
     private readonly api: DshRuntimeApiClient,
     private readonly turnBindings?: DesktopBindingClient,
-    private readonly onBrowserActivity?: (kernelSessionId: string, conversationId?: string) => void,
+    private readonly onBrowserActivity?: (kernelSessionId: string, conversationId?: string) => boolean,
     private readonly onNativeEvent?: (kernelSessionId: string, native: DshNativeEvent, isLive: boolean) => void,
   ) {}
 
@@ -216,9 +216,7 @@ export class NativeTurnCoordinator {
     conversationId: string | undefined,
     native: DshNativeEvent,
   ): void {
-    const toolName = String((native.data as Record<string, unknown>)?.name || '')
-    if (this.browserReveals.consume(kernelSessionId, native.cursor, native.nativeType, toolName)) {
-      this.onBrowserActivity?.(kernelSessionId, conversationId)
-    }
+    this.browserReveals.accept(kernelSessionId, native, () =>
+      this.onBrowserActivity?.(kernelSessionId, conversationId) ?? false)
   }
 }

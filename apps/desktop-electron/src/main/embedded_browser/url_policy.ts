@@ -27,3 +27,14 @@ export function normalizeEmbeddedNavigationUrl(raw: string): string {
 export function isExternalHttpUrl(raw: string): boolean {
   return /^https?:\/\//i.test(raw.trim())
 }
+
+// Local validation servers are still available through the manual browser tab.
+export function canRevealPage(raw: string): boolean {
+  if (!isExternalHttpUrl(raw)) return false
+  try {
+    const host = new URL(raw).hostname
+    return !/^(localhost|.*\.localhost|127\..*|0\.0\.0\.0|\[::1\])$/i.test(host)
+  } catch {
+    return false
+  }
+}

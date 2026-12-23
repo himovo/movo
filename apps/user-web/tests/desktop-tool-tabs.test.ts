@@ -1,7 +1,16 @@
+import { presentedTextKind, resolveArtifactKind } from '../src/features/execution-v3/domain/artifactKind'
 import './browser-tab-availability.test'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
 import { useDesktopToolTabs } from '../src/composables/desktop/useDesktopToolTabs'
+
+for (const filename of ['report.HTML', 'index.htm', 'page.html']) {
+  assert.equal(resolveArtifactKind({ filename }), 'html')
+  assert.equal(presentedTextKind(filename), 'html')
+}
+for (const filename of ['report.html.ts', 'data.xml', 'test.js', 'page.html.txt']) {
+  assert.equal(presentedTextKind(filename), 'code')
+}
 
 const scope = ref('chat-a')
 const workspace = useDesktopToolTabs({

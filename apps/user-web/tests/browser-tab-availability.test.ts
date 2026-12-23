@@ -12,7 +12,6 @@ const tools = useAppDesktopTools({
 })
 tools.openSideTab({ id: 'child', title: 'Side chat' })
 assert.deepEqual(tools.desktopAvailableTools.value, [], 'web has no browser launcher even when enterprise policy allows automation')
-tools.requestDesktopBrowser()
 tools.openDesktopTool('browser')
 tools.revealDesktopTool('browser')
 assert.equal(tools.desktopActiveToolKind.value, 'side')

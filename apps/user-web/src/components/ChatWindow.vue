@@ -493,6 +493,7 @@ useChatWindowLifecycle({
               @download-artifact-path="path => downloadMessageArtifact(msg, path)"
               @open-file="path => emit('open-code-file', path)"
               @image-preview="({ src, alt }) => openImagePreview(src, alt, msg)"
+              @change-preview="openDocumentPreview"
               @review-code-changes="(changes, path) => emit('review-code-changes', changes, path)"
               @changes-undone="changes => { msg._codeChanges = changes; emit('code-workspace-change') }"
               @artifact-open="artifact => onArtifactOpen(artifact, msg, idx)"

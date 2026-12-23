@@ -168,6 +168,8 @@ export const messages = {
   'artifact.xlsx': { zh: 'Excel 文件', en: 'Excel file' },
   'artifact.pptx': { zh: 'PPT 演示', en: 'PPT' },
   'artifact.md': { zh: 'Markdown', en: 'Markdown' },
+  'artifact.showRemaining': { zh: '展开剩余 {count} 个文件', en: 'Show remaining files ({count})' },
+  'artifact.collapse': { zh: '收起', en: 'Show less' },
   'artifact.html': { zh: 'HTML', en: 'HTML' },
   'artifact.email': { zh: '邮件草稿', en: 'Email draft' },
   'artifact.code': { zh: '代码', en: 'Code' },

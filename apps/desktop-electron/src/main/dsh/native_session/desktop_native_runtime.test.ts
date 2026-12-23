@@ -61,6 +61,12 @@ test('DesktopNativeRuntime creates workspace-free native sessions, binds sandbox
       })
       listener({
         cursor: 4,
+        nativeType: 'tool/code-dispatch',
+        time: Date.now(),
+        data: { name: 'mcp__chrome-devtools-mcp__navigate_page', subCallId: 'sub-1', isError: false },
+      })
+      listener({
+        cursor: 5,
         nativeType: 'turn/end',
         time: Date.now(),
         data: { reason: 'stop' },
@@ -109,7 +115,7 @@ test('DesktopNativeRuntime creates workspace-free native sessions, binds sandbox
       fakeNativeBindings,
       undefined,
       () => 'Asia/Shanghai',
-      (kernelSessionId, conversationId) => openedPanes.push({ kernelSessionId, conversationId }),
+      (kernelSessionId, conversationId) => { openedPanes.push({ kernelSessionId, conversationId }); return true },
       (conversationId, kernelSessionId) => boundAliases.push({ conversationId, kernelSessionId }),
     )
 

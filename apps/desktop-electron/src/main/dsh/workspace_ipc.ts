@@ -1,6 +1,7 @@
 import type { ProjectCatalog } from './project_catalog'
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
-import { copyFile, readFile, stat } from 'node:fs/promises'
+import { copyFile } from 'node:fs/promises'
+import { readPresentedFileText } from './presented_file_text'
 import { basename } from 'node:path'
 import type { DesktopCodeRuntime } from './desktop_code_runtime'
 import type { ProjectTerminalManager } from './project_terminal_manager'
@@ -80,10 +81,7 @@ export function registerDshWorkspaceIpc(window: BrowserWindow, runtime: DesktopC
   })
   ipcMain.handle('desktop:dsh-presented-file-text', async (_event, input: { session_id: string; artifact_id: string }) => {
     const path = await runtime.presentedFile(input.session_id, input.artifact_id)
-    if ((await stat(path)).size > 5 * 1024 * 1024) throw new Error('Text preview is too large')
-    const bytes = await readFile(path)
-    if (bytes.includes(0)) throw new Error('File is not text')
-    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), filename: basename(path) }
+    return readPresentedFileText(path)
   })
   ipcMain.handle('desktop:dsh-code-permission-config-open', () => openCodePermissionConfig())
   ipcMain.handle('desktop:dsh-code-permission-config-validate', () => validateCodePermissionConfig())

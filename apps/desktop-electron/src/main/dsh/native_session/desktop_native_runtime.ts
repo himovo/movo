@@ -31,7 +31,7 @@ export class DesktopNativeRuntime {
     private readonly nativeBindings?: NativeBindingAdapter,
     private readonly turnBindings?: DesktopBindingClient,
     private readonly timezone: () => string = () => '',
-    onBrowserActivity?: (kernelSessionId: string, conversationId?: string) => void,
+    onBrowserActivity?: (kernelSessionId: string, conversationId?: string) => boolean,
     private readonly onSessionBound?: (conversationId: string, kernelSessionId: string) => void,
     onNativeEvent?: (kernelSessionId: string, native: import('../../../shared/contracts').DshNativeEvent, isLive: boolean) => void,
   ) {

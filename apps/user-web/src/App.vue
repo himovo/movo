@@ -224,7 +224,7 @@ const serverRunningSessionIds = computed(() => new Set(
 ))
 const codeRuntime = useDshCodeRuntime(chatRuntime)
 const canUseNativeDesktop = computed(() => hasNativeDesktopAutomation() && (canUseBrowser.value || canUseCode.value))
-const nativeRuntime = useDshNativeSessionRuntime(chatRuntime, () => requestDesktopBrowser())
+const nativeRuntime = useDshNativeSessionRuntime(chatRuntime)
 const {
   selectBoundProject, clearUserBoundProjectState, prepareProjectBoundary,
 } = useAppProjectBoundary({ projects: userBoundProjects, codeRuntime, canUseCode })
@@ -299,7 +299,7 @@ const {
   desktopActiveToolKind, desktopToolTabsFor, desktopActiveToolFor,
   launchDesktopTool, openDesktopTool, revealDesktopTool, openDesktopFileTab, openDesktopDiffTab, openDesktopPreviewTab, openSideTab,
   selectDesktopTool, closeDesktopTool, hideDesktopTools,
-  toggleDesktopCodePanel, reviewCodeChanges, openCodeFile, requestDesktopBrowser,
+  toggleDesktopCodePanel, reviewCodeChanges, openCodeFile,
 } = useAppDesktopTools({
   codeRuntime, activeChatKey, currentView, currentSessionId, locale, canUseBrowser, canUseCode,
   historyFolder: () => {

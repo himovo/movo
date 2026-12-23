@@ -142,7 +142,6 @@ assert.deepEqual(capturedAnswers, [{ id: 'q1', selected: ['opt-a'] }])
 const appliedEvents: DshExecutionEvent[] = []
 let boundMessageId = ''
 let finished = false
-const browserOpenedFor: string[] = []
 
 const scope = effectScope()
 await scope.run(async () => {
@@ -161,7 +160,6 @@ await scope.run(async () => {
         },
       }),
     },
-    target => browserOpenedFor.push(target),
   )
 
   await runtime.send('pane-1', 'Open example.com and summarize', 'deepseek-chat')
@@ -176,7 +174,7 @@ await scope.run(async () => {
     item_id: 'tool-1',
     payload: { name: 'mcp__chrome-devtools-mcp__navigate_page' },
   } as unknown as DshExecutionEvent)
-  assert.deepEqual(browserOpenedFor, ['conv-native-1'])
+  assert.equal(appliedEvents[0]?.type, 'item.started')
 
   eventHandler!('dsh-native-1', {
     stream_seq: 2,

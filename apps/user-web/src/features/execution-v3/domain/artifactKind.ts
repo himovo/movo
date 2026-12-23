@@ -52,6 +52,10 @@ function normalizedExtension(value: unknown): string {
   return dot > 0 ? basename.slice(dot + 1).toLowerCase() : ''
 }
 
+export function presentedTextKind(filename: string): 'html' | 'code' {
+  return /\.html?$/i.test(filename) ? 'html' : 'code'
+}
+
 /** Resolve a deliverable type from stable file metadata, not a generic event kind. */
 export function resolveArtifactKind(artifact: ArtifactIdentity): string {
   for (const value of [artifact.type, artifact.kind]) {
@@ -60,6 +64,7 @@ export function resolveArtifactKind(artifact: ArtifactIdentity): string {
   }
   for (const value of [artifact.filename, artifact.object_path, artifact.url, artifact.signed_url, artifact.title]) {
     const extension = normalizedExtension(value)
+    if (extension === 'htm') return 'html'
     if (SUPPORTED_KINDS.has(extension)) return extension
   }
   const mime = String(artifact.content_type || '').split(';', 1)[0].trim().toLowerCase()

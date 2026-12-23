@@ -1,7 +1,8 @@
+import { presentedTextKind } from '../../features/execution-v3/domain/artifactKind'
 import { onBeforeUnmount, ref } from 'vue'
 import { fetchChatFilePreviewText, prepareChatFilePreview, prepareDraftFilePreview, type ChatFilePreviewState } from '../../api/chatFilePreviews'
 import { uploadChatDocument } from '../../api/chat'
-import { readDshPresentedText } from '../../platform'
+import { previewDshWorkspaceFile, readDshPresentedText } from '../../platform'
 import type { DocumentInfo, PendingDocument } from './types'
 
 export function useChatFilePreview(getSessionId: () => string | undefined, getUserId: () => string | undefined, getToken: () => string | undefined, localOnly = () => false) {
@@ -27,18 +28,30 @@ export function useChatFilePreview(getSessionId: () => string | undefined, getUs
     const sessionId = getSessionId()
     const current = ++generation
     stopTimer()
-    if (!selected || (!draft && !(selected.local_session_id && selected.local_artifact_id) && (!selected.object_path || !sessionId))) {
+    if (!selected || (!draft && !selected.workspacePreview && !(selected.local_session_id && selected.local_artifact_id) && (!selected.object_path || !sessionId))) {
       error.value = 'unavailable'
       return
     }
     busy.value = true
     error.value = ''
     try {
+      if (selected.workspacePreview) {
+        const { sessionId, path, kind } = selected.workspacePreview
+        const file = await previewDshWorkspaceFile(sessionId, path)
+        if (current !== generation) return
+        if (file.truncated || file.kind !== (kind === 'image' ? 'image' : 'text')) {
+          state.value = { kind: 'unsupported', status: 'unsupported', filename: file.name }
+          return
+        }
+        text.value = file.content
+        state.value = { kind, status: 'ready', filename: file.name }
+        return
+      }
       if (selected.local_session_id && selected.local_artifact_id) {
         const result = await readDshPresentedText(selected.local_session_id, selected.local_artifact_id)
         if (current !== generation) return
         text.value = result.text
-        state.value = { kind: 'code', status: 'ready', filename: result.filename }
+        state.value = { kind: presentedTextKind(result.filename), status: 'ready', filename: result.filename }
         return
       }
       if (draft) {

@@ -28,7 +28,7 @@ test('workspace binding rejects outside paths and symlink escapes', () => {
     const storage = join(root, 'storage')
     const outside = join(root, 'outside')
     mkdirSync(storage); mkdirSync(outside)
-    symlinkSync(outside, join(storage, 'escape'), 'dir')
+    symlinkSync(outside, join(storage, 'escape'), process.platform === 'win32' ? 'junction' : 'dir')
     const registry = new SessionSandboxRegistry(join(root, 'legacy'), storage)
     for (const path of [outside, join(storage, 'escape'), storage, '../outside']) {
       assert.throws(() => registry.bindWorkingDirectory('dsh-native-a', path))

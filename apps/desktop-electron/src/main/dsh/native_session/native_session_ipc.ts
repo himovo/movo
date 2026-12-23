@@ -1,5 +1,6 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
-import { copyFile, readFile } from 'node:fs/promises'
+import { copyFile } from 'node:fs/promises'
+import { readPresentedFileText } from '../presented_file_text'
 import { basename } from 'node:path'
 import type { CodePermissionMode } from '../../../shared/contracts'
 import type { CuaPermissionKind } from '../../../shared/native_session_contracts'
@@ -161,8 +162,7 @@ export function registerNativeSessionIpc(
   ipcMain.handle('desktop:dsh-native-presented-file-text', async (event, payload: { session_id: string; artifact_id: string }) => {
     assertSender(event)
     const filePath = await runtime.presentedFile(payload.session_id, payload.artifact_id)
-    const text = await readFile(filePath, 'utf8')
-    return { text: text.slice(0, 200_000), filename: basename(filePath) }
+    return readPresentedFileText(filePath)
   })
 
   ipcMain.handle('desktop:cua-status', async (event, payload?: { model_id?: string }) => {

@@ -1,5 +1,6 @@
 import { session, type BrowserWindow, type WebContents, type WebContentsView } from 'electron'
 import { installEmbeddedDownloadHandler } from './embedded_download_handler'
+import { canRevealPage } from './url_policy'
 import { SessionKeyAliasMap } from './session_key_alias'
 import { SessionTabGroup } from './session_tab_group'
 import { ensureEmbeddedBrowserPreload } from './tab_navigation_policy'
@@ -63,11 +64,20 @@ export class EmbeddedBrowserHost implements EmbeddedBrowserCdpProvider {
       sessionAliases: this.aliases.keysFor(key) }
   }
 
-  async openPane(sessionId: string, url?: string, reveal = false): Promise<EmbeddedBrowserSessionState> {
+  revealActivePage(sessionId: string): boolean {
     const key = this.aliases.resolve(sessionId, this.focusedSessionId)
-    if (!reveal) this.focusedSessionId = key
+    const group = this.groups.get(key)
+    const slot = group?.activeSlot()
+    if (!group || !slot || slot.isCrashed() || slot.isUnresponsive() || !canRevealPage(slot.url())) return false
+    group.requestReveal()
+    group.setOpen(true)
+    return true
+  }
+
+  async openPane(sessionId: string, url?: string): Promise<EmbeddedBrowserSessionState> {
+    const key = this.aliases.resolve(sessionId, this.focusedSessionId)
+    this.focusedSessionId = key
     const group = this.ensureGroup(key)
-    if (reveal) group.requestReveal()
     group.setOpen(true)
     const slot = group.activeSlot() ?? (await group.createTab('about:blank', true))
     if (url && url.trim()) await slot.navigate(url)

@@ -82,7 +82,7 @@ export async function bootstrapNativeAutomation(params: {
     () => settings.get().timezone,
     (kernelSessionId, conversationId) => {
       if (conversationId) embeddedBrowser.aliasSession(conversationId, kernelSessionId)
-      void embeddedBrowser.openPane(kernelSessionId, undefined, true)
+      return embeddedBrowser.revealActivePage(kernelSessionId)
     },
     (conversationId, kernelSessionId) => {
       embeddedBrowser.aliasSession(conversationId, kernelSessionId)
