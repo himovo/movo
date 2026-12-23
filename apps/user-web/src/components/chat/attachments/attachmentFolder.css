@@ -1,0 +1,101 @@
+.folder-root {
+  --folder-bg: #f5f8ff;
+  --folder-line: #dce6f7;
+  --folder-hover: #eaf1ff;
+  --folder-fg: #20304d;
+  --folder-muted: #60728e;
+  --folder-panel: #fff;
+  --folder-accent: #245fde;
+  width: fit-content;
+  min-width: min(236px, 100%);
+  max-width: min(100%, 340px);
+  border: 1px solid var(--folder-line);
+  background: var(--folder-bg);
+  border-radius: 12px;
+  color: var(--folder-fg);
+  overflow: hidden;
+}
+html.theme-dark .folder-root {
+  --folder-bg: #1d304b;
+  --folder-line: #354c6d;
+  --folder-hover: #283e5e;
+  --folder-fg: #eef4ff;
+  --folder-muted: #aec1dd;
+  --folder-panel: #16253a;
+  --folder-accent: #98bfff;
+}
+.attachment-folder { position: relative; font-size: 13px; line-height: 1.4; }
+.folder-root:has(> details[open]) { width: 100%; max-width: 100%; }
+summary, .file-row, .file-link, .folder-info {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 0 10px;
+  min-height: 36px;
+  border-radius: 7px;
+}
+summary::-webkit-details-marker { display: none; }
+.folder-root > details > summary { min-height: 56px; gap: 11px; padding-inline: 12px; }
+.editable > details > summary { padding-right: 38px; }
+.folder-root.editable > details > summary { padding-right: 46px; }
+.folder-remove { position: absolute; right: 5px; top: 5px; }
+.folder-root > .folder-remove { top: 15px; right: 7px; }
+.folder-root > .folder-remove::before {
+  position: absolute;
+  content: '';
+  left: -5px;
+  height: 16px;
+  width: 1px;
+  background: var(--folder-line);
+}
+.folder-icon, .file-icon { flex: none; width: 19px; height: 19px; object-fit: contain; }
+.folder-root > details > summary .folder-icon { width: 34px; height: 34px; }
+.folder-info, .file-link, .file-name, .folder-name { flex: 1; }
+.folder-name, .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-name { font-weight: 550; }
+.folder-root > details > summary .folder-info { flex-direction: column; align-items: stretch; gap: 2px; }
+.folder-root > details > summary .folder-name { font-size: 14px; font-weight: 600; }
+.folder-meta { color: var(--folder-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.folder-chevron { flex: none; color: var(--folder-muted); }
+.folder-root > details > summary .folder-chevron { order: 1; margin-left: 7px; transform: rotate(90deg); }
+details[open] > summary .folder-chevron { transform: rotate(90deg); }
+.folder-root > details[open] > summary .folder-chevron { transform: rotate(270deg); }
+.folder-root > details > .folder-contents {
+  max-height: min(263px, calc(32vh - 68px));
+  /* Keep the last visible row intact at rest. */
+  max-height: clamp(83px, calc(round(down, 32vh - 79px, 36px) + 11px), 263px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--folder-line) transparent;
+  padding: 5px;
+  background: var(--folder-panel);
+  border-top: 1px solid var(--folder-line);
+}
+.folder-child { min-width: 214px; }
+.folder-child > details > .folder-contents {
+  margin-left: 17px;
+  padding-left: 6px;
+  border-left: 1px solid var(--folder-line);
+}
+.folder-contents:has(> .folder-child) > .file-row { padding-left: 24px; }
+.file-row { padding-right: 5px; border-radius: 7px; gap: 0; }
+.file-link { min-height: 36px; padding: 0 5px 0 10px; text-align: left; }
+.file-link:disabled { cursor: default; }
+summary:focus-visible, .file-link:focus-visible { outline: 2px solid var(--folder-accent); outline-offset: -2px; }
+@media (hover: hover) {
+  summary:hover, .file-row:has(.file-link:enabled:hover) { background: var(--folder-hover); }
+  .file-link:enabled:hover .file-name, summary:hover .folder-chevron { color: var(--folder-accent); }
+}
+@media (pointer: coarse) {
+  .folder-remove { top: 2px; right: 2px; }
+  .folder-root > .folder-remove { top: 12px; right: 4px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folder-chevron { transition: transform .16s ease; }
+  summary, .file-row { transition: background .15s ease; }
+}

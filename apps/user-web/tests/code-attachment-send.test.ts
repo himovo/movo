@@ -22,7 +22,7 @@ const payload = {
   knowledgeQaEnabled: false, onRejected: () => { restored++ },
 } as any
 await actions.send('pane', payload)
-assert.deepEqual(calls[0], ['pane', 'Review these', undefined, undefined, [image, document]])
+assert.deepEqual(calls[0], ['pane', 'Review these', undefined, undefined, [image, document], undefined, undefined])
 assert.equal(restored, 0)
 fail = true
 await actions.send('pane', payload)

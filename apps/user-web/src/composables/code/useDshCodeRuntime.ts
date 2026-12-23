@@ -1,3 +1,4 @@
+import { relativePath } from '../../components/chat/attachments/files'
 import { withCodeHistoryReference } from './historyContinuation'
 import { computed, onBeforeUnmount, reactive } from 'vue'
 import {
@@ -44,7 +45,7 @@ export type CodePaneState = {
 }
 
 type ChatRuntimeBoundary = {
-  beginExternalTurn(key: string, text: string, sessionId: string, project: DshCodeSession): ExternalTurnHandle
+  beginExternalTurn(key: string, text: string, sessionId: string, project: DshCodeSession, files?: File[]): ExternalTurnHandle
 }
 
 function draftState(): CodePaneState {
@@ -253,7 +254,7 @@ export function useDshCodeRuntime(chat: ChatRuntimeBoundary) {
         throw new Error('Task attachment limits exceeded')
       }
       const attachments = await Promise.all(files.map(async file => ({
-        name: file.name, mediaType: file.type, data: new Uint8Array(await file.arrayBuffer()),
+        name: relativePath(file) || file.name, mediaType: file.type, data: new Uint8Array(await file.arrayBuffer()),
       })))
       if (state.preparation?.signal.aborted) return false
       if (!state.session) {
@@ -269,7 +270,7 @@ export function useDshCodeRuntime(chat: ChatRuntimeBoundary) {
       await ensureSubscribed(state)
       if (state.preparation?.signal.aborted) return false
       onCreated?.(conversationId)
-      const turn = chat.beginExternalTurn(key, text, conversationId, state.session)
+      const turn = chat.beginExternalTurn(key, text, conversationId, state.session, files)
       turns.set(sessionId, turn)
       delete state.preparingText
       const sent = await sendDshCodeTurn(sessionId, withCodeHistoryReference(text, state.historyReference), state.permissionMode, selectedSkillId, attachments, reasoningLevel)

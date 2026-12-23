@@ -391,7 +391,8 @@ export class DesktopCodeRuntime {
       }
     }
     const prepared = await prepareCodeAttachments(attachments.length ? await this.workspaceRoot(sessionId) : '', text, attachments)
-    text = prepared.text
+    // Keep workspace paths and file bytes inside the local execution request.
+    const localFiles = attachments.map(file => ({ name: file.name, size: file.data.byteLength }))
     await this.refreshCredentials(runtime.runtimeId, runtime.profile)
     const previous = await this.events(sessionId)
     const policy = await resolveCodePermissionMode(permissionMode)
@@ -411,7 +412,7 @@ export class DesktopCodeRuntime {
     let projection: DesktopTurnProjection | null = null
     let taskTrackingStarted = false
     try {
-      const admission = this.bindings?.startTurn(sessionId, messageId, text, reasoningLevel) ?? Promise.resolve()
+      const admission = this.bindings?.startTurn(sessionId, messageId, text, reasoningLevel, localFiles) ?? Promise.resolve()
       const admitted = admission.then(() => true, () => false)
       if (this.taskChanges) {
         try {
@@ -447,7 +448,7 @@ export class DesktopCodeRuntime {
         method: 'POST',
         body: {
           mode: 'prompt',
-          content: [{ type: 'text', data: { text } }, ...prepared.images],
+          content: [{ type: 'text', data: { text: prepared.text } }, ...prepared.images],
           ...(selectedSkillId ? { turnContext: { selected_skill_id: selectedSkillId } } : {}),
           temporalContext: captureTemporalContext(this.timezone()),
           ...policy,

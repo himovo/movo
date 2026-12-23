@@ -1,5 +1,7 @@
-import { nextTick, onBeforeUnmount, ref } from 'vue'
-import type { ChatDocumentKind, PendingDocument } from './types'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { readDroppedFiles } from './composerFileDrop'
+import { attachmentLimit, fileKind, maxEntries, normalizeImage, relativePath, ScanLimit } from './attachments/files'
+import type { PendingDocument } from './types'
 
 export interface PendingImage {
   file: File
@@ -7,17 +9,27 @@ export interface PendingImage {
 }
 
 interface Options {
-  running: () => boolean
-  onUnsupportedFiles: (names: string[]) => void
-  onImagePasted: () => void
+  disabled: () => boolean
+  context: () => unknown[]
+  code: () => boolean
+  warn: (key: string, params?: Record<string, string | number>) => void
+  onAttach: () => void
   focusInput: () => void
 }
 
 export function useComposerAttachments(options: Options) {
   const pendingImages = ref<PendingImage[]>([])
   const pendingDocuments = ref<PendingDocument[]>([])
-  const imageInputRef = ref<HTMLInputElement | null>(null)
-  const documentInputRef = ref<HTMLInputElement | null>(null)
+  const fileInputRef = ref<HTMLInputElement | null>(null)
+  const folderInputRef = ref<HTMLInputElement | null>(null)
+  const importing = ref(false)
+  let generation = 0
+
+  function cancelDrop() {
+    generation++
+    importing.value = false
+  }
+  watch([options.disabled, options.context], cancelDrop)
 
   function revokePendingImage(url: string) {
     try { URL.revokeObjectURL(url) } catch { /* Already released by the browser. */ }
@@ -29,65 +41,91 @@ export function useComposerAttachments(options: Options) {
     pendingImages.value.splice(index, 1)
   }
   function removePendingDocument(index: number) {
-    pendingDocuments.value.splice(index, 1)
+    if (index >= 0) pendingDocuments.value.splice(index, 1)
   }
-  function detectDocumentType(file: File): ChatDocumentKind | null {
-    const name = String(file.name || '').toLowerCase()
-    if (name.endsWith('.pdf')) return 'pdf'
-    if (name.endsWith('.docx') || name.endsWith('.doc')) return 'docx'
-    if (name.endsWith('.pptx') || name.endsWith('.ppt')) return 'pptx'
-    // The backend reads the original extension; text uses the Markdown path.
-    if (name.endsWith('.md') || name.endsWith('.txt')) return 'md'
-    if (name.endsWith('.html') || name.endsWith('.htm')) return 'html'
-    if (name.endsWith('.xlsx') || name.endsWith('.xlsm') || name.endsWith('.xls')) return 'xlsx'
-    if (name.endsWith('.csv') || name.endsWith('.tsv')) return 'xlsx'
-    return null
+  function validate(extra: File[] = []) {
+    const current = [...pendingImages.value, ...pendingDocuments.value].map(item => item.file)
+    const error = attachmentLimit([...current, ...extra], options.code())
+    if (error) options.warn(error)
+    return !error
   }
-  function addImageFiles(files: File[]) {
-    for (const file of files) {
-      if (!(file.type || '').startsWith('image/')) continue
-      pendingImages.value.push({ file, previewUrl: URL.createObjectURL(file) })
+  function addFiles(files: File[], skipped = 0) {
+    if (files.length > maxEntries) return options.warn('composer.scanLimit')
+    const accepted: File[] = []
+    const examples: string[] = []
+    const paths = new Set([...pendingImages.value, ...pendingDocuments.value].map(item => relativePath(item.file)))
+    for (const original of files) {
+      const file = normalizeImage(original)
+      const path = relativePath(file)
+      if (!fileKind(file) || (path && paths.has(path))) {
+        skipped++
+        if (examples.length < 3) examples.push(file.name)
+        continue
+      }
+      if (path) paths.add(path)
+      accepted.push(file)
+    }
+    if (skipped) options.warn('composer.skipped', { count: skipped, names: examples.join(', ') })
+    if (!accepted.length) {
+      if (!skipped) options.warn('composer.emptyFolder')
+      return
+    }
+    if (!validate(accepted)) return
+    for (const file of accepted) {
+      const kind = fileKind(file)
+      if (kind === 'image') pendingImages.value.push({ file, previewUrl: URL.createObjectURL(file) })
+      else if (kind) pendingDocuments.value.push({ file, kind })
     }
   }
-  function onImageSelected(event: Event) {
+  function onFilesSelected(event: Event) {
     const input = event.target as HTMLInputElement
-    if (!input.files?.length) return
-    addImageFiles(Array.from(input.files))
+    const files = Array.from(input.files || [])
     input.value = ''
+    if (!files.length || options.disabled() || importing.value) return
+    if (input.webkitdirectory && files.some(file => !file.webkitRelativePath)) return options.warn('composer.readFailed')
+    addFiles(files)
   }
-  function onDocumentSelected(event: Event) {
-    const input = event.target as HTMLInputElement
-    if (!input.files?.length) return
-    const unsupportedNames: string[] = []
-    for (const file of Array.from(input.files)) {
-      const kind = detectDocumentType(file)
-      if (kind) pendingDocuments.value.push({ file, kind })
-      else unsupportedNames.push(file.name)
+  async function dropFiles(data: DataTransfer) {
+    if (options.disabled() || importing.value) return
+    options.onAttach()
+    const current = generation
+    const cancelled = () => current !== generation || options.disabled()
+    importing.value = true
+    try {
+      const { files, skipped } = await readDroppedFiles(data, cancelled)
+      if (!cancelled()) {
+        addFiles(files, skipped)
+        nextTick(options.focusInput)
+      }
+    } catch (error) {
+      if (!cancelled()) options.warn(error instanceof ScanLimit ? 'composer.scanLimit' : 'composer.readFailed')
+    } finally {
+      if (current === generation) importing.value = false
     }
-    if (unsupportedNames.length) options.onUnsupportedFiles(unsupportedNames)
-    input.value = ''
   }
   function onComposerPaste(event: ClipboardEvent) {
-    if (options.running()) return
+    if (options.disabled()) return
     const files = Array.from(event.clipboardData?.items || [])
       .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
       .map(item => item.getAsFile())
       .filter((file): file is File => Boolean(file))
     if (!files.length) return
     event.preventDefault()
-    options.onImagePasted()
-    addImageFiles(files)
+    options.onAttach()
+    addFiles(files)
     nextTick(options.focusInput)
   }
 
   onBeforeUnmount(() => {
+    cancelDrop()
     for (const item of pendingImages.value) revokePendingImage(item.previewUrl)
     pendingDocuments.value = []
   })
 
   return {
-    pendingImages, pendingDocuments, imageInputRef, documentInputRef,
+    importing, dropFiles, folderInputRef,
+    pendingImages, pendingDocuments, fileInputRef, validate,
     revokePendingImage, removePendingImage, removePendingDocument,
-    onImageSelected, onDocumentSelected, onComposerPaste,
+    onFilesSelected, onComposerPaste,
   }
 }

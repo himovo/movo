@@ -7,6 +7,7 @@ import logging
 from time import monotonic
 from typing import Any
 
+from app.api.chat_attachments import folder_prompt
 from app.memory.turn import prepare_memory
 from app.memory.jobs import finish_memory
 from app.dsh_runtime.bindings import KernelBindingRepository
@@ -162,6 +163,7 @@ class DshTurnRunner:
                 user_id=image_owner_user_id or str(binding["user_id"]),
             )
             prompt = await continuation_text(self._conversations, binding, message_id, text)
+            prompt += folder_prompt(turn_context)
             delivery_prompt = turn_output_prompt(binding, message_id)
             references = reference_prompt((turn_context or {}).get("knowledge_references") or [])
             await self._gateway.send(

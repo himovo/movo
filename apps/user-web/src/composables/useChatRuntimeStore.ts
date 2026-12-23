@@ -5,7 +5,9 @@ import type { KnowledgeReference } from '../api/knowledgeReferences'
 import { computed, markRaw, reactive, ref } from 'vue'
 import { fetchOrgBilling } from '../api/auth'
 import { chatRuntimeMessages } from '../locales/chatRuntimeMessages'
-import { uploadChatDocument, uploadChatImage, type UploadedDocument, type UploadedImage } from '../api/chat'
+import type { UploadedDocument, UploadedImage } from '../api/chat'
+import { relativePath } from '../components/chat/attachments/files'
+import { uploadAttachments } from './uploadAttachments'
 import { sessionHeaderDetail, type SessionHeaderDetail } from './sessionHeaderState'
 import { getSession, type ChatMessage, type ChatMessageAuthor, type SessionDetail, type SessionSummary } from '../api/sessions'
 import { fetchChatMessageEvents, startChatStream, ChatStreamHttpError, SESSION_ALREADY_RUNNING, type ChatStreamHandle } from './useChatStream'
@@ -41,9 +43,11 @@ import {
 } from './useSessionLiveStream'
 
 export type RuntimeDocumentInfo = {
+  local_only?: boolean
   id?: string
-  type: 'pdf' | 'docx' | 'ppt' | 'pptx' | 'md' | 'html' | 'xlsx' | 'presentation_preview_bundle'
+  type: 'pdf' | 'docx' | 'ppt' | 'pptx' | 'md' | 'html' | 'xlsx' | 'presentation_preview_bundle' | 'generic'
   url: string
+  relative_path?: string
   filename?: string
   title?: string
   object_path?: string
@@ -57,6 +61,7 @@ export type RuntimeImageInfo = {
   object_path?: string
   url?: string
   signed_url?: string
+  relative_path?: string
   filename?: string
   content_type?: string
   size?: number
@@ -663,32 +668,6 @@ function adoptLocalPostMessageId(pane: ChatRuntimePane, messageId: string) {
   }
 }
 
-async function uploadImages(userId: string, files: File[], authToken?: string | null): Promise<UploadedImage[]> {
-  const uploaded: UploadedImage[] = []
-  for (const file of files) {
-    uploaded.push(await uploadChatImage(userId, file, authToken))
-  }
-  return uploaded
-}
-
-async function uploadDocuments(userId: string, docs: PendingRuntimeDocument[], authToken?: string | null): Promise<RuntimeDocumentInfo[]> {
-  const uploaded: RuntimeDocumentInfo[] = []
-  for (const item of docs) {
-    const result: UploadedDocument = item.uploaded || await (item.uploadPromise || uploadChatDocument(userId, item.file, authToken))
-    uploaded.push({
-      type: item.kind,
-      url: result.url || result.signed_url || '',
-      filename: result.filename || item.file.name,
-      title: result.filename || item.file.name,
-      object_path: result.object_path,
-      signed_url: result.signed_url,
-      content_type: result.content_type,
-      size: result.size,
-    })
-  }
-  return uploaded
-}
-
 function resetPanePreview(_pane: ChatRuntimePane) {}
 
 const SESSION_BUSY_NOTICE_MS = 5000
@@ -730,6 +709,7 @@ async function sendMessage(key: string, input: SendInput, callbacks: RuntimeCall
   if (!text && !hasImages && !hasDocuments && !hasSelectedSkill) return
   if (!input.authToken || !input.userId || !input.mainId || input.mainId === 'default') {
     callbacks.onLoginRequired?.()
+    input.onRejected?.()
     return
   }
 
@@ -745,6 +725,7 @@ async function sendMessage(key: string, input: SendInput, callbacks: RuntimeCall
     if (pane.operationId !== operationId) return
     const remaining = Number(quota.data?.remainingPoints || 0)
     if (!quota.ok || remaining <= 0) {
+      input.onRejected?.()
       if (!quota.ok) {
         pane.messages.push({ _id: nextMessageId(), role: 'assistant', content: chatRuntimeMessages.requestFailed[input.locale] })
         setPaneRunning(pane, false)
@@ -757,10 +738,13 @@ async function sendMessage(key: string, input: SendInput, callbacks: RuntimeCall
     }
     pane.quotaNotice = null
 
-    uploadedImages = await uploadImages(input.userId, input.images, input.authToken)
-    if (pane.operationId !== operationId) return
-    uploadedDocuments = await uploadDocuments(input.userId, input.documents, input.authToken)
+    const uploaded = await uploadAttachments(input.userId, input.images, input.documents, input.authToken,
+      () => pane.operationId !== operationId)
+    uploadedImages = uploaded.images
+    uploadedDocuments = uploaded.documents
   } catch (uploadErr) {
+    if (pane.operationId !== operationId) return
+    input.onRejected?.()
     pane.messages.push({
       _id: nextMessageId(),
       role: 'assistant',
@@ -1226,7 +1210,7 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
    * It deliberately reuses the authoritative message and V3 execution stores;
    * local Code must not grow a second chat/timeline implementation.
    */
-  function beginExternalTurn(key: string, text: string, sessionId: string, project?: DshCodeSession): ExternalTurnHandle {
+  function beginExternalTurn(key: string, text: string, sessionId: string, project?: DshCodeSession, files?: File[]): ExternalTurnHandle {
     const pane = findPaneByKey(key)
     if (!pane) throw new Error('chat pane is unavailable')
     if (pane.running) throw new Error('chat pane already has an active turn')
@@ -1234,6 +1218,9 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
     resolvePaneSession(pane, sessionId, callbacks)
     const user: RuntimeMessage = {
       _id: nextMessageId(), role: 'user', content: text, created_at: new Date().toISOString(),
+      documents: files?.map(file => ({
+        type: 'generic', url: '', local_only: true, relative_path: relativePath(file), filename: file.name, size: file.size,
+      })),
     }
     const assistant: RuntimeMessage = { _id: nextMessageId(), role: 'assistant', content: '' }
     pane.messages.push(user, assistant)

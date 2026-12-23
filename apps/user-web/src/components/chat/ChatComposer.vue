@@ -9,6 +9,7 @@ import { useComposerSkillPicker } from './useComposerSkillPicker'
 import { loadSource, type KnowledgeSourceSummary } from '../../api/knowledgeSource'
 import { t, useLocale } from '../../composables/i18n'
 import type { PendingDocument } from './types'
+import { fileAccept } from './attachments/files'
 import { useComposerAttachments } from './useComposerAttachments'
 import { NModal, useMessage } from 'naive-ui'
 import SkillFeedbackPanel from '../skills/SkillFeedbackPanel.vue'
@@ -26,6 +27,7 @@ import { useComposerAutofocus } from '../../composables/useComposerAutofocus'
 const props = defineProps<{
   sessionId?: string
   running: boolean
+  codeAttachments?: boolean
   blocked?: boolean
   stopping?: boolean
   active: boolean
@@ -115,15 +117,16 @@ function onComposerInput() {
   if (!isComposingText.value) mentions.handleInput()
 }
 const {
-  pendingImages, pendingDocuments, imageInputRef, documentInputRef,
+  importing, dropFiles, folderInputRef,
+  pendingImages, pendingDocuments, fileInputRef, validate: validateAttachments,
   revokePendingImage, removePendingImage, removePendingDocument,
-  onImageSelected, onDocumentSelected, onComposerPaste,
+  onFilesSelected, onComposerPaste,
 } = useComposerAttachments({
-  running: () => props.running,
-  onUnsupportedFiles: names => message.error(t('composer.unsupportedFiles', {
-    names: names.join(locale.value === 'zh' ? '、' : ', '),
-  })),
-  onImagePasted: () => {
+  disabled: () => !!(props.running || props.blocked),
+  context: () => [props.userId, props.mainId, props.sessionId],
+  code: () => !!props.codeAttachments,
+  warn: (key, params) => message.warning(t(key, params)),
+  onAttach: () => {
     closeSkillPicker()
     closeAttachmentMenu()
   },
@@ -151,22 +154,11 @@ function toggleAttachmentMenu() {
   attachmentMenuOpen.value = !attachmentMenuOpen.value
 }
 
-function openImagePicker() {
-  imageInputRef.value?.click()
-}
-
-function openDocumentPicker() {
-  documentInputRef.value?.click()
-}
-
-function selectImageAttachment() {
+function pickAttachments(folder: boolean) {
   closeAttachmentMenu()
-  openImagePicker()
-}
-
-function selectDocumentAttachment() {
-  closeAttachmentMenu()
-  openDocumentPicker()
+  if (props.blocked || props.running || importing.value) return
+  const input = folder ? folderInputRef : fileInputRef
+  input.value?.click()
 }
 
 function toggleKnowledgeQa() {
@@ -271,7 +263,7 @@ function onComposerKeydown(event: KeyboardEvent) {
 
 let awaitingPreference = false
 async function sendMessage() {
-  if (props.blocked) return
+  if (props.blocked || importing.value) return
   if (props.running) {
     if (props.stopping) return
     emit('stop')
@@ -283,8 +275,9 @@ async function sendMessage() {
   const user = props.userId
   awaitingPreference = true
   try { await reasoningReady() } finally { awaitingPreference = false }
-  if (user !== props.userId || session !== props.sessionId || model !== props.selectedModelId || props.running || props.blocked) return
+  if (user !== props.userId || session !== props.sessionId || model !== props.selectedModelId || props.running || props.blocked || importing.value) return
   const hasText = !!userInput.value.trim()
+  if (!validateAttachments()) return
   const hasImages = pendingImages.value.length > 0
   const hasDocuments = pendingDocuments.value.length > 0
   const hasSelectedSkill = !!selectedSkill.value
@@ -292,14 +285,18 @@ async function sendMessage() {
 
   const rawText = userInput.value
   const knowledgeRefs = [...mentions.selected.value]
-  mentions.close()
-  mentions.selected.value = []
   const imageFiles = pendingImages.value.map((item) => item.file)
   const documentFiles = pendingDocuments.value.map((item) => ({ ...item }))
   const skill = selectedSkill.value
   const text = skill?.entryKind === 'command'
     ? `/${skill.name}${rawText.trim() ? ` ${rawText.trim()}` : ''}`
     : rawText
+  if (!props.codeAttachments && !text.trim() && (hasImages || hasDocuments)) {
+    message.warning(t('composer.attachmentPrompt'))
+    return
+  }
+  mentions.close()
+  mentions.selected.value = []
   const knowledgeEnabled = knowledgeQaEnabled.value
   closeAttachmentMenu()
   userInput.value = ''
@@ -344,7 +341,11 @@ async function setTextAndFocus(text: string) {
   composerInputRef.value?.focus()
 }
 
+const canDropFiles = computed(() => props.active && !props.running && !props.blocked && !importing.value)
+
 defineExpose({
+  canDropFiles,
+  dropFiles,
   enableKnowledgeQa,
   setTextAndFocus,
   selectShortcutSkill,
@@ -376,22 +377,8 @@ watch(() => props.allowKnowledge, (allowed) => {
 </script>
 
 <template>
-  <input
-    ref="imageInputRef"
-    type="file"
-    accept="image/*"
-    multiple
-    class="hidden"
-    @change="onImageSelected"
-  />
-  <input
-    ref="documentInputRef"
-    type="file"
-    accept=".pdf,.doc,.docx,.ppt,.pptx,.md,.txt,.html,.htm,.xlsx,.xlsm,.csv,.tsv,.xls"
-    multiple
-    class="hidden"
-    @change="onDocumentSelected"
-  />
+  <input ref="fileInputRef" type="file" :accept="fileAccept" multiple class="hidden" @change="onFilesSelected" />
+  <input ref="folderInputRef" type="file" webkitdirectory multiple class="hidden" @change="onFilesSelected" />
 
   <div
     class="composer-dock"
@@ -403,15 +390,6 @@ watch(() => props.allowKnowledge, (allowed) => {
       <div v-if="isNewSessionView" class="composer-welcome-title mb-6 text-center text-4xl font-semibold text-slate-800">
         {{ welcomeTitle }}
       </div>
-      <ComposerAttachmentPreviews
-        :images="pendingImages"
-        :documents="pendingDocuments"
-        :doc-icon="docIcon"
-        @image-preview="openPendingImagePreview"
-        @document-preview="emit('document-preview', $event)"
-        @remove-image="removePendingImage"
-        @remove-document="removePendingDocument"
-      />
       <KnowledgeReferenceChips :items="mentions.selected.value" removable @remove="mentions.remove" />
       <ComposerSelections
         :knowledge-qa-enabled="knowledgeQaEnabled"
@@ -423,6 +401,16 @@ watch(() => props.allowKnowledge, (allowed) => {
       />
       <div class="composer-context-slot"><slot name="context" /></div>
       <div class="composer-card relative flex w-full flex-col border border-gray-200 bg-white px-3 pb-1.5 pt-2.5 rounded-2xl shadow-xl focus-within:ring-1 focus-within:ring-black/5 focus-within:border-gray-300 transition-all duration-300">
+        <div v-if="importing" role="status" class="mb-1 text-sm text-blue-600">{{ t('composer.loading') }}</div>
+        <ComposerAttachmentPreviews
+          :images="pendingImages"
+          :documents="pendingDocuments"
+          :doc-icon="docIcon"
+          @image-preview="openPendingImagePreview"
+          @document-preview="emit('document-preview', $event)"
+          @remove-image="removePendingImage"
+          @remove-document="removePendingDocument"
+        />
         <ComposerSkillPicker
           v-if="skillPickerOpen"
           ref="skillPickerRef"
@@ -466,13 +454,13 @@ watch(() => props.allowKnowledge, (allowed) => {
           ref="attachmentMenuRef"
           :open="attachmentMenuOpen"
           :running="running"
-          :blocked="blocked"
+          :blocked="blocked || importing"
           :allow-knowledge="allowKnowledge"
           :knowledge-qa-enabled="knowledgeQaEnabled"
           :knowledge-label="knowledgeLabel"
           @toggle="toggleAttachmentMenu"
-          @image="selectImageAttachment"
-          @document="selectDocumentAttachment"
+          @file="pickAttachments(false)"
+          @folder="pickAttachments(true)"
           @knowledge="toggleKnowledgeQa"
         />
         <slot name="model-actions" />
@@ -500,7 +488,7 @@ watch(() => props.allowKnowledge, (allowed) => {
         <ComposerActionButton
           :running="running"
           :stopping="stopping"
-          :disabled="blocked || stopping || (!userInput.trim() && pendingImages.length === 0 && pendingDocuments.length === 0 && !selectedSkill && !running)"
+          :disabled="importing || blocked || stopping || (!userInput.trim() && pendingImages.length === 0 && pendingDocuments.length === 0 && !selectedSkill && !running)"
           :locale="locale"
           @activate="sendMessage"
         />

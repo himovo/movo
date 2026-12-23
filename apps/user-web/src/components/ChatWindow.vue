@@ -8,6 +8,7 @@ import CodeHistoryRestoringNotice from './code/CodeHistoryRestoringNotice.vue'
 import CodeDraftContextBar from './code/CodeDraftContextBar.vue'
 import CodePermissionPicker from './code/CodePermissionPicker.vue'
 import SessionInspector from './chat/SessionInspector.vue'
+import ChatFileDropZone from './chat/ChatFileDropZone.vue'
 import ChatComposer from './chat/ChatComposer.vue'
 import QuotaNoticeCard from './chat/QuotaNoticeCard.vue'
 import { useQuotaNotice, type QuotaNotice } from '../composables/useQuotaNotice'
@@ -267,9 +268,10 @@ const {
   downloadDocument, confirmPresentationPreview, regenerateDocument,
 } = useDocumentEditors({ messages, getUserId: () => props.userId, debugEnabled })
 const activePreviewTab = computed(() => desktopActiveTab.value?.kind === 'preview' ? desktopActiveTab.value : null)
+const codeAttachments = computed(() => Boolean(props.codeWorkspace || props.codeSession || props.codeHistoryProject))
 const filePreview = useChatFilePreview(
   () => activePreviewTab.value?.resource?.previewSessionId || props.sessionId,
-  () => props.userId, () => props.authToken,
+  () => props.userId, () => props.authToken, () => codeAttachments.value,
 )
 watch(() => activePreviewTab.value?.id, () => {
   const document = activePreviewTab.value?.resource?.document
@@ -405,7 +407,8 @@ useChatWindowLifecycle({
   >
     <div style="container-type: inline-size" class="chat-file-workspace relative flex h-full w-full overflow-hidden">
     <!-- Main Chat Area -->
-    <div 
+    <ChatFileDropZone
+      :composer="composerRef"
       class="chat-file-main relative flex h-full min-w-0 flex-1 flex-col"
     >
     <!-- T8: transient concurrent-send notice, in-flow at the top of the
@@ -583,6 +586,7 @@ useChatWindowLifecycle({
       <ChatComposer
         v-else
         ref="composerRef"
+        :code-attachments="codeAttachments"
         :session-id="props.sessionId"
         :active="props.active"
         :running="isLoading"
@@ -660,7 +664,7 @@ useChatWindowLifecycle({
       :messages="messages" :locale="locale === 'en' ? 'en' : 'zh'" :running="!!(isLoading || props.foreignRun)"
       :workspace="props.codeWorkspace?.title" :local="!!(props.codeWorkspace || props.codeSession || props.nativeSession || props.codeHistoryLocation || props.codeHistoryProject)"
       :shared="props.shared" :auth-token="props.authToken" :user-id="props.userId" :main-id="props.mainId" />
-  </div>
+    </ChatFileDropZone>
     <ProjectWorkspacePanel
       v-if="capabilities.codeInspector && (props.codeSession || props.codeHistoryProject) && hasDesktopCodeTabs"
       v-show="Boolean(desktopCodePanelMode)"

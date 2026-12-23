@@ -40,6 +40,7 @@ export type ChatMessage = {
 export type DocumentInfo = {
   type: 'pdf' | 'docx' | 'ppt' | 'pptx' | 'md' | 'xlsx'
   url: string
+  relative_path?: string
   filename?: string
   title?: string
   object_path?: string
@@ -49,6 +50,7 @@ export type ImageInfo = {
   object_path?: string
   url?: string
   signed_url?: string
+  relative_path?: string
   filename?: string
   content_type?: string
   size?: number

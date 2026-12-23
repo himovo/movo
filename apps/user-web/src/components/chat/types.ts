@@ -8,10 +8,12 @@ export interface PendingDocument {
 }
 
 export interface DocumentInfo {
+  local_only?: boolean
   image_model_id?: string
   id?: string
   type: 'pdf' | 'doc' | 'docx' | 'xls' | 'xlsx' | 'xlsm' | 'ppt' | 'pptx' | 'md' | 'txt' | 'csv' | 'tsv' | 'html' | 'presentation_preview_bundle' | 'generic'
   url: string
+  relative_path?: string
   filename?: string
   title?: string
   object_path?: string

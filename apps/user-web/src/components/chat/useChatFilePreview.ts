@@ -4,7 +4,7 @@ import { uploadChatDocument } from '../../api/chat'
 import { readDshPresentedText } from '../../platform'
 import type { DocumentInfo, PendingDocument } from './types'
 
-export function useChatFilePreview(getSessionId: () => string | undefined, getUserId: () => string | undefined, getToken: () => string | undefined) {
+export function useChatFilePreview(getSessionId: () => string | undefined, getUserId: () => string | undefined, getToken: () => string | undefined, localOnly = () => false) {
   const open = ref(false)
   const document = ref<DocumentInfo | null>(null)
   const state = ref<ChatFilePreviewState | null>(null)
@@ -54,6 +54,10 @@ export function useChatFilePreview(getSessionId: () => string | undefined, getUs
           text.value = await draft.file.text()
           if (current !== generation) return
           state.value = { kind: 'text', status: 'ready', filename: draft.file.name }
+          return
+        }
+        if (localOnly()) {
+          state.value = { kind: 'unsupported', status: 'unsupported', filename: draft.file.name }
           return
         }
         if (!draft.uploadPromise && !draft.uploaded) {

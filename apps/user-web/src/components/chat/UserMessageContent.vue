@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import AttachmentFolder from './attachments/AttachmentFolder.vue'
+import { folderTree } from './attachments/tree'
 import KnowledgeReferenceChips from './knowledge/KnowledgeReferenceChips.vue'
 import type { KnowledgeReference } from '../../api/knowledgeReferences'
 import AnsweredQuestionMessage from './AnsweredQuestionMessage.vue'
@@ -19,11 +22,11 @@ type UserMessage = {
   content: string
   question_answer?: QuestionAnswerEntry
   trigger_source?: string
-  images?: Array<{ signed_url?: string; url?: string; filename?: string }>
+  images?: Array<{ relative_path?: string; size?: number; signed_url?: string; url?: string; filename?: string }>
   documents?: DocumentInfo[]
   created_at?: string
 }
-defineProps<{
+const props = defineProps<{
   message: UserMessage
   shared: boolean
   own: boolean
@@ -38,6 +41,18 @@ const emit = defineEmits<{
   (e: 'document-preview', document: DocumentInfo): void
   (e: 'schedule', payload: { prompt: string; sessionId?: string }): void
 }>()
+const looseImages = computed(() => props.message.images?.filter(item => !item.relative_path))
+const looseDocuments = computed(() => props.message.documents?.filter(item => !item.relative_path))
+const folders = computed(() => folderTree([
+  ...(props.message.images || []).map(item => ({
+    path: item.relative_path || '', size: item.size || 0,
+    open: () => emit('image-preview', item.signed_url || item.url || '', item.filename || 'image'),
+  })),
+  ...(props.message.documents || []).map(item => ({
+    path: item.relative_path || '', size: item.size || 0,
+    open: item.local_only ? undefined : () => emit('document-preview', item),
+  })),
+]))
 function getDocPresentation(doc: DocumentInfo) {
   return resolveArtifactPresentation({ ...doc, kind: doc.type })
 }
@@ -69,9 +84,12 @@ function normalizeUserContent(content: string): string {
     <AnsweredQuestionMessage v-if="message.question_answer" :entry="message.question_answer" />
     <CollapsibleUserText v-else :text="normalizeUserContent(message.content)" :locale="locale" />
     <KnowledgeReferenceChips :items="message.knowledge_references || []" />
-    <div v-if="message.images?.length" class="mt-3 flex flex-wrap gap-2">
+    <div v-if="folders.size" class="mt-2 max-h-[40vh] overflow-auto">
+      <AttachmentFolder v-for="folder in folders.values()" :key="folder.name" :folder="folder" />
+    </div>
+    <div v-if="looseImages?.length" class="mt-3 flex flex-wrap gap-2">
     <img
-      v-for="(img, imgIdx) in message.images"
+      v-for="(img, imgIdx) in looseImages"
       :key="imgIdx"
       :src="img.signed_url || img.url"
       :alt="img.filename || 'uploaded-image'"
@@ -80,11 +98,12 @@ function normalizeUserContent(content: string): string {
       @click="emit('image-preview', img.signed_url || img.url, img.filename || 'uploaded-image')"
     />
     </div>
-    <div v-if="message.documents?.length" class="mt-3 space-y-2">
+    <div v-if="looseDocuments?.length" class="mt-3 space-y-2">
     <button
       type="button"
-      v-for="(doc, docIdx) in getDisplayDocuments(message.documents)"
+      v-for="(doc, docIdx) in getDisplayDocuments(looseDocuments)"
       :key="docIdx"
+      :disabled="doc.local_only"
       class="flex w-full items-center gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 px-4 py-3 text-left shadow-sm hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
       @click="emit('document-preview', doc)"
     >
@@ -104,7 +123,7 @@ function normalizeUserContent(content: string): string {
           {{ doc.filename || chatChromeMessages.document[locale](doc.type.toUpperCase()) }}
         </div>
       </div>
-      <span class="text-xs font-medium text-blue-700">{{ t('ui.preview') }}</span>
+      <span class="text-xs font-medium text-blue-700">{{ t(doc.local_only ? 'composer.localFile' : 'ui.preview') }}</span>
     </button>
     </div>
   </div>

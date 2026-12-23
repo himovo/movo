@@ -17,6 +17,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.api.chat_attachments import Attachment, LocalFile
 from app.api.endpoints.auth import _resolve_session_user
 from app.api.dsh_access_messages import (
     code_capability_denied,
@@ -95,15 +96,6 @@ async def _require_desktop_preset_capability(
     )
 
 
-class Attachment(BaseModel):
-    object_path: str | None = None
-    url: str | None = None
-    signed_url: str | None = None
-    filename: str | None = None
-    content_type: str | None = None
-    size: int | None = None
-
-
 class Message(BaseModel):
     role: str
     content: str
@@ -175,7 +167,8 @@ class DesktopTurnStartRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     device_id: str = Field(min_length=1, max_length=256)
     message_id: str = Field(min_length=1, max_length=256)
-    text: str = Field(min_length=1, max_length=2_000_000)
+    text: str = Field(max_length=2_000_000)
+    local_files: list[LocalFile] = Field(default_factory=list, max_length=20)
 
 
 class DesktopGitStateRequest(BaseModel):
@@ -264,6 +257,8 @@ async def _start_chat_completions(
     except QuotaExceededError as exc:
         raise HTTPException(status_code=402, detail=str(exc)) from exc
     latest = _latest_user(request)
+    if len(latest.images or []) + len(latest.documents or []) > 20:
+        raise HTTPException(status_code=400, detail="Too many attachments for one turn")
     text = latest.content.strip()
     if not text:
         raise HTTPException(status_code=400, detail="A non-empty text message is required")
@@ -541,6 +536,8 @@ async def desktop_turn_start(
     accept_language: str | None = Header(default=None),
 ) -> ApiResponse:
     tenant_id, user_id, _ = await _identity(authorization)
+    if not payload.text.strip() and not payload.local_files:
+        raise HTTPException(status_code=400, detail="Empty desktop turn")
     desktop_bindings = dsh_runtime_application.require_desktop_bindings()
     preset_id = "code"
     if hasattr(desktop_bindings, "binding_preset"):
@@ -564,6 +561,7 @@ async def desktop_turn_start(
         data = await dsh_runtime_application.require_desktop_bindings().start_turn(
             tenant_id=tenant_id, user_id=user_id, device_id=payload.device_id,
             kernel_session_id=kernel_session_id, text=payload.text,
+            **({"local_files": [item.history_document() for item in payload.local_files]} if payload.local_files else {}),
             **({"reasoning_level": payload.reasoning_level} if payload.reasoning_level else {}),
             message_id=payload.message_id,
         )
@@ -840,6 +838,7 @@ async def upload_chat_image(
         content,
         user_id=authenticated_user_id,
         file_name=file.filename or "chat_image.bin",
+        unique_upload=True,
         content_type=file.content_type,
     )
     return ApiResponse(code=0, message="success", data={
@@ -871,6 +870,7 @@ async def upload_chat_document(
         content,
         user_id=authenticated_user_id,
         file_name=filename,
+        unique_upload=True,
         content_type=file.content_type,
     )
     await get_db().chat_uploads.update_one(

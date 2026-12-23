@@ -537,7 +537,7 @@ class DshChatService:
 
     @staticmethod
     def _safe_attachments(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        allowed = {"object_path", "filename", "content_type", "size"}
+        allowed = {"object_path", "filename", "content_type", "size", "relative_path"}
         return [
             {key: value for key, value in dict(item).items() if key in allowed and value not in (None, "")}
             for item in items[:20]

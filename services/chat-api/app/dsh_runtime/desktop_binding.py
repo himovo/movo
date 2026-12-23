@@ -159,6 +159,7 @@ class DesktopCodeBindingService:
     async def start_turn(
         self, *, tenant_id: str, user_id: str, device_id: str,
         kernel_session_id: str, text: str, message_id: str,
+        local_files: list[dict[str, Any]] | None = None,
         reasoning_level: str | None = None,
     ) -> dict[str, Any]:
         binding = await self._owned_binding(
@@ -184,6 +185,7 @@ class DesktopCodeBindingService:
             await self._conversations.append_message(
                 conversation_id=conversation_id, tenant_id=tenant_id, user_id=user_id,
                 role="user", content=text, message_id=f"user-{message_id}",
+                **({"documents": local_files} if local_files else {}),
             )
             await self._conversations.append_message(
                 conversation_id=conversation_id, tenant_id=tenant_id, user_id=user_id,

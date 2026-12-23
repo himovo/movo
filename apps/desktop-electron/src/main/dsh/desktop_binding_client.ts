@@ -59,9 +59,10 @@ export class DesktopBindingClient {
     return payload.data as { conversation_id: string; binding_id: string }
   }
 
-  async startTurn(kernelSessionId: string, messageId: string, text: string, reasoningLevel?: string): Promise<void> {
+  async startTurn(kernelSessionId: string, messageId: string, text: string, reasoningLevel?: string, localFiles?: { name: string; size: number }[]): Promise<void> {
     await this.request(`/api/desktop/dsh/sessions/${encodeURIComponent(kernelSessionId)}/turns/start`, {
       device_id: await this.deviceIdentity.get(), message_id: messageId, text, reasoning_level: reasoningLevel,
+      local_files: localFiles?.length ? localFiles : undefined,
     })
   }
 

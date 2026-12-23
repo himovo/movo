@@ -137,3 +137,15 @@ test('desktop turns send an optional effort without changing the conversation bi
   assert.equal(bodies[0].reasoning_level, 'low')
   assert.equal('reasoning_level' in bodies[1], false)
 })
+
+test('desktop history receives folder labels and sizes without local staging paths', async () => {
+  let body: any
+  const client = new DesktopBindingClient(settings as any, identity as any, async (_input, init) => {
+    body = JSON.parse(String(init?.body))
+    return Response.json({ code: 0, data: {} })
+  })
+  const files = [{ name: 'Root/A/report.txt', size: 6 }, { name: 'Root/B/report.txt', size: 9 }]
+  await client.startTurn('session', 'msg', 'compare', undefined, files)
+  assert.equal(body.text, 'compare')
+  assert.deepEqual(body.local_files, files)
+})
