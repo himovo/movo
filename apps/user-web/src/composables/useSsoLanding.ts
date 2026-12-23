@@ -1,3 +1,6 @@
+import { finishWebRecovery } from './passwordRecovery'
+import { scheduleDesktopSso } from './desktop/desktopSso'
+import { capabilities } from '../platform'
 import { ref } from 'vue'
 import type { UserProfile } from '../api/auth'
 import { exchangeSsoCode, fetchSsoAuthorizeUrl, fetchSsoProviders } from '../api/sso'
@@ -84,6 +87,10 @@ export function useSsoLanding(options: {
   }
 
   async function processSsoStartup(hasExistingToken: boolean): Promise<'authenticated' | 'redirecting' | 'none'> {
+    if (captured.state.startsWith('reset_')) {
+      await finishWebRecovery(captured.state, captured.code)
+      return 'none'
+    }
     if (captured.code && captured.state) {
       ssoSigningIn.value = true
       try {
@@ -110,6 +117,12 @@ export function useSsoLanding(options: {
     }
 
     if (captured.localOnly || captured.hasInvite) {
+      return 'none'
+    }
+
+    // Keep callback and session deep links above, but never navigate the desktop main window.
+    if (capabilities.isDesktop) {
+      scheduleDesktopSso()
       return 'none'
     }
 

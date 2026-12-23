@@ -765,8 +765,10 @@ async def update_user(user_id: str, payload: UserUpdatePayload, current_user: di
     update_ops: dict[str, Any] = {"$set": update_doc}
     if login_name:
         update_doc["login_name"] = login_name
-    else:
-        update_ops["$unset"] = {"login_name": "", "password_hash": "", "password_salt": ""}
+        update_ops["$unset"] = {"password_login": ""}
+    elif existing.get("source") != payload.source or existing.get("source_user_id", "") != payload.sourceUserId.strip():
+        # Editing a synchronized profile must not discard a self-enrolled credential.
+        update_ops["$unset"] = {"login_name": "", "password_login": "", "password_hash": "", "password_salt": ""}
     if reset_password:
         password_hash, password_salt = hash_password(reset_password)
         update_doc["password_hash"] = password_hash

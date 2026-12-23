@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { loginWithPassword, selectTenantAndLogin, type TenantCandidate, type UserProfile } from '../../api/auth'
+import { recoveredLogin } from '../../composables/passwordRecovery'
+import { takeEnrolledLogin } from '../../api/accountPassword'
+import { capabilities } from '../../platform'
 import { t } from '../../composables/i18n'
 import SsoConnectorButtons from './SsoConnectorButtons.vue'
 
@@ -9,17 +12,28 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (event: 'login-success', payload: { token: string; username: string; profile?: UserProfile }): void
+  (event: 'busy', value: boolean): void
+  (event: 'login-success', payload: { token: string; username: string; profile?: UserProfile; sso?: boolean }): void
 }>()
 
-const username = ref('')
+const username = ref(takeEnrolledLogin())
 const password = ref('')
 const errorMessage = ref('')
 const isSubmitting = ref(false)
 const challengeToken = ref('')
 const tenantCandidates = ref<TenantCandidate[]>([])
 const selectedMainId = ref('')
-const allowPasswordLogin = ref(true)
+const allowPasswordLogin = ref<boolean | null>(capabilities.isDesktop ? null : true)
+const ssoBusy = ref(false)
+const hasRecovery = ref(false)
+watch(() => isSubmitting.value || ssoBusy.value, busy => emit('busy', busy), { flush: 'sync' })
+watch(recoveredLogin, value => {
+  if (!value) return
+  username.value = value
+  password.value = challengeToken.value = selectedMainId.value = errorMessage.value = ''
+  tenantCandidates.value = []
+  recoveredLogin.value = ''
+}, { immediate: true })
 const pendingSelection = computed(() => Boolean(challengeToken.value) && tenantCandidates.value.length > 0)
 
 watch(
@@ -35,6 +49,7 @@ function resetError() {
 }
 
 async function submit() {
+  if (!allowPasswordLogin.value || ssoBusy.value || isSubmitting.value) return
   resetError()
   const normalizedUsername = username.value.trim()
   if (!normalizedUsername) {
@@ -125,13 +140,13 @@ async function submit() {
     <button
       type="submit"
       class="min-h-[44px] w-full rounded-2xl bg-slate-900 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
-      :disabled="isSubmitting || (pendingSelection && !selectedMainId)"
+      :disabled="isSubmitting || ssoBusy || (pendingSelection && !selectedMainId)"
     >
       {{ isSubmitting ? t('phase.verifying') : pendingSelection ? t('login.btn_enter_org') : t('login.password_submit') }}
     </button>
     </template>
 
-    <p v-else class="rounded-2xl bg-slate-50 px-3 py-2.5 text-xs leading-5 text-slate-600">
+    <p v-else-if="allowPasswordLogin === false" class="rounded-2xl bg-slate-50 px-3 py-2.5 text-xs leading-5 text-slate-600">
       {{ t('login.sso.password_disabled') }}
     </p>
 
@@ -140,12 +155,15 @@ async function submit() {
     </p>
 
     <SsoConnectorButtons
+      :disabled="isSubmitting"
+      @busy="ssoBusy = $event"
+      @recovery-available="hasRecovery = $event"
       @password-policy="allowPasswordLogin = $event"
       @sso-error="errorMessage = $event"
-      @sso-login-success="emit('login-success', $event)"
+      @sso-login-success="emit('login-success', { ...$event, sso: true })"
     />
 
-    <p v-if="allowPasswordLogin" class="rounded-2xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-500">
+    <p v-if="allowPasswordLogin && (pendingSelection || !hasRecovery)" class="rounded-2xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-500">
       {{ pendingSelection ? t('login.multiple_org_notice') : t('login.password_help') }}
     </p>
   </form>

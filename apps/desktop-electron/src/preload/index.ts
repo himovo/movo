@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('__ASKAI_ELECTRON__', {
     get: (): Promise<Settings> => ipcRenderer.invoke('desktop:settings-get'),
     update: (next: Settings): Promise<Settings> => ipcRenderer.invoke('desktop:settings-update', next),
   },
+  authorizeSso: (url: string, state: string): Promise<string | null> => ipcRenderer.invoke('desktop:sso', url, state),
   enterprise: {
     connect: (address: string): Promise<EnterpriseConnectionResult> => ipcRenderer.invoke('desktop:enterprise-connect', address),
   },

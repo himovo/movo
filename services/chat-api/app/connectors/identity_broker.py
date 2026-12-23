@@ -385,4 +385,4 @@ async def mint_sso_session(
             linked_user_docs.extend(others)
 
     candidates = await load_tenant_candidates(db, linked_user_docs)
-    return await _create_session(user_doc, candidates)
+    return await _create_session(user_doc, candidates, sso_connector_id=str(connector["_id"]))

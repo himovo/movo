@@ -1,9 +1,10 @@
-import type { Ref } from 'vue'
+import { ref, watch, type Ref } from 'vue'
+import { getPasswordStatus, type PasswordStatus } from '../api/accountPassword'
 import type { UserProfile } from '../api/auth'
 import type { SessionSummary } from '../api/sessions'
 import { syncDesktopAgentIdentity } from './desktop/syncDesktopAgentIdentity'
 
-type LoginPayload = { token: string; username: string; profile?: UserProfile }
+type LoginPayload = { token: string; username: string; profile?: UserProfile; sso?: boolean }
 
 export function useAuthLogin(options: {
   sessions: Ref<SessionSummary[]>
@@ -30,6 +31,9 @@ export function useAuthLogin(options: {
   canUseCode: Ref<boolean>
   refreshWorkspaceTitles: () => Promise<unknown>
 }) {
+  const passwordSetupLogin = ref<PasswordStatus>()
+  watch(options.token, () => { passwordSetupLogin.value = undefined }, { flush: 'sync' })
+
   function handleLoginSuccess(payload: LoginPayload): void {
     options.sessions.value = []
     options.sharedSessions.value = []
@@ -41,6 +45,13 @@ export function useAuthLogin(options: {
     options.token.value = payload.token
     options.account.value = payload.username
     options.loginOpen.value = false
+    if (payload.sso) {
+      void getPasswordStatus(payload.token).then(status => {
+        if (options.token.value === payload.token && status.mode === 'setup') {
+          passwordSetupLogin.value = status
+        }
+      }).catch(() => { /* Optional guidance must not interrupt sign-in. */ })
+    }
     options.clearProjectState()
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href)
@@ -83,5 +94,5 @@ export function useAuthLogin(options: {
     }
   }
 
-  return { handleLoginSuccess }
+  return { handleLoginSuccess, passwordSetupLogin }
 }

@@ -3,6 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { capabilities, connectEnterpriseServer, getSettings } from '../../platform'
 import { t } from '../../composables/i18n'
 
+const props = defineProps<{ disabled?: boolean }>()
+const emit = defineEmits<{ (event: 'switching', value: boolean): void }>()
 const expanded = ref(false)
 const currentAddress = ref('')
 const address = ref('')
@@ -20,8 +22,9 @@ onMounted(async () => {
 })
 
 async function switchServer() {
-  if (connecting.value || !address.value.trim() || !addressChanged.value) return
+  if (props.disabled || connecting.value || !address.value.trim() || !addressChanged.value) return
   connecting.value = true
+  emit('switching', true)
   error.value = ''
   try {
     await connectEnterpriseServer(address.value)
@@ -30,6 +33,7 @@ async function switchServer() {
     }
     window.location.reload()
   } catch (reason: any) {
+    emit('switching', false)
     error.value = String(reason?.message || reason)
   } finally {
     connecting.value = false
@@ -42,6 +46,7 @@ async function switchServer() {
     <button
       type="button"
       class="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-2 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+      :disabled="disabled || connecting"
       :aria-expanded="expanded"
       aria-controls="desktop-login-server-settings"
       @click="expanded = !expanded"
@@ -94,7 +99,7 @@ async function switchServer() {
       <button
         type="submit"
         class="mt-3 min-h-[44px] w-full cursor-pointer rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-        :disabled="connecting || !address.trim() || !addressChanged"
+        :disabled="disabled || connecting || !address.trim() || !addressChanged"
       >
         {{ connecting ? t('desktop.server.validating') : t('login.server.switch') }}
       </button>

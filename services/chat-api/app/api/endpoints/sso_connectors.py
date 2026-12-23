@@ -38,6 +38,7 @@ from app.connectors.store import (
     update_bot_runtime_status,
 )
 from app.core.db import get_db
+from app.services.password_recovery import issue_reset_ticket
 from datetime import datetime
 
 router = APIRouter(tags=["sso-connectors"])
@@ -100,6 +101,7 @@ async def authorize_sso(
     sessionId: str = Query(default="", max_length=128),
     redirectPath: str = Query(default="", max_length=256),
     mode: str = Query(default="json", pattern=r"^(json|redirect)$"),
+    purpose: str = Query(default="login", pattern=r"^(login|reset)$"),
     accept_language: str | None = Header(default=None),
 ):
     connector = await get_enabled_connector(connector_id)
@@ -121,6 +123,7 @@ async def authorize_sso(
         redirect_session_id=sessionId.strip(),
         redirect_path=safe_path,
         code_verifier=code_verifier,
+        purpose=purpose,
     )
 
     provider = str(connector.get("provider") or "")
@@ -163,7 +166,7 @@ async def exchange_sso_code(
 
     if payload.state.strip():
         state_doc = await consume_oauth_state(payload.state.strip())
-        if state_doc is None:
+        if state_doc is None or state_doc.get("purpose", "login") not in ("login", "reset"):
             return ApiResponse(code=1, message=sso_error_text("sso_state_invalid", accept_language))
         connector_id = str(state_doc.get("connector_id") or "")
         main_id = str(state_doc.get("main_id") or "")
@@ -219,6 +222,10 @@ async def exchange_sso_code(
     except Exception as exc:
         logger.warning("SSO code exchange unexpected error: %s", exc)
         return ApiResponse(code=1, message=sso_error_text("sso_code_exchange_failed", accept_language))
+
+    if state_doc and state_doc.get("purpose") == "reset":
+        recovery = await issue_reset_ticket(db, connector, principal)
+        return ApiResponse(code=0, data={"passwordRecovery": recovery})
 
     try:
         session_payload = await mint_sso_session(

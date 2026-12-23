@@ -10,6 +10,8 @@ import SessionSearchOverlay from './components/SessionSearchOverlay.vue'
 import AppSidebarContent from './components/AppSidebarContent.vue'
 import { useAppSidebarBindings } from './composables/useAppSidebarBindings'
 import AppMainRegion from './components/AppMainRegion.vue'
+import PasswordRecoveryDialog from './components/PasswordRecoveryDialog.vue'
+import PasswordSetupPrompt from './components/PasswordSetupPrompt.vue'
 import AppAccountDialogs from './components/AppAccountDialogs.vue'
 import productUiExtension from '@movo-product-extension'
 import AppDesktopNavigation from './components/desktop/AppDesktopNavigation.vue'
@@ -415,7 +417,7 @@ const { refreshUserProfile } = useAuthProfileRefresh({
   loadSkills,
 })
 
-const { handleLoginSuccess } = useAuthLogin({
+const { handleLoginSuccess, passwordSetupLogin } = useAuthLogin({
   sessions, sharedSessions, sessionsHasMore, sharedSessionsHasMore,
   token: authToken, account: currentAccount, profile: userProfile, loginOpen,
   billingSummary, billingSummaryLoaded,
@@ -436,7 +438,7 @@ const { handleLoginSuccess } = useAuthLogin({
 })
 
 const { ssoSigningIn, captureSsoUrlParams, processSsoStartup } = useSsoLanding({
-  onLoginSuccess: handleLoginSuccess,
+  onLoginSuccess: payload => handleLoginSuccess({ ...payload, sso: true }),
   selectSession,
   showError: (msg) => shareToast.error(msg),
 })
@@ -763,6 +765,9 @@ const sidebarBindings = useAppSidebarBindings({
           />
       </template>
     </AppMainRegion>
+    <PasswordRecoveryDialog :profile-open="profileOpen" @close-profile="profileOpen = false" />
+    <PasswordSetupPrompt v-if="passwordSetupLogin && !profileOpen" :login="passwordSetupLogin"
+      :token="authToken" @dismiss="passwordSetupLogin = undefined" />
     <AppAccountDialogs
       :login-modal="ProductLoginModal"
       :billing-modal="ProductBillingModal"

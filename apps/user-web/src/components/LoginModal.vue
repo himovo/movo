@@ -17,6 +17,8 @@ const emit = defineEmits<{
   (event: 'login-success', payload: { token: string; username: string; profile?: UserProfile }): void
 }>()
 const initialCode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('invite_code') || ''
+const switching = ref(false)
+const busy = ref(false)
 const registering = ref(Boolean(initialCode))
 const registeredUsername = ref('')
 function completeRegistration(username: string) {
@@ -37,11 +39,12 @@ function completeRegistration(username: string) {
           <img src="/movo-logo.png" alt="MOVO" class="mt-0.5 h-10 w-12 shrink-0 object-contain" />
           <div>
             <div class="text-xl font-semibold text-slate-900">{{ registering ? t('invite.title') : t('login.title') }}</div>
-            <div class="mt-1 text-sm leading-5 text-slate-500">{{ registering ? t('invite.description') : t('login.password_desc') }}</div>
+            <div class="mt-1 text-sm leading-5 text-slate-500">{{ registering ? t('invite.description') : t('login.sso.choose') }}</div>
           </div>
         </div>
         <button
           class="rounded-full p-2 text-slate-400 transition-colors hover:bg-slate-100"
+          :disabled="busy || switching"
           :aria-label="t('login.close_aria')"
           @click="emit('close')"
         >
@@ -54,13 +57,14 @@ function completeRegistration(username: string) {
 
       <InvitationRegistrationForm v-if="registering" :initial-code="initialCode" @success="completeRegistration" />
       <div v-else-if="registeredUsername" class="mt-5 rounded-xl bg-green-50 px-4 py-3 text-sm text-green-800">{{ t('invite.success') }}</div>
-      <PasswordLoginForm v-if="!registering"
+      <PasswordLoginForm v-if="!registering && !switching"
+        @busy="busy = $event"
         class="mt-6"
         :suggested-username="registeredUsername || savedUsers[0]"
         @login-success="emit('login-success', $event)"
       />
-      <button type="button" class="mt-4 text-sm text-blue-600 hover:underline" @click="registering = !registering">{{ registering ? t('invite.back_login') : t('invite.open_registration') }}</button>
-      <DesktopLoginServerSwitch v-if="!registering" />
+      <button type="button" class="mt-4 text-sm text-blue-600 hover:underline" :disabled="busy || switching" @click="registering = !registering">{{ registering ? t('invite.back_login') : t('invite.open_registration') }}</button>
+      <DesktopLoginServerSwitch v-if="!registering" :disabled="busy" @switching="switching = $event" />
       <DesktopCompatibilityNotice v-if="!registering" inline />
     </div>
   </div>

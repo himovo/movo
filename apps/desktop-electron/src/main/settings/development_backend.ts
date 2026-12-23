@@ -11,6 +11,7 @@ export async function useDevelopmentBackend(settings: SettingsStore, uiUrl: stri
     ...current,
     backend_url: normalizedBackend,
     service_url: serviceAddress,
+    service_main_id: undefined,
     server_configured: true,
   })
   console.info('[desktop] development backend configured', { backendUrl: normalizedBackend, serviceUrl: serviceAddress, uiUrl })

@@ -370,6 +370,11 @@ async def startup_event() -> None:
     await db.token_usage_logs.create_index("request_id", unique=True)
     await db.token_usage_logs.create_index("settlement_due", sparse=True)
     await _ensure_end_user_login_name_index(db)
+    await db.end_users.create_index(
+        [("main_id", 1), ("password_login", 1)], unique=True,
+        partialFilterExpression={"password_login": {"$type": "string"}},
+        name="tenant_password_login_unique",
+    )
     await db.end_user_sessions.create_index([("token_id", 1)], unique=True)
     await db.end_user_sessions.create_index([("main_id", 1), ("user_id", 1), ("status", 1), ("expires_at", -1)])
     await db.end_user_sessions.create_index([("expires_at", 1)], expireAfterSeconds=0)

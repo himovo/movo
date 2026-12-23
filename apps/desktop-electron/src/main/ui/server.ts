@@ -69,9 +69,15 @@ export class UiServer {
   }
 
   private proxy(incoming: IncomingMessage, outgoing: ServerResponse, path: string): void {
-    const base = new URL(this.settings.get().backend_url || 'http://127.0.0.1:8000')
+    const settings = this.settings.get()
+    const base = new URL(settings.backend_url || 'http://127.0.0.1:8000')
     const requestFn = base.protocol === 'https:' ? httpsRequest : httpRequest
     const headers = { ...incoming.headers, host: base.host }
+    // Use the deployment origin instead of the random loopback port for OAuth.
+    if (/^\/api\/auth\/sso\/[^/?]+\/authorize(?:\?|$)/.test(path) && settings.service_url && URL.canParse(settings.service_url)) {
+      headers.origin = new URL(settings.service_url).origin
+      headers.referer = headers.origin + '/'
+    }
     const proxied = requestFn({
       protocol: base.protocol,
       hostname: base.hostname,

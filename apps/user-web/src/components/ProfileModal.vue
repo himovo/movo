@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue'
 import { updateUserProfile, uploadUserAvatar, type UserProfile } from '../api/auth'
 import { t } from '../composables/i18n'
-import ChangePasswordForm from './ChangePasswordForm.vue'
+import AccountPasswordSection from './AccountPasswordSection.vue'
 
 const props = defineProps<{
   open: boolean
@@ -16,7 +16,6 @@ const emit = defineEmits<{
 }>()
 
 const name = ref('')
-const changingPassword = ref(false)
 const errorMessage = ref('')
 const isSaving = ref(false)
 const isUploading = ref(false)
@@ -26,11 +25,14 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return
-    changingPassword.value = false
     name.value = String(props.profile?.name || '').replace(/^1[3-9]\d{9}$/, '')
     errorMessage.value = ''
   },
 )
+
+watch(() => props.token, token => {
+  if (!token && props.open) emit('close')
+})
 
 function maskedPhone() {
   const phone = String(props.profile?.phone || '').replace(/\D/g, '')
@@ -134,13 +136,7 @@ async function handleSave() {
           {{ isSaving ? t('profile.saving') : t('profile.save_btn') }}
         </button>
       </form>
-      <div class="mt-5 border-t border-slate-200 pt-4">
-        <button v-if="!changingPassword" type="button" class="text-sm font-medium text-blue-600" @click="changingPassword = true">{{ t('password.title') }}</button>
-        <template v-else>
-          <h3 class="text-sm font-semibold text-slate-900">{{ t('password.title') }}</h3>
-          <ChangePasswordForm :token="token" @cancel="changingPassword = false" @changed="emit('close')" />
-        </template>
-      </div>
+      <AccountPasswordSection :token="token" @changed="emit('close')" />
     </div>
   </div>
 </template>

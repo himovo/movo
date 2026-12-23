@@ -10,6 +10,7 @@ export interface BrowserBounds {
 
 export interface Settings {
   service_url: string
+  service_main_id?: string
   server_configured: boolean
   backend_url: string
   agent_ws_url: string

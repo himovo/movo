@@ -41,6 +41,7 @@ export async function connectEnterpriseServer(
   const saved = await settings.update({
     ...current,
     service_url: endpoints.service_url,
+    service_main_id: String(status.mainId || ''),
     backend_url: endpoints.backend_url,
     agent_ws_url: endpoints.agent_ws_url,
     server_configured: true,

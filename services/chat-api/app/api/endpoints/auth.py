@@ -26,6 +26,7 @@ from app.governance.position_policy import MongoEmployeePolicyResolver
 from app.services.end_user_tenant_access import load_tenant_candidates, resolve_space_type
 from app.services.end_user_session import resolve_session_user as _resolve_session_user
 from app.product.extensions import get_product_extension
+from app.services.initial_password import SSO_SOURCES, password_allowed
 from .account_password import router as account_password_router
 
 router = APIRouter()
@@ -120,7 +121,7 @@ def _profile_from_user(
     return {
         "userId": str(user.get("_id") or ""),
         "name": str(user.get("name") or ""),
-        "username": str(user.get("login_name") or ""),
+        "username": str(user.get("login_name") or user.get("password_login") or ""),
         "phone": str(user.get("mobile") or ""),
         "email": str(user.get("email") or ""),
         "avatar": avatar,
@@ -217,6 +218,7 @@ async def _find_verified_users(username: str, password: str, preferred_main_id: 
         "status": "active",
         "$or": [
             {"login_name": identity},
+            {"password_login": identity.lower()},
             {"email": identity.lower()},
         ],
     }
@@ -230,11 +232,15 @@ async def _find_verified_users(username: str, password: str, preferred_main_id: 
         if not password_hash or not password_salt:
             continue
         if verify_password(password, password_hash, password_salt):
+            if row.get("source") in SSO_SOURCES and not await password_allowed(db, row["main_id"]):
+                continue
             matched.append(row)
     return matched
 
 
-async def _create_session(user_doc: dict[str, Any], available_tenants: list[dict[str, Any]]) -> dict[str, Any]:
+async def _create_session(
+    user_doc: dict[str, Any], available_tenants: list[dict[str, Any]], *, sso_connector_id: str = "",
+) -> dict[str, Any]:
     db = get_db()
     settings = get_settings()
     ttl_seconds = max(300, int(settings.END_USER_AUTH_TOKEN_TTL_SECONDS))
@@ -246,6 +252,7 @@ async def _create_session(user_doc: dict[str, Any], available_tenants: list[dict
     await db[USER_SESSION_COLLECTION].insert_one(
         {
             "token_id": token_id,
+            **({"sso_connector_id": sso_connector_id} if sso_connector_id else {}),
             "user_id": str(user_doc["_id"]),
             "username": str(user_doc.get("login_name") or ""),
             "main_id": main_id,

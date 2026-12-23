@@ -60,3 +60,25 @@ test('closes promptly while a proxied event stream is active', async () => {
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('uses the active enterprise origin only for the SSO authorization request', async () => {
+  const upstream = createServer((request, response) => response.end(request.headers.origin))
+  await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve))
+  const address = upstream.address()
+  if (!address || typeof address === 'string') throw new Error('No upstream port')
+  const active = { backend_url: 'http://127.0.0.1:' + address.port, service_url: 'https://first.example' }
+  const server = new UiServer(tmpdir(), { get: () => active } as unknown as SettingsStore)
+  try {
+    const origin = await server.start()
+    const request = async (path: string) => (await fetch(origin + '/askai-api/api/auth/sso/' + path, {
+      headers: { origin },
+    })).text()
+    assert.equal(await request('id/authorize?mode=json'), active.service_url)
+    active.service_url = 'https://second.example'
+    assert.equal(await request('id/authorize'), active.service_url)
+    assert.equal(await request('providers'), origin)
+  } finally {
+    await server.close()
+    upstream.close()
+  }
+})

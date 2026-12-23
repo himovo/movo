@@ -2,6 +2,7 @@ import type { BrowserPurpose, DesktopUpdateState, DshCodeSession, DshDirectoryEn
 import { cloneQuestionAnswers } from './cloneQuestionAnswers'
 
 interface ElectronApi {
+  authorizeSso(url: string, state: string): Promise<string | null>
   pluginUi: { relay(url: string): Promise<string> }
   compatibility: {
     state(): Promise<import('./types').DesktopCompatibilityState>
@@ -98,7 +99,12 @@ export const capabilities: PlatformCapabilities = {
 
 export const getSettings = () => api().settings.get()
 export const updateSettings = (next: Settings) => api().settings.update(next)
-export const connectEnterpriseServer = (address: string) => api().enterprise.connect(address)
+export const authorizeDesktopSso = (url: string, state: string) => api().authorizeSso(url, state)
+export async function connectEnterpriseServer(address: string) {
+  const result = await api().enterprise.connect(address)
+  sessionStorage.removeItem('movo_sso_tenant_hint')
+  return result
+}
 export const localizePluginUiUrl = (url: string) => api().pluginUi.relay(url)
 export const getDesktopCompatibilityState = () => api().compatibility.state()
 export const checkDesktopCompatibility = () => api().compatibility.check()

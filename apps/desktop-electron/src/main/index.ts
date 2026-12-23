@@ -1,3 +1,4 @@
+import { registerSsoWindow } from './window/sso_window'
 import { windowsRepairDialog } from './dsh/windows_repair_dialog'
 import { ProjectCatalog } from './dsh/project_catalog'
 import { app, ipcMain, session, type BrowserWindow } from 'electron'
@@ -88,6 +89,7 @@ if (!singleInstance.acquired) {
       )
     : () => {}
   mainWindow = window
+  registerSsoWindow(window, uiUrl)
   ipcMain.handle('desktop:plugin-ui-relay', (event, url: string) => {
     if (event.sender !== window.webContents) throw new Error('Invalid plugin UI caller')
     return pluginUiRelay.register(url)

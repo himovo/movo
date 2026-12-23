@@ -25,6 +25,7 @@ export interface PublicSsoConnector {
 
 export interface PublicSsoProvidersPayload {
   mainId: string
+  unavailable?: boolean
   connectors: PublicSsoConnector[]
   allowPasswordLogin: boolean
   autoRedirectSso: boolean
@@ -32,6 +33,7 @@ export interface PublicSsoProvidersPayload {
 }
 
 export interface SsoExchangeResult {
+  passwordRecovery?: { ticket: string; login: string }
   ok: boolean
   token?: string
   profile?: UserProfile
@@ -46,15 +48,18 @@ export async function fetchSsoProviders(mainId = '', connectorId = ''): Promise<
       params: { mainId: mainId || undefined, connectorId: connectorId || undefined },
     })
     const data = response.data?.data
+    if (response.data?.code !== 0 || !Array.isArray(data?.connectors)) throw new Error('Invalid SSO catalog')
     return {
       mainId: String(data?.mainId || ''),
-      connectors: Array.isArray(data?.connectors) ? data.connectors : [],
+      connectors: data.connectors,
       allowPasswordLogin: data?.allowPasswordLogin !== false,
       autoRedirectSso: Boolean(data?.autoRedirectSso),
       defaultSsoConnectorId: String(data?.defaultSsoConnectorId || ''),
     }
-  } catch {
+  } catch (error) {
+    const legacy = axios.isAxiosError(error) && [404, 405].includes(error.response?.status || 0)
     return {
+      unavailable: !legacy,
       mainId: '',
       connectors: [],
       allowPasswordLogin: true,
@@ -66,12 +71,13 @@ export async function fetchSsoProviders(mainId = '', connectorId = ''): Promise<
 
 export async function fetchSsoAuthorizeUrl(
   connectorId: string,
-  options?: { sessionId?: string; redirectPath?: string },
-): Promise<{ ok: boolean; authorizeUrl?: string; message?: string }> {
+  options?: { sessionId?: string; redirectPath?: string; purpose?: 'reset' },
+): Promise<{ ok: boolean; authorizeUrl?: string; state?: string; message?: string }> {
   try {
     const response = await client.get(`/auth/sso/${encodeURIComponent(connectorId)}/authorize`, {
       params: {
         mode: 'json',
+        purpose: options?.purpose,
         sessionId: options?.sessionId || undefined,
         redirectPath: options?.redirectPath || undefined,
       },
@@ -79,7 +85,7 @@ export async function fetchSsoAuthorizeUrl(
     const payload = response.data
     const url = payload?.data?.authorizeUrl
     if (payload?.code === 0 && url) {
-      return { ok: true, authorizeUrl: String(url) }
+      return { ok: true, authorizeUrl: String(url), state: String(payload.data.state || '') }
     }
     return { ok: false, message: authResponseText(payload?.message, 'login.sso.failed') }
   } catch (error: any) {
@@ -97,6 +103,9 @@ export async function exchangeSsoCode(params: {
   try {
     const response = await client.post('/auth/sso/exchange', params)
     const payload = response.data
+    if (payload?.code === 0 && payload.data?.passwordRecovery?.ticket) {
+      return { ok: true, passwordRecovery: payload.data.passwordRecovery }
+    }
     if (payload?.code !== 0 || !payload?.data?.token) {
       return { ok: false, message: authResponseText(payload?.message, 'login.sso.failed') }
     }

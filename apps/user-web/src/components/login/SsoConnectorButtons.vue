@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { UserProfile } from '../../api/auth'
 import {
   fetchSsoAuthorizeUrl,
@@ -7,11 +7,16 @@ import {
   loginWithLdapSso,
   type PublicSsoConnector,
 } from '../../api/sso'
+import { claimAutoLogin, completeDesktopSso, desktopCatalog } from '../../composables/desktop/desktopSso'
 import { capabilities } from '../../platform'
 import { t } from '../../composables/i18n'
+import PasswordRecoveryButton from '../PasswordRecoveryButton.vue'
 import { getStoredSsoTenantHint } from '../../composables/useSsoLanding'
 
+defineProps<{ disabled?: boolean }>()
 const emit = defineEmits<{
+  (event: 'busy', value: boolean): void
+  (event: 'recovery-available', available: boolean): void
   (event: 'password-policy', allowPassword: boolean): void
   (event: 'sso-error', message: string): void
   (event: 'sso-login-success', payload: { token: string; username: string; profile?: UserProfile }): void
@@ -25,16 +30,44 @@ const ldapPassword = ref('')
 const ldapSubmitting = ref(false)
 
 const visibleConnectors = computed(() =>
-  capabilities.isDesktop ? [] : connectors.value.filter((item) => item.showOnLoginPage),
+  connectors.value.filter((item) => item.showOnLoginPage),
 )
 
-onMounted(async () => {
-  if (capabilities.isDesktop) return
-  const forceLocal = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('local') === '1'
-  const payload = await fetchSsoProviders(getStoredSsoTenantHint(), '')
+const recoveryChannels = computed(() => visibleConnectors.value.filter(item =>
+  ['feishu', 'wecom', 'dingtalk'].includes(item.provider)))
+const recovering = ref(false)
+const unavailable = ref(false)
+const loading = ref(capabilities.isDesktop)
+const passwordAllowed = ref(true)
+const automatic = ref<PublicSsoConnector>()
+let disposed = false
+onUnmounted(() => { disposed = true })
+watch(() => Boolean(redirectingId.value || ldapSubmitting.value || recovering.value), value => emit('busy', value), { flush: 'sync' })
+
+async function discover() {
+  loading.value = capabilities.isDesktop
+  unavailable.value = false
+  const forceLocal = new URLSearchParams(window.location.search).get('local') === '1'
+  const payload = capabilities.isDesktop
+    ? await desktopCatalog().catch(() => null)
+    : await fetchSsoProviders(getStoredSsoTenantHint(), '')
+  if (disposed) return
+  loading.value = false
+  if (!payload || (capabilities.isDesktop && payload.unavailable)) {
+    unavailable.value = true
+    return
+  }
   connectors.value = payload.connectors
-  emit('password-policy', forceLocal || payload.allowPasswordLogin)
-})
+  emit('recovery-available', recoveryChannels.value.length > 0)
+  passwordAllowed.value = forceLocal || payload.allowPasswordLogin
+  emit('password-policy', passwordAllowed.value)
+  if (capabilities.isDesktop && !forceLocal && payload.autoRedirectSso) {
+    automatic.value = connectors.value.find(item =>
+      item.id === payload.defaultSsoConnectorId && item.loginMode !== 'credentials' && item.provider !== 'ldap')
+    if (automatic.value && claimAutoLogin()) await startSso(automatic.value)
+  }
+}
+onMounted(discover)
 
 async function startSso(item: PublicSsoConnector) {
   if (item.loginMode === 'credentials' || item.provider === 'ldap') {
@@ -42,17 +75,30 @@ async function startSso(item: PublicSsoConnector) {
     emit('sso-error', '')
     return
   }
+  emit('sso-error', '')
   redirectingId.value = item.id
   try {
     const res = await fetchSsoAuthorizeUrl(item.id)
-    if (res.ok && res.authorizeUrl) {
+    if (disposed) return
+    if (!res.ok || !res.authorizeUrl) {
+      emit('sso-error', res.message || t('login.sso.failed'))
+      return
+    }
+    if (!capabilities.isDesktop) {
       window.location.href = res.authorizeUrl
       return
     }
-    emit('sso-error', res.message || t('login.sso.failed'))
-    redirectingId.value = ''
+    const result = await completeDesktopSso(res.authorizeUrl, res.state || '')
+    if (!result || disposed) return
+    if (!result.ok || !result.token) {
+      emit('sso-error', result.message || t('login.sso.failed'))
+      return
+    }
+    const username = String(result.profile?.username || result.profile?.name || 'sso_user')
+    emit('sso-login-success', { token: result.token, username, profile: result.profile })
   } catch {
     emit('sso-error', t('login.sso.failed'))
+  } finally {
     redirectingId.value = ''
   }
 }
@@ -82,8 +128,28 @@ async function submitLdap() {
 </script>
 
 <template>
+  <details v-if="passwordAllowed && recoveryChannels.length" class="text-sm">
+    <summary class="cursor-pointer text-blue-600">{{ t('password.forgot') }}</summary>
+    <div class="mt-2 flex flex-col items-start gap-3 rounded-xl bg-slate-50 p-3">
+      <p class="text-slate-600">{{ t('password.recoveryHelp') }}</p>
+      <PasswordRecoveryButton v-for="item in recoveryChannels" :key="item.id" :name="item.name"
+        :connector="item.id" :disabled="disabled || recovering || Boolean(redirectingId) || ldapSubmitting"
+        @busy="recovering = $event" />
+    </div>
+  </details>
+  <p v-if="loading" role="status" class="text-center text-sm text-slate-500">{{ t('login.sso.loading') }}</p>
+  <p v-else-if="!passwordAllowed && !visibleConnectors.length && !automatic" role="alert" class="text-sm text-amber-800">
+    {{ t('login.sso.none') }}
+  </p>
+  <button v-if="unavailable" type="button" class="w-full rounded-xl bg-amber-50 p-3 text-sm text-amber-900" @click="discover">
+    {{ t('login.sso.retry_policy') }}
+  </button>
+  <button v-if="automatic && !automatic.showOnLoginPage" type="button" class="w-full text-sm text-blue-600"
+    :disabled="disabled || recovering || Boolean(redirectingId) || ldapSubmitting" @click="startSso(automatic)">
+    {{ t('login.sso.retry_auto') }}
+  </button>
   <div v-if="visibleConnectors.length" class="space-y-3 pt-2">
-    <div class="relative flex items-center py-1">
+    <div v-if="passwordAllowed" class="relative flex items-center py-1">
       <div class="flex-grow border-t border-slate-200" />
       <span class="mx-3 shrink-0 text-xs text-slate-400">{{ t('login.sso.divider') }}</span>
       <div class="flex-grow border-t border-slate-200" />
@@ -93,7 +159,7 @@ async function submitLdap() {
       <button
         type="button"
         class="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-        :disabled="Boolean(redirectingId) || ldapSubmitting"
+        :disabled="disabled || recovering || Boolean(redirectingId) || ldapSubmitting"
         @click="startSso(item)"
       >
         <svg v-if="item.provider === 'feishu'" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -159,7 +225,7 @@ async function submitLdap() {
         <button
           type="button"
           class="min-h-[40px] w-full rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
-          :disabled="ldapSubmitting || !ldapUsername.trim() || !ldapPassword"
+          :disabled="disabled || ldapSubmitting || !ldapUsername.trim() || !ldapPassword"
           @click="submitLdap"
         >
           {{ ldapSubmitting ? t('phase.verifying') : t('login.sso.ldap_submit') }}

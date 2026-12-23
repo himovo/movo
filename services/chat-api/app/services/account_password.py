@@ -5,12 +5,19 @@ import asyncio
 from datetime import datetime, timedelta
 from fastapi import HTTPException
 from pymongo import ReturnDocument
+from app.services.initial_password import SSO_SOURCES, password_allowed
 from app.core.end_user_auth import hash_password, verify_password
 
 
 async def change_account_password(db, user: dict, old_password: str, new_password: str) -> None:
     now = datetime.utcnow()
-    if user.get('source', 'local') not in ('', 'local') or not user.get('password_hash') or not user.get('password_salt'):
+    source = user.get('source', 'local')
+    external = source in SSO_SOURCES
+    if not user.get('password_hash') or not user.get('password_salt'):
+        raise HTTPException(400, 'password_change_unavailable')
+    if external and not await password_allowed(db, user['main_id']):
+        raise HTTPException(403, 'password_setup_disabled')
+    if not external and source not in ('', 'local'):
         raise HTTPException(400, 'password_change_unavailable')
     locked = user.get('password_change_locked_until')
     if locked and locked > now:
@@ -30,9 +37,16 @@ async def change_account_password(db, user: dict, old_password: str, new_passwor
         raise HTTPException(400, 'current_password_incorrect')
     if old_password == new_password:
         raise HTTPException(400, 'password_unchanged')
+    await rotate_verified_password(db, user, new_password)
+
+
+async def rotate_verified_password(db, user: dict, new_password: str) -> None:
+    now = datetime.utcnow()
+    external = user.get('source') in SSO_SOURCES
     old_credentials = {'password_hash': user['password_hash'], 'password_salt': user['password_salt']}
     # Only rotate copied credentials of the same login identity, never arbitrary tenant users.
-    identity = {'login_name': user['login_name']} if user.get('login_name') else {'_id': user['_id']}
+    shared_login = user.get('login_name') if not external else None
+    identity = {'login_name': shared_login} if shared_login else {'_id': user['_id']}
     linked = await db['end_users'].find({**identity, **old_credentials, 'status': 'active'}).to_list(length=1000)
     ids = [row['_id'] for row in linked]
     if user['_id'] not in ids:
@@ -40,12 +54,12 @@ async def change_account_password(db, user: dict, old_password: str, new_passwor
     password_hash, password_salt = await asyncio.to_thread(hash_password, new_password)
     update = {'$set': {'password_hash': password_hash, 'password_salt': password_salt, 'updated_at': now, 'password_change_failures': 0}, '$unset': {'password_change_locked_until': ''}}
     # Compare-and-set prevents a concurrent rotation from overwriting a newer password.
-    result = await db['end_users'].update_one({'_id': user['_id'], **old_credentials}, update)
+    result = await db['end_users'].update_one({'_id': user['_id'], 'status': 'active', 'main_id': user['main_id'], 'source': user.get('source'), **old_credentials}, update)
     if not result.matched_count:
         raise HTTPException(409, 'password_change_conflict')
     try:
         await db['end_users'].update_many({'_id': {'$in': ids}, **old_credentials}, update)
-        if user.get('login_name'):
+        if shared_login:
             await db['admin_accounts'].update_many({
                 'username': user['login_name'], 'main_id': {'$in': [row.get('main_id') for row in linked]}, **old_credentials,
             }, update)
@@ -55,5 +69,5 @@ async def change_account_password(db, user: dict, old_password: str, new_passwor
         await db['end_user_sessions'].update_many({
             'status': 'active', '$or': [{'user_id': {'$in': user_ids}}, {'available_tenants.userId': {'$in': user_ids}}],
         }, {'$set': {'status': 'revoked', 'updated_at': now}})
-        if user.get('login_name'):
+        if shared_login:
             await db['admin_sessions'].update_many({'username': user['login_name'], 'status': 'active'}, {'$set': {'status': 'revoked', 'updated_at': now}})

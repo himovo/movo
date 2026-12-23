@@ -183,12 +183,14 @@ async def create_oauth_state(
     redirect_session_id: str = "",
     redirect_path: str = "",
     code_verifier: str = "",
+    purpose: str = "login",
 ) -> str:
     now = utcnow()
-    state = secrets.token_urlsafe(24)
+    state = ("reset_" if purpose == "reset" else "") + secrets.token_urlsafe(24)
     await get_db()[OAUTH_STATE_COLLECTION].insert_one(
         {
             "state": state,
+            "purpose": purpose,
             "main_id": main_id,
             "connector_id": connector_id,
             "redirect_uri": redirect_uri,
