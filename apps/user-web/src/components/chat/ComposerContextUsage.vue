@@ -29,7 +29,7 @@ const unavailable = computed(() => t(props.usage?.reason === 'no_runtime_session
   <n-popover v-else-if="usage?.available" trigger="hover" placement="top" :show-arrow="false" :style="{ padding: '12px 18px', borderRadius: '14px', background: '#202324', color: '#f8fafc' }" @update:show="show => show && emit('refresh')">
     <template #trigger>
       <span role="img"
-        :aria-label="percent === null ? t('context.window') : t('context.usedPercent', { used: percent, remaining: remaining ?? 0 })"
+        :aria-label="percent === null ? t('context.window') : t(usage?.estimated ? 'context.estimatedPercent' : 'context.usedPercent', { used: percent, remaining: remaining ?? 0 })"
         class="flex h-8 w-8 cursor-help items-center justify-center text-slate-500">
         <svg class="h-[18px] w-[18px]" :class="{ 'animate-spin': usage?.compacting }" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity=".2" />
@@ -40,7 +40,7 @@ const unavailable = computed(() => t(props.usage?.reason === 'no_runtime_session
     </template>
     <div class="context-usage-details">
       <div class="context-usage-title">{{ t('context.window') }}</div>
-      <div v-if="percent !== null">{{ t('context.usedPercent', { used: percent, remaining: remaining ?? 0 }) }}</div>
+      <div v-if="percent !== null">{{ t(usage?.estimated ? 'context.estimatedPercent' : 'context.usedPercent', { used: percent, remaining: remaining ?? 0 }) }}</div>
       <div v-if="used !== null">
         {{ t(usage?.estimated ? 'context.estimatedUsedTokens' : 'context.usedTokens', { used: tokens(used) }) }}<template v-if="capacity"> · {{ t('context.totalTokens', { capacity: tokens(capacity) }) }}</template>
       </div>

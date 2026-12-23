@@ -30,6 +30,7 @@ export const additionalMessages = {
   'context.capacityUnknown': { zh: '\u5df2\u8bfb\u53d6\u4e0a\u4e0b\u6587\u7528\u91cf\uff0c\u6a21\u578b\u603b\u5bb9\u91cf\u5c1a\u672a\u914d\u7f6e', en: 'Context usage loaded. Model capacity is not configured.' },
   'context.manualMenuHint': { zh: '\u624b\u52a8\u538b\u7f29\u53ef\u5728 / \u83dc\u5355\u4e2d\u9009\u62e9\u201c\u538b\u7f29\u4e0a\u4e0b\u6587\u201d', en: 'To compact manually, choose Compact context from the / menu.' },
   'context.window': { zh: '\u4e0a\u4e0b\u6587\u7a97\u53e3', en: 'Context window' },
+  'context.estimatedPercent': { zh: '\u4f30\u7b97\u5df2\u7528 {used}%\uff0c\u5b9e\u9645\u7528\u91cf\u4ee5\u6a21\u578b\u4e3a\u51c6', en: 'Estimated {used}% used. Actual model usage may vary.' },
   'context.usedPercent': { zh: '{used}% \u5df2\u7528\uff08\u5269\u4f59 {remaining}%\uff09', en: '{used}% used ({remaining}% remaining)' },
   'context.tokenDetails': { zh: '\u5df2\u7528 {used} tokens\uff0c\u5171 {capacity} tokens', en: '{used} tokens used of {capacity} tokens' },
   'context.unknown': { zh: '\u672a\u77e5', en: 'unknown' },

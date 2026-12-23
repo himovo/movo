@@ -246,6 +246,7 @@ def _to_runtime_config(
         "is_default": bool(instance.get("is_default")),
         "runtime_kind": str(instance.get("runtime_kind") or provider.get("runtime_kind") or "").strip(),
         "settings": dict(settings or {}),
+        "max_context_tokens": instance.get("max_context_tokens"),
         "reasoning": instance.get("reasoning"),
     }
     config["structured_output_mode"] = infer_structured_output_mode(

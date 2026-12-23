@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from app.core.config import get_settings
 from app.core.tenant import resolve_main_id
 from app.llm.base import BaseLLMClient
-from app.llm.types import LLMResponse, Message
+from app.llm.types import LLMResponse, Message, Role
 from app.infrastructure.observability.execution_trace import ensure_trace_id
 from app.infrastructure.observability.spans import log_span
 from app.infrastructure.request_context import get_request_context
@@ -99,7 +99,7 @@ class InstrumentedLLMClient(BaseLLMClient):
             error_text = str(exc)
             raise
         finally:
-            await self._submit_record(
+            usage = await self._submit_record(
                 method="astream",
                 purpose=purpose,
                 messages=messages,
@@ -112,6 +112,11 @@ class InstrumentedLLMClient(BaseLLMClient):
                 structured_output=None,
                 output_spec=call_output_spec,
             )
+
+        # Streaming providers may send usage only in a terminal metadata frame.
+        # Share the record already consumed for accounting, even if its write failed.
+        if self._stage == "dsh_agent_turn" and usage and not (final_response and final_response.usage):
+            yield LLMResponse(message=Message(role=Role.ASSISTANT, content=""), usage=usage)
 
     async def ainvoke_structured(
         self,
@@ -163,7 +168,8 @@ class InstrumentedLLMClient(BaseLLMClient):
         structured_output: Dict[str, Any] | None,
         output_spec: Dict[str, Any],
         purpose: CallPurpose | None = None,
-    ) -> None:
+    ) -> Dict[str, int]:
+        usage = {}
         try:
             provider_meta = self._inner.consume_invocation_record() or {}
             response_usage = response.usage if response is not None else None
@@ -231,6 +237,8 @@ class InstrumentedLLMClient(BaseLLMClient):
                 )
         except Exception as exc:
             logger.warning("token usage submit failed", extra={"event": "token_usage.submit_failed", "error": str(exc)})
+
+        return usage
 
     def _resolved_output_spec(self) -> Dict[str, Any]:
         resolved = dict(self._output_spec or {})

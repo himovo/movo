@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 import re
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from app.enterprise_capabilities.data.script_environment_help import SCRIPT_WORKSPACE_SYSTEM_INSTRUCTION
 from app.memory.context import with_reference
@@ -19,6 +19,7 @@ from app.llm.configured_models import (
 )
 from app.llm.types import Message, Role
 
+from .context_guard import check_tool_budget, input_budget, is_context_overflow
 from .message_compat import collect_tool_images, normalize_tool_history
 from .reasoning import resolve_turn_config
 from .stream_guard import EmptyModelStreamError, nonempty_model_stream
@@ -42,6 +43,7 @@ class ModelGatewayRequest(BaseModel):
     sessionId: str | None = None
     knowledgeQaEnabled: bool = False
     imageRefs: bool = False
+    _input_budget: int = PrivateAttr(default=0)
 
 
 class ModelGatewayResponse(BaseModel):
@@ -88,6 +90,7 @@ class ModelGatewayService:
             log_tool_offer(session_id=request.sessionId or "", profile_version=request.profileVersion,
                            model_id=request.modelInstanceId, model_name=request.model,
                            incoming=request.tools, visible=tools, knowledge_only=request.knowledgeQaEnabled)
+            check_tool_budget(messages, kwargs.get("tools"), request._input_budget)
             response = await client.ainvoke(messages, **kwargs)
         except ModelConfigError as exc:
             raise ModelGatewayFailure(
@@ -158,6 +161,7 @@ class ModelGatewayService:
             tool_calls: dict[int, dict[str, str]] = {}
             raw_count = 0
             try:
+                check_tool_budget(messages, kwargs.get("tools"), request._input_budget)
                 saw_text = False
                 async for chunk in nonempty_model_stream(client, messages, kwargs, model=request.model, metrics=metrics):
                     content = chunk.content
@@ -221,6 +225,8 @@ class ModelGatewayService:
         config = await get_model_config(model_instance_id, tenant_id)
         if config is None:
             raise ModelConfigError("模型配置不存在")
+        if config.get("model_name"):
+            request._input_budget = input_budget(config, request.maxTokens)
         config, message_id = await resolve_turn_config(config, tenant_id, user_id, request.sessionId, model_instance_id)
         return build_llm_client_from_config(
             config,
@@ -342,11 +348,7 @@ class ModelGatewayService:
     @staticmethod
     def _classify_provider_failure(exc: Exception) -> tuple[str, bool]:
         text = str(exc).lower()
-        if any(value in text for value in (
-            "context_length_exceeded", "context_window_exceeded",
-            "maximum context length", "context window exceeded",
-            "context length exceeded", "prompt is too long", "input is too long",
-        )):
+        if is_context_overflow(exc):
             return "context_window_exceeded", False
         if any(value in text for value in ("401", "403", "unauthorized", "api key", "authentication")):
             return "model_authentication_failed", False

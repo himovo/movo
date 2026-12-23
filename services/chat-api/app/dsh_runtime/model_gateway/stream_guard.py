@@ -31,9 +31,17 @@ async def nonempty_model_stream(
         if metrics is not None:
             metrics.fields["attempts"] = attempt + 1
         received_output = False
+        pending_usage = None
         async for chunk in client.astream(messages, **kwargs):
             if chunk.content or chunk.tool_calls:
                 received_output = True
+            elif chunk.usage and not received_output:
+                # An empty attempt must not supply the next attempt's baseline.
+                pending_usage = chunk
+                continue
+            if received_output and pending_usage is not None:
+                yield pending_usage
+                pending_usage = None
             yield chunk
         if received_output:
             return
