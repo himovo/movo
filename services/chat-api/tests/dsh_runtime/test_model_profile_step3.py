@@ -4,6 +4,7 @@ import asyncio
 import json
 from copy import deepcopy
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -12,7 +13,7 @@ from app.dsh_runtime.model_gateway.service import (
     ModelGatewayRequest,
     ModelGatewayService,
 )
-from app.dsh_runtime.model_gateway import service as model_gateway_service
+from app.dsh_runtime.model_gateway import reasoning, service as model_gateway_service
 from app.dsh_runtime.model_gateway.token import ModelGatewayTokenService
 from app.dsh_runtime.profile import (
     InMemoryRuntimeProfileStore,
@@ -329,6 +330,9 @@ def test_gateway_exposes_script_workspace_as_system_instruction(knowledge_only: 
 
 def test_model_gateway_accounts_usage_to_signed_speaker(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, Any] = {}
+    bindings = AsyncMock()
+    bindings.find_one.return_value = {"active_turn": {"message_id": "turn-a"}}
+    monkeypatch.setattr(reasoning, "get_db", lambda: {"agent_kernel_bindings": bindings})
 
     async def get_config(model_id: str, tenant_id: str) -> dict[str, Any]:
         assert (model_id, tenant_id) == ("model-a", "tenant-a")
@@ -349,6 +353,16 @@ def test_model_gateway_accounts_usage_to_signed_speaker(monkeypatch: pytest.Monk
         model="deepseek-chat", messages=[{"role": "user", "content": "hello"}], sessionId="kernel-a",
     )
     asyncio.run(ModelGatewayService().generate(request, claims))
+    bindings.find_one.assert_awaited_once()
+    assert bindings.find_one.await_args.args[0] == {
+        "kernel_session_id": "kernel-a",
+        "tenant_id": "tenant-a",
+        "current": True,
+        "model_instance_id": "model-a",
+        "active_turn.status": "running",
+        "active_turn.turn_metadata.initiator_user_id": "speaker-a",
+    }
+    assert captured["message_id"] == "turn-a"
     assert captured["user_id"] == "speaker-a"
     assert captured["main_id"] == "tenant-a"
 
