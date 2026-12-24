@@ -13,6 +13,8 @@ import { offlinePackageMessages } from './modules/offlinePackages';
 import { departmentImportMessages } from './modules/departmentImport';
 import { wikiMessages } from './modules/wiki';
 import { connectorMessages } from './modules/connectors';
+import { capabilityAnalyticsMessages } from './modules/capabilityAnalytics';
+import { dashboardWorkbenchMessages } from './modules/dashboardWorkbench';
 
 export type Locale = 'zh-CN' | 'en-US';
 export type MessageKey = keyof typeof messages;
@@ -39,6 +41,8 @@ export const messages = {
   ...deploymentStatusMessages,
   ...skillDependencyMessages,
   ...offlinePackageMessages,
+  ...capabilityAnalyticsMessages,
+  ...dashboardWorkbenchMessages,
   'directoryScope.scope': { 'zh-CN': '范围', 'en-US': 'Scope' },
   'directoryScope.title': { 'zh-CN': '选择统计范围', 'en-US': 'Select scope' },
   'directoryScope.organization': { 'zh-CN': '全员', 'en-US': 'All employees' },

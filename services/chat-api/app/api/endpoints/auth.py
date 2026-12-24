@@ -25,6 +25,7 @@ from app.utils.uploads import read_upload_with_limit
 from app.governance.position_policy import MongoEmployeePolicyResolver
 from app.services.end_user_tenant_access import load_tenant_candidates, resolve_space_type
 from app.services.end_user_session import resolve_session_user as _resolve_session_user
+from app.services.client_telemetry import current_session_client_fields
 from app.product.extensions import get_product_extension
 from app.services.initial_password import SSO_SOURCES, password_allowed
 from .account_password import router as account_password_router
@@ -253,6 +254,7 @@ async def _create_session(
         {
             "token_id": token_id,
             **({"sso_connector_id": sso_connector_id} if sso_connector_id else {}),
+            **current_session_client_fields(),
             "user_id": str(user_doc["_id"]),
             "username": str(user_doc.get("login_name") or ""),
             "main_id": main_id,

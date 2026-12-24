@@ -1,20 +1,22 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from datetime import datetime, timezone
 from typing import Any
 
 from bson import ObjectId
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Query
 
 from app.api.dashboard_messages import localize_dashboard_todos
+from app.services.token_audit import permissions, visible_summary
+from app.services.analytics_cache import cached_compute
+from app.services.dashboard_insights import build_dashboard_insights
 from app.core.report_capacity import report_slot
 from app.api.deps import get_current_admin_user
 from app.core.db import get_db
 from app.core.product_edition import billing_enabled, is_community_organization, member_limit
 from app.repositories.directory_repository import DEPARTMENT_COLLECTION, USER_COLLECTION, USER_ORG_REL_COLLECTION
 from app.repositories.model_repository import INSTANCE_COLLECTION
-from app.services.model_pricing import calculate_cost, load_model_prices, serialize_costs
+from app.services.usage_rollup_query import query_usage_window
 
 router = APIRouter()
 
@@ -67,118 +69,39 @@ async def _billing(db: Any, main_id: str, current_user: dict[str, Any]) -> dict[
     }
 
 
-async def compute_metrics(db: Any, main_id: str) -> dict[str, Any]:
-    now = datetime.now(timezone.utc)
-    since = now - timedelta(days=1)
-    match = {"main_id": main_id, "created_at": {"$gte": since}}
-    usage_coll = db[TOKEN_USAGE_COLLECTION]
-
-    rows = await usage_coll.aggregate(
-        [
-            {"$match": match},
-            {
-                "$group": {
-                    "_id": {"model_id": "$model_id", "model_name": "$model_name"},
-                    "calls": {"$sum": 1},
-                    "failed_calls": {"$sum": {"$cond": [{"$eq": ["$status", "failed"]}, 1, 0]}},
-                    "total_tokens": {"$sum": {"$ifNull": ["$total_tokens", 0]}},
-                    "prompt_tokens": {"$sum": {"$ifNull": ["$prompt_tokens", 0]}},
-                    "completion_tokens": {"$sum": {"$ifNull": ["$completion_tokens", 0]}},
-                    "active_users": {"$addToSet": "$user_id"},
-                    "last_called_at": {"$max": "$created_at"},
-                    "duration_sum": {
-                        "$sum": {
-                            "$max": [
-                                0,
-                                {"$subtract": [{"$ifNull": ["$end_time", 0]}, {"$ifNull": ["$start_time", 0]}]},
-                            ]
-                        }
-                    },
-                    "timed_calls": {
-                        "$sum": {
-                            "$cond": [
-                                {
-                                    "$and": [
-                                        {"$gt": [{"$ifNull": ["$start_time", 0]}, 0]},
-                                        {"$gt": [{"$ifNull": ["$end_time", 0]}, 0]},
-                                    ]
-                                },
-                                1,
-                                0,
-                            ]
-                        }
-                    },
-                }
-            },
-        ]
-    ).to_list(length=None)
-
-    total_calls = 0
-    failed_calls = 0
-    total_tokens = 0
-    prices = await load_model_prices(db, main_id)
-    costs = {"CNY": Decimal(0), "USD": Decimal(0)}
-    priced_calls = {"CNY": 0, "USD": 0}
-    unpriced_calls = 0
-    active_users: set[str] = set()
-    last_called_at: datetime | None = None
-    duration_sum = 0
-    timed_calls = 0
-
-    for row in rows:
-        model_identity = row.get("_id") or {}
-        row_prompt = int(row.get("prompt_tokens") or 0)
-        row_completion = int(row.get("completion_tokens") or 0)
-        total_calls += int(row.get("calls") or 0)
-        failed_calls += int(row.get("failed_calls") or 0)
-        total_tokens += int(row.get("total_tokens") or 0)
-        price_result = calculate_cost({"model_id": model_identity.get("model_id"), "model_name": model_identity.get("model_name"), "prompt_tokens": row_prompt, "completion_tokens": row_completion}, prices)
-        if price_result is None:
-            unpriced_calls += int(row.get("calls") or 0)
-        else:
-            currency, amount = price_result
-            costs[currency] += amount
-            priced_calls[currency] += int(row.get("calls") or 0)
-        duration_sum += int(row.get("duration_sum") or 0)
-        timed_calls += int(row.get("timed_calls") or 0)
-        for user_id in row.get("active_users") or []:
-            if user_id:
-                active_users.add(str(user_id))
-        row_last = row.get("last_called_at")
-        if row_last and (last_called_at is None or row_last > last_called_at):
-            last_called_at = row_last
-
-    active_dept_count = 0
-    if active_users:
-        active_depts = await db[USER_ORG_REL_COLLECTION].distinct("org_id", {"main_id": main_id, "user_id": {"$in": list(active_users)}})
-        active_dept_count = len([item for item in active_depts if str(item or "").strip()])
-
-    avg_duration = int(duration_sum / timed_calls) if timed_calls else 0
+async def compute_metrics(db: Any, main_id: str, days: int = 1) -> dict[str, Any]:
+    """Keep the original 24-hour response contract on the shared snapshot."""
+    summary = (await query_usage_window(db, main_id, 1, snapshot_days=days))["summary"]
     return {
-        "calls24h": total_calls,
-        "tokens24h": total_tokens,
-        "costs24hByCurrency": serialize_costs(costs),
-        "pricedCalls24hByCurrency": priced_calls,
-        "unpricedCalls24h": unpriced_calls,
-        "activeUsers24h": len(active_users),
-        "activeDepartments24h": active_dept_count,
-        "failedCalls24h": failed_calls,
-        "successRate24h": round(((total_calls - failed_calls) / total_calls) * 100, 2) if total_calls else None,
-        "avgDurationMs24h": avg_duration,
-        "lastCalledAt": _fmt_time(last_called_at),
+        "calls24h": summary["calls"],
+        "tokens24h": summary["totalTokens"],
+        "costs24hByCurrency": summary["costsByCurrency"],
+        "pricedCalls24hByCurrency": summary["pricedCallsByCurrency"],
+        "unpricedCalls24h": summary["unpricedCalls"],
+        "activeUsers24h": summary["activeUsers"],
+        "activeDepartments24h": summary["activeDepartments"],
+        "failedCalls24h": summary["failedCalls"],
+        "successRate24h": summary["successRate"],
+        "avgDurationMs24h": summary["avgDurationMs"],
+        "lastCalledAt": summary["lastCalledAt"],
     }
 
 
-async def _usage_metrics(db: Any, main_id: str):
+async def _usage_metrics(db: Any, main_id: str, days: int):
     from app.product.extensions import get_admin_product_extension
 
     reader = get_admin_product_extension().dashboard_metrics_reader
     metrics = await reader(db, main_id) if reader else None
     if metrics is None:
-        metrics = await compute_metrics(db, main_id)
+        metrics = await compute_metrics(db, main_id, days)
     usage_coll = db[TOKEN_USAGE_COLLECTION]
     recent_rows = (
-        await usage_coll.find({"main_id": main_id})
+        await usage_coll.find({"main_id": main_id}, {
+            field: 1 for field in (
+                "created_at", "start_time", "end_time", "request_id", "user_id", "session_id",
+                "model_name", "status", "total_tokens", "intent", "request_title_zh", "request_title_en",
+            )
+        }).max_time_ms(3000)
         .sort([("created_at", -1), ("end_time", -1)])
         .limit(8)
         .to_list(length=8)
@@ -246,16 +169,16 @@ async def _assets(db: Any, main_id: str) -> dict[str, Any]:
     users_disabled = await db[USER_COLLECTION].count_documents({"main_id": main_id, "status": "disabled"})
     departments_total = await db[DEPARTMENT_COLLECTION].count_documents({"main_id": main_id})
 
-    model_rows = await db[INSTANCE_COLLECTION].find({"main_id": main_id}).to_list(length=1000)
+    model_rows = await db[INSTANCE_COLLECTION].find({"main_id": main_id}, {"status": 1, "capabilities": 1, "health_status": 1}).max_time_ms(3000).to_list(length=None)
     active_models = [row for row in model_rows if row.get("status") == "active"]
     failed_models = [row for row in model_rows if row.get("health_status") == "failed"]
 
-    skill_rows = await db[SKILL_COLLECTION].find({"main_id": main_id}).to_list(length=2000)
+    skill_rows = await db[SKILL_COLLECTION].find({"main_id": main_id}, {"type": 1, "enabled": 1}).max_time_ms(3000).to_list(length=None)
     enabled_skills = [row for row in skill_rows if row.get("enabled", True)]
     workflow_skills = [row for row in skill_rows if row.get("type") == "workflow"]
     writing_skills = [row for row in skill_rows if row.get("type") == "writing_style"]
 
-    tool_rows = await db[TOOL_COLLECTION].find({"main_id": main_id}).to_list(length=2000)
+    tool_rows = await db[TOOL_COLLECTION].find({"main_id": main_id}, {"type": 1, "status": 1, "last_test_status": 1}).max_time_ms(3000).to_list(length=None)
     active_tools = [row for row in tool_rows if row.get("status") == "active"]
     failed_tools = [row for row in tool_rows if row.get("last_test_status") == "failed"]
     untested_tools = [row for row in tool_rows if row.get("last_test_status") in (None, "", "untested")]
@@ -270,6 +193,7 @@ async def _assets(db: Any, main_id: str) -> dict[str, Any]:
         "models": {
             "total": len(model_rows),
             "active": len(active_models),
+            "activeChat": sum(bool({"chat", "text"}.intersection(row.get("capabilities") or ["chat"])) for row in active_models),
             "failedHealth": len(failed_models),
         },
         "skills": {
@@ -310,22 +234,38 @@ def _todos(metrics: dict[str, Any], assets: dict[str, Any]) -> list[dict[str, st
 
 
 @router.get("/overview", dependencies=[Depends(report_slot)])
-async def overview(current_user: dict = Depends(get_current_admin_user), accept_language: str | None = Header(default=None)) -> dict[str, Any]:
+async def overview(
+    days: int = Query(default=1, ge=1, le=365),
+    current_user: dict = Depends(get_current_admin_user),
+    accept_language: str | None = Header(default=None),
+) -> dict[str, Any]:
     main_id = str(current_user.get("main_id") or "default")
     db = get_db()
+    access = permissions(current_user)
     billing = await _billing(db, main_id, current_user)
-    metrics, recent_activity = await _usage_metrics(db, main_id)
-    assets = await _assets(db, main_id)
+    metrics, recent_activity = await cached_compute(
+        f"dash_base:{days > 7}:{main_id}",
+        30.0,
+        lambda: _usage_metrics(db, main_id, 30 if days > 7 else 7),
+    )
+    assets = await cached_compute(
+        f"dash_assets:{main_id}",
+        30.0,
+        lambda: _assets(db, main_id),
+    )
+    insights = await build_dashboard_insights(db, main_id, days, assets, accept_language, show_cost=access["cost"])
     todos = localize_dashboard_todos(_todos(metrics, assets), metrics, assets, accept_language)
-    status_text = "critical" if any(item["level"] == "error" for item in todos) else "warning" if todos else "healthy"
+    counts = insights["alertCounts"]
+    status_text = "critical" if counts["critical"] else "warning" if counts["warning"] else "healthy"
     return {
         "billing": billing,
         "health": {
             "status": status_text,
             "warnings": [item["title"] for item in todos],
         },
-        "metrics": metrics,
+        "metrics": visible_summary(metrics, access),
         "assets": assets,
         "todos": todos,
-        "recentActivity": recent_activity,
+        "recentActivity": recent_activity if access["calls"] else [],
+        "insights": insights,
     }

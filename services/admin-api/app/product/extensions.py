@@ -29,6 +29,7 @@ class AdminProductExtension:
     resource_created: Sequence[Callable[[str, str, str], Any]] = field(default_factory=tuple)
     dashboard_metrics_reader: Callable[..., Any] | None = None
     token_report_reader: Callable[..., Any] | None = None
+    capability_analytics_reader: Callable[..., Any] | None = None
     resource_deleted: Sequence[Callable[[str, str, str], Any]] = field(default_factory=tuple)
 
 

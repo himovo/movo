@@ -5,26 +5,29 @@
       :collapsed="collapsed"
       collapse-mode="width"
       :collapsed-width="64"
-      :width="180"
+      :width="212"
       class="shell-sider"
-      content-style="padding: 16px 8px 14px;"
+      content-style="padding: 14px 10px 56px;"
       style="backdrop-filter: blur(16px);"
     >
       <div class="brand-block" :class="{ compact: collapsed }">
         <img class="brand-logo" :src="movoLogo" alt="MOVO" />
         <span v-if="!collapsed" class="brand-name">MOVO</span>
       </div>
-      <n-menu
-        :collapsed="collapsed"
-        :collapsed-width="48"
-        :collapsed-icon-size="18"
-        :indent="16"
-        :options="menuOptions"
-        :expanded-keys="expandedKeys"
-        :value="selectedKey"
-        @update:value="handleUpdate"
-        @update:expanded-keys="handleExpandedKeysUpdate"
-      />
+      <div class="sider-menu-scroll">
+        <n-menu
+          :collapsed="collapsed"
+          :collapsed-width="48"
+          :collapsed-icon-size="18"
+          :indent="16"
+          :root-indent="12"
+          :options="menuOptions"
+          :expanded-keys="expandedKeys"
+          :value="selectedKey"
+          @update:value="handleUpdate"
+          @update:expanded-keys="handleExpandedKeysUpdate"
+        />
+      </div>
       <div class="sider-footer">
         <n-button tertiary circle @click="toggleSidebar">
           {{ collapsed ? '»' : '«' }}
@@ -350,8 +353,47 @@ html.dark .brand-name {
   padding: 0;
 }
 
+.sider-menu-scroll {
+  max-height: calc(100vh - 134px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.sider-menu-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 :deep(.n-menu-item-content-header) {
-  font-size: 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+:deep(.n-menu:not(.n-menu--collapsed) .n-menu-item--child) {
+  height: 36px;
+  margin-top: 2px;
+}
+
+:deep(.n-menu:not(.n-menu--collapsed) .n-menu-item--child .n-menu-item-content) {
+  padding-left: 24px !important;
+  border-radius: 8px;
+}
+
+:deep(.n-menu:not(.n-menu--collapsed) .n-menu-item--child .n-menu-item-content__icon) {
+  margin-right: 7px !important;
+}
+
+:deep(.n-menu:not(.n-menu--collapsed) .n-menu-item--child .menu-symbol svg) {
+  width: 16px;
+  height: 16px;
+}
+
+:deep(.n-menu:not(.n-menu--collapsed) .n-menu-item--child .n-menu-item-content-header) {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+:deep(.n-menu:not(.n-menu--collapsed) .n-menu-item--child .n-menu-item-content--selected .n-menu-item-content-header) {
+  font-weight: 600;
 }
 
 :deep(.menu-symbol) {
@@ -370,11 +412,7 @@ html.dark .brand-name {
 }
 
 :deep(.n-menu:not(.n-menu--collapsed) .n-menu-item-content) {
-  padding-right: 12px !important;
-}
-
-:deep(.n-menu:not(.n-menu--collapsed) .n-menu-item--child .n-menu-item-content) {
-  padding-left: 16px !important;
+  padding-right: 10px !important;
 }
 
 :deep(.n-menu.n-menu--collapsed .n-menu-item-content__icon) {

@@ -77,6 +77,8 @@ async def request_logging_middleware(request, call_next):
             "http_request_id": http_request_id,
             "method": request.method,
             "path": request.url.path,
+            "user_agent": (request.headers.get("user-agent") or "")[:512],
+            "client_hint": (request.headers.get("x-movo-client") or "")[:64],
         }
     )
     logger.info(

@@ -5,6 +5,12 @@ export interface AdminProductMenuGroup {
   key: string
   label: string
   icon?: Component
+  order?: number
+}
+
+export interface AdminProductMenuRouteOverride {
+  menuGroup?: string
+  menuOrder?: number
 }
 
 export interface AdminProductSettingsLink {
@@ -60,6 +66,8 @@ export interface AdminProductUiExtension {
   productEditionTagType?: 'default' | 'error' | 'info' | 'success' | 'warning'
   dashboardEditionBadge?: Component
   dashboardBillingActions?: Component
+  dashboardSixthKpi?: Component
+  dashboardTodoPanel?: Component
   headerActions?: Component
   knowledgeDirectoryPermissions?: Component
   knowledgeDocumentVersions?: Component
@@ -85,6 +93,7 @@ export interface AdminProductUiExtension {
   inviteAccessPolicy?: InviteAccessPolicyUiExtension
   userLoginAccessPolicy?: UserLoginAccessPolicyUiExtension
   menuGroups?: AdminProductMenuGroup[]
+  menuRouteOverrides?: Record<string, AdminProductMenuRouteOverride>
   routes?: RouteRecordRaw[]
   settingsLinks?: AdminProductSettingsLink[]
 }

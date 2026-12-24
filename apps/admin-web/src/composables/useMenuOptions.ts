@@ -5,108 +5,149 @@ import { computed, h, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { OrganizationUsersIcon } from '@/icons/OrganizationUsersIcon';
 import { KnowledgeDocumentsIcon } from '@/icons/KnowledgeDocumentsIcon';
-import { SystemAuditIcon } from '@/icons/SystemAuditIcon';
-import { ServerOutline, ShieldCheckmarkOutline } from '@vicons/ionicons5';
+import { CapabilityStatsIcon } from '@/icons/CapabilityStatsIcon';
+import { LayersOutline, LinkOutline, ServerOutline } from '@vicons/ionicons5';
 import { appRoutes } from '@/router/routes';
 import { useLocale, translateSourceText } from '@/composables/i18n';
 import adminProductUiExtension from '@movo-admin-product-extension';
 import { useAuthStore } from '@/stores/auth';
+import type { AdminProductMenuGroup } from '@/product/contracts';
 
-const builtInGroups = [{
-  key: 'knowledge',
-  label: 'wiki.knowledgeDocuments',
-  icon: KnowledgeDocumentsIcon,
-}, {
-  key: 'organizations',
-  label: 'legacy.organizations_users',
-  icon: OrganizationUsersIcon,
-}, {
-  key: 'governance',
-  label: 'connectors.groupTitle',
-  icon: ShieldCheckmarkOutline,
-}, {
-  key: 'operations',
-  label: 'operations.title',
-  icon: ServerOutline,
-}];
+const builtInGroups: AdminProductMenuGroup[] = [
+  { key: 'capabilities', label: 'nav.group.capabilities', icon: LayersOutline, order: 20 },
+  { key: 'knowledge', label: 'nav.group.knowledge', icon: KnowledgeDocumentsIcon, order: 30 },
+  { key: 'analytics', label: 'nav.group.analytics', icon: CapabilityStatsIcon, order: 40 },
+  { key: 'organizations', label: 'legacy.organizations_users', icon: OrganizationUsersIcon, order: 50 },
+  { key: 'integrations', label: 'nav.group.integrations', icon: LinkOutline, order: 60 },
+  { key: 'operations', label: 'nav.group.operations', icon: ServerOutline, order: 80 },
+];
+
+interface ResolvedRouteEntry {
+  path: string;
+  title: string;
+  icon: unknown;
+  groupKey: string;
+  order: number;
+}
+
+interface BuiltMenuState {
+  options: MenuOption[];
+  routeToGroupKey: Map<string, string>;
+}
 
 function renderMenuIcon(icon: unknown) {
   if (typeof icon === 'string') {
-    return h(
-      'span',
-      {
-        class: 'menu-symbol',
-        'aria-hidden': 'true',
-      },
-      icon,
-    );
+    return h('span', { class: 'menu-symbol', 'aria-hidden': 'true' }, icon);
   }
-
   if (icon) {
-    return h(
-      NIcon,
-      {
-        class: 'menu-symbol',
-      },
-      {
-        default: () => h(icon as any),
-      },
-    );
+    return h(NIcon, { class: 'menu-symbol' }, { default: () => h(icon as any) });
   }
-
   return null;
 }
 
-function buildOptions() {
+function resolveActiveMenuPath(path: string): string {
+  if (path.startsWith('/settings/')) return '/settings';
+  if (path.startsWith('/skills/')) return '/skills';
+  if (path.startsWith('/tools/')) return '/tools';
+  if (path.startsWith('/knowledge/documents/')) return '/knowledge/documents';
+  if (path.startsWith('/automation/')) return '/automation';
+  return path;
+}
+
+function buildMenuState(): BuiltMenuState {
   const canOperate = useAuthStore().profile?.groupCode === 'system_admin';
   const root = appRoutes.find((route) => route.path === '/');
   const children = (root?.children ?? []) as RouteRecordRaw[];
-  const visibleRoutes = children.filter((route: RouteRecordRaw) => !route.meta?.hideInMenu && route.path && (!route.meta?.systemOperatorOnly || canOperate));
-  const options: MenuOption[] = [];
-  const groups = [...builtInGroups, ...(adminProductUiExtension.menuGroups ?? [])];
-  const groupOptions = new Map<string, MenuOption>();
+  const overrides = adminProductUiExtension.menuRouteOverrides ?? {};
 
-  const ensureGroup = (key: string) => {
-    const existing = groupOptions.get(key);
-    if (existing) return existing;
-    const definition = groups.find((item) => item.key === key);
-    if (!definition) return null;
-    const option: MenuOption = {
-      key: `/${key}-group`,
-      label: translateSourceText(definition.label),
-      icon: () => renderMenuIcon(definition.icon),
-      children: [],
-    };
-    groupOptions.set(key, option);
-    return option;
-  };
+  const visibleRoutes: ResolvedRouteEntry[] = children
+    .filter((route) => !route.meta?.hideInMenu && route.path && (!route.meta?.systemOperatorOnly || canOperate))
+    .map((route, idx) => {
+      const path = route.path as string;
+      const ov = overrides[path];
+      const rawGroup = ov?.menuGroup ?? (typeof route.meta?.menuGroup === 'string' ? route.meta.menuGroup : '');
+      const rawOrder = ov?.menuOrder ?? (typeof route.meta?.menuOrder === 'number' ? route.meta.menuOrder : 100 + idx);
+      return {
+        path,
+        title: translateSourceText((route.meta?.title as string) || path),
+        icon: route.meta?.icon,
+        groupKey: rawGroup,
+        order: rawOrder,
+      };
+    });
 
-  for (const route of visibleRoutes) {
-    const routePath = route.path as string;
-    const menuGroup = typeof route.meta?.menuGroup === 'string' ? route.meta.menuGroup : '';
-    if (menuGroup) {
-      const group = ensureGroup(menuGroup);
-      if (!group) continue;
-      if (!options.includes(group)) options.push(group);
-      const childrenOptions = ((group?.children as MenuOption[] | undefined) || []);
-      childrenOptions.push({
-        key: routePath,
-        label: translateSourceText(route.meta?.title as string),
-        icon: () => renderMenuIcon(route.meta?.icon),
-      });
-      if (group) {
-        group.children = childrenOptions;
-      }
+  const groupDefs = [...builtInGroups, ...(adminProductUiExtension.menuGroups ?? [])];
+  const groupDefMap = new Map<string, AdminProductMenuGroup>();
+  for (const g of groupDefs) {
+    groupDefMap.set(g.key, g);
+  }
+
+  const bucketed = new Map<string, ResolvedRouteEntry[]>();
+  const standalone: Array<{ order: number; option: MenuOption }> = [];
+
+  for (const item of visibleRoutes) {
+    if (item.groupKey && groupDefMap.has(item.groupKey)) {
+      const list = bucketed.get(item.groupKey) ?? [];
+      list.push(item);
+      bucketed.set(item.groupKey, list);
       continue;
     }
-    options.push({
-      key: routePath,
-      label: translateSourceText(route.meta?.title as string),
-      icon: () => renderMenuIcon(route.meta?.icon),
+    standalone.push({
+      order: item.order,
+      option: {
+        key: item.path,
+        label: item.title,
+        icon: () => renderMenuIcon(item.icon),
+      },
     });
   }
 
-  return options;
+  const topEntries: Array<{ order: number; option: MenuOption }> = [...standalone];
+  const routeToGroupKey = new Map<string, string>();
+
+  for (const [gKey, items] of bucketed.entries()) {
+    if (!items.length) continue;
+    items.sort((a, b) => a.order - b.order);
+    const def = groupDefMap.get(gKey)!;
+    const gOrder = typeof def.order === 'number' ? def.order : 75;
+
+    if (items.length === 1) {
+      const single = items[0];
+      topEntries.push({
+        order: gOrder,
+        option: {
+          key: single.path,
+          label: single.title,
+          icon: () => renderMenuIcon(single.icon || def.icon),
+        },
+      });
+      continue;
+    }
+
+    const menuGroupKey = `/${gKey}-group`;
+    for (const child of items) {
+      routeToGroupKey.set(child.path, menuGroupKey);
+    }
+    topEntries.push({
+      order: gOrder,
+      option: {
+        key: menuGroupKey,
+        label: translateSourceText(def.label),
+        icon: () => renderMenuIcon(def.icon),
+        children: items.map((child) => ({
+          key: child.path,
+          label: child.title,
+          icon: () => renderMenuIcon(child.icon),
+        })),
+      },
+    });
+  }
+
+  topEntries.sort((a, b) => a.order - b.order);
+  return {
+    options: topEntries.map((entry) => entry.option),
+    routeToGroupKey,
+  };
 }
 
 export function useMenuOptions() {
@@ -114,32 +155,29 @@ export function useMenuOptions() {
   const router = useRouter();
   const { locale } = useLocale();
 
-  const menuOptions = computed(() => {
+  const builtState = computed(() => {
     // eslint-disable-next-line no-unused-expressions
-    locale.value; // Explicitly depend on locale reactive state
-    return buildOptions();
+    locale.value;
+    return buildMenuState();
   });
 
-  const routeGroupKey = () => {
-    const group = route.meta?.menuGroup;
-    return typeof group === 'string' && group ? `/${group}-group` : '';
-  };
-  const initialGroupKey = routeGroupKey();
-  const expandedKeys = ref<string[]>(initialGroupKey ? [initialGroupKey] : []);
+  const selectedKey = computed(() => resolveActiveMenuPath(route.path));
+  const expandedKeys = ref<string[]>([]);
 
   watch(
-    () => route.path,
-    (path) => {
-      const groupKey = routeGroupKey();
+    [selectedKey, builtState],
+    ([activePath, state]) => {
+      const groupKey = state.routeToGroupKey.get(activePath);
       if (groupKey && !expandedKeys.value.includes(groupKey)) {
         expandedKeys.value = [...expandedKeys.value, groupKey];
       }
     },
+    { immediate: true },
   );
 
   return {
-    menuOptions,
-    selectedKey: computed(() => route.path),
+    menuOptions: computed(() => builtState.value.options),
+    selectedKey,
     expandedKeys,
     handleUpdate: (key: string) => {
       router.push(key);

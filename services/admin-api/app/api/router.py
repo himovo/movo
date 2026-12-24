@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.routes import analytics, auth, connectors, dashboard, deployment_status, directory, directory_import, directory_scope, dsh_plugins, external_search, invite_history, invite_members, knowledge_directories, knowledge_documents, knowledge_settings, knowledge_source_settings, models, offline_packages, organizations, page_collection, personal_knowledge_internal, position_roles, presentation_settings, sandbox_images, sandbox_settings, setup, shortcut_settings, skill_lifecycle, skill_preparation_records, skills, system, system_audit, tools, traffic_allocations, topic_admission
+from app.api.routes import capability_analytics
 from app.api.routes import knowledge_rebuild
 from app.api.routes import knowledge_wiki
 from app.api.routes import knowledge_usage
@@ -36,6 +37,7 @@ api_router.include_router(knowledge_settings.router, prefix="/settings/knowledge
 api_router.include_router(knowledge_source_settings.router, prefix="/settings/knowledge", tags=["knowledge-source-settings"])
 api_router.include_router(personal_knowledge_internal.router, prefix="/internal/personal-knowledge", tags=["personal-knowledge-internal"])
 api_router.include_router(analytics.router, prefix="/analytics", tags=["analytics"])
+api_router.include_router(capability_analytics.router, prefix="/analytics", tags=["analytics"])
 api_router.include_router(traffic_allocations.router, prefix="/traffic-allocations", tags=["traffic-allocations"])
 api_router.include_router(skills.router, prefix="/skills", tags=["skills"])
 api_router.include_router(skill_preparation_records.router, prefix="/skills", tags=["skills"])
