@@ -1,9 +1,7 @@
 import type { RouteRecordRaw } from 'vue-router';
 import { AccountGroupsIcon } from '@/icons/AccountGroupsIcon';
-import { DashboardBarsIcon } from '@/icons/DashboardBarsIcon';
 import { ModelsCenterIcon } from '@/icons/ModelsCenterIcon';
 import { KnowledgeDocumentsIcon } from '@/icons/KnowledgeDocumentsIcon';
-import { CapabilityStatsIcon } from '@/icons/CapabilityStatsIcon';
 import { TokenStatsIcon } from '@/icons/TokenStatsIcon';
 import { TrafficAllocationIcon } from '@/icons/TrafficAllocationIcon';
 import { UserManagementIcon } from '@/icons/UserManagementIcon';
@@ -13,7 +11,7 @@ import { DshPluginsIcon } from '@/icons/DshPluginsIcon';
 import { SettingsIcon } from '@/icons/SettingsIcon';
 import { PositionRolesIcon } from '@/icons/PositionRolesIcon';
 import { SystemAuditIcon } from '@/icons/SystemAuditIcon';
-import { ArchiveOutline, BookOutline, GitNetworkOutline, LinkOutline, PulseOutline } from '@vicons/ionicons5';
+import { ArchiveOutline, BookOutline, GitNetworkOutline, HomeOutline, LinkOutline, PulseOutline, SpeedometerOutline } from '@vicons/ionicons5';
 import adminProductUiExtension from '@movo-admin-product-extension';
 
 const productRoutes = adminProductUiExtension.routes ?? [];
@@ -60,7 +58,7 @@ export const appRoutes: RouteRecordRaw[] = [
         path: '/dashboard',
         name: 'Dashboard',
         component: () => import('@/views/dashboard/DashboardPage.vue'),
-        meta: { title: 'legacy.dashboard', icon: DashboardBarsIcon, menuOrder: 10 },
+        meta: { title: 'legacy.dashboard', icon: HomeOutline, menuOrder: 10 },
       },
       {
         path: '/profile',
@@ -138,7 +136,7 @@ export const appRoutes: RouteRecordRaw[] = [
         path: '/capability-stats',
         name: 'CapabilityStats',
         component: () => import('@/views/capability-stats/CapabilityStatsPage.vue'),
-        meta: { title: 'capStats.menuTitle', icon: CapabilityStatsIcon, menuGroup: 'analytics', menuOrder: 10 },
+        meta: { title: 'capStats.menuTitle', icon: SpeedometerOutline, menuGroup: 'analytics', menuOrder: 10 },
       },
       {
         path: '/token-stats',

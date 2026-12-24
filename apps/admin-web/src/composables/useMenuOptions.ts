@@ -5,8 +5,7 @@ import { computed, h, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { OrganizationUsersIcon } from '@/icons/OrganizationUsersIcon';
 import { KnowledgeDocumentsIcon } from '@/icons/KnowledgeDocumentsIcon';
-import { CapabilityStatsIcon } from '@/icons/CapabilityStatsIcon';
-import { LayersOutline, LinkOutline, ServerOutline } from '@vicons/ionicons5';
+import { Analytics, LinkOutline, ServerOutline, SparklesOutline } from '@vicons/ionicons5';
 import { appRoutes } from '@/router/routes';
 import { useLocale, translateSourceText } from '@/composables/i18n';
 import adminProductUiExtension from '@movo-admin-product-extension';
@@ -14,9 +13,9 @@ import { useAuthStore } from '@/stores/auth';
 import type { AdminProductMenuGroup } from '@/product/contracts';
 
 const builtInGroups: AdminProductMenuGroup[] = [
-  { key: 'capabilities', label: 'nav.group.capabilities', icon: LayersOutline, order: 20 },
+  { key: 'capabilities', label: 'nav.group.capabilities', icon: SparklesOutline, order: 20 },
   { key: 'knowledge', label: 'nav.group.knowledge', icon: KnowledgeDocumentsIcon, order: 30 },
-  { key: 'analytics', label: 'nav.group.analytics', icon: CapabilityStatsIcon, order: 40 },
+  { key: 'analytics', label: 'nav.group.analytics', icon: Analytics, order: 40 },
   { key: 'organizations', label: 'legacy.organizations_users', icon: OrganizationUsersIcon, order: 50 },
   { key: 'integrations', label: 'nav.group.integrations', icon: LinkOutline, order: 60 },
   { key: 'operations', label: 'nav.group.operations', icon: ServerOutline, order: 80 },
