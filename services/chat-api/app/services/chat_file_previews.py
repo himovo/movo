@@ -74,8 +74,10 @@ def _artifact_from_event(event: Any, object_path: str) -> dict[str, Any] | None:
 
 def preview_kind(filename: str, object_path: str) -> str:
     suffix = Path(filename).suffix.lower()
-    if suffix not in OFFICE_SUFFIXES | TEXT_SUFFIXES | HTML_SUFFIXES | CODE_SUFFIXES | {".pdf"}:
+    if suffix not in OFFICE_SUFFIXES | TEXT_SUFFIXES | HTML_SUFFIXES | CODE_SUFFIXES | {".pdf", ".svg"}:
         suffix = Path(object_path).suffix.lower()
+    if suffix == ".svg":
+        return "svg"
     if suffix == ".pdf":
         return "pdf"
     if suffix in OFFICE_SUFFIXES:

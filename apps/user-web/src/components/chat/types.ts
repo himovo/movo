@@ -12,7 +12,7 @@ export interface DocumentInfo {
   local_only?: boolean
   image_model_id?: string
   id?: string
-  type: 'pdf' | 'doc' | 'docx' | 'xls' | 'xlsx' | 'xlsm' | 'ppt' | 'pptx' | 'md' | 'txt' | 'csv' | 'tsv' | 'html' | 'presentation_preview_bundle' | 'generic'
+  type: 'pdf' | 'doc' | 'docx' | 'xls' | 'xlsx' | 'xlsm' | 'ppt' | 'pptx' | 'md' | 'txt' | 'csv' | 'tsv' | 'svg' | 'html' | 'presentation_preview_bundle' | 'generic'
   url: string
   relative_path?: string
   filename?: string

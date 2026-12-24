@@ -6,6 +6,7 @@ import { resolveArtifactIcon } from '../../registries'
 import PdfDocumentViewer from '../knowledge/PdfDocumentViewer.vue'
 import FilePreviewControls from './FilePreviewControls.vue'
 import MarkdownFilePreview from './MarkdownFilePreview.vue'
+import SvgFilePreview from './SvgFilePreview.vue'
 import HtmlFilePreview from './HtmlFilePreview.vue'
 import CodeFilePreview from './CodeFilePreview.vue'
 import DesktopToolTabBar from '../desktop/DesktopToolTabBar.vue'
@@ -60,7 +61,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <img :src="resolveArtifactIcon(document.type)" alt="" class="h-5 w-5 shrink-0 object-contain" />
           <span class="min-w-0 flex-1 truncate text-sm font-medium text-slate-800" :title="document.title || document.filename || state?.filename">{{ document.title || document.filename || state?.filename }}</span>
           <div ref="pdfToolbarTarget" class="shrink-0" />
-          <div v-if="(state?.kind === 'html' || state?.kind === 'markdown') && state.status === 'ready'" class="html-modes flex shrink-0 rounded-lg p-0.5 text-xs">
+          <div v-if="(state?.kind === 'svg' || state?.kind === 'html' || state?.kind === 'markdown') && state.status === 'ready'" class="html-modes flex shrink-0 rounded-lg p-0.5 text-xs">
             <button type="button" :aria-pressed="!source" @click="source = false">{{ t('chat.filePreview.preview') }}</button>
             <button type="button" :aria-pressed="source" @click="source = true">{{ t('chat.filePreview.source') }}</button>
           </div>
@@ -73,7 +74,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </button>
         </header>
         <div class="min-h-0 flex-1 overflow-auto bg-slate-50">
-          <div class="h-full" :style="{ zoom: usesPdfViewer ? 1 : zoom }">
+          <div class="h-full" :style="{ zoom: usesPdfViewer || (state?.kind === 'svg' && !source) ? 1 : zoom }">
           <PdfDocumentViewer
             v-if="state?.status === 'ready' && state.url && (state.kind === 'pdf' || state.kind === 'office')"
             class="h-full"
@@ -84,6 +85,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           />
           <pre v-else-if="state?.status === 'ready' && state.kind === 'text'" class="whitespace-pre-wrap break-words p-5 text-sm text-slate-800">{{ text }}</pre>
           <img v-else-if="state?.status === 'ready' && state.kind === 'image'" :src="text" :alt="state.filename" class="mx-auto max-w-full" />
+          <SvgFilePreview v-else-if="state?.status === 'ready' && state.kind === 'svg' && !source" :text="text" :filename="state.filename" :zoom="zoom" />
+          <pre v-else-if="state?.status === 'ready' && state.kind === 'svg'" class="whitespace-pre-wrap break-words bg-white p-5 text-sm text-slate-800">{{ text }}</pre>
           <MarkdownFilePreview v-else-if="state?.status === 'ready' && state.kind === 'markdown' && !source" :text="text" />
           <CodeFilePreview v-else-if="state?.status === 'ready' && state.kind === 'markdown'" :content="text" :filename="state.filename" />
           <CodeFilePreview v-else-if="state?.status === 'ready' && state.kind === 'code'" :content="text" :filename="state.filename" />

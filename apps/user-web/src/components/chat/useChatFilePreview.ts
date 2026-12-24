@@ -62,11 +62,11 @@ export function useChatFilePreview(getSessionId: () => string | undefined, getUs
           state.value = { kind: 'pdf', status: 'ready', filename: draft.file.name, url: localUrl }
           return
         }
-        if (['.txt', '.md', '.csv', '.tsv'].some(ext => name.endsWith(ext))) {
+        if (name.endsWith('.svg') || ['.txt', '.md', '.csv', '.tsv'].some(ext => name.endsWith(ext))) {
           if (draft.file.size > 5 * 1024 * 1024) throw new Error('Text preview is too large')
           text.value = await draft.file.text()
           if (current !== generation) return
-          state.value = { kind: 'text', status: 'ready', filename: draft.file.name }
+          state.value = { kind: name.endsWith('.svg') ? 'svg' : 'text', status: 'ready', filename: draft.file.name }
           return
         }
         if (localOnly()) {
@@ -87,7 +87,7 @@ export function useChatFilePreview(getSessionId: () => string | undefined, getUs
       }
       const result = await prepareChatFilePreview(sessionId!, selected.object_path!, retry)
       if (current !== generation) return
-      if (result.status === 'ready' && (result.kind === 'text' || result.kind === 'code' || (result.kind === 'html' && !result.render_url)) && result.url) {
+      if (result.status === 'ready' && (result.kind === 'text' || result.kind === 'code' || result.kind === 'svg' || (result.kind === 'html' && !result.render_url)) && result.url) {
         const content = await fetchChatFilePreviewText(result.url)
         if (current !== generation) return
         text.value = content

@@ -65,3 +65,22 @@ test('generated PDF, Word, and Excel open the file preview without an edit actio
   }
   assert.deepEqual(calls, Array(12).fill('file-preview'))
 })
+
+test('SVG files open in the preview panel and keep their original download action', () => {
+  const calls: string[] = []
+  const actions = useChatArtifactActions({
+    downloadDocument: doc => calls.push('download:' + doc.filename),
+    openDocumentEditor: () => assert.fail(),
+    openPresentationEditor: () => assert.fail(),
+    confirmPresentationPreview: () => assert.fail(),
+    openHtmlPreview: () => assert.fail(),
+    openFilePreview: doc => calls.push('preview:' + doc.type),
+  })
+  for (const location of [{ object_path: 'user/chart.SVG' }, { local_artifact_id: '2:0', local_session_id: 'local' }]) {
+    const artifact = { id: 'chart', ts: 1, filename: 'chart.SVG', ...location }
+    assert.deepEqual(actionsFor(artifact), ['preview', 'download'])
+    actions.onArtifactOpen(artifact, message, 0)
+    actions.onArtifactDownload(artifact)
+  }
+  assert.deepEqual(calls, ['preview:svg', 'download:chart.SVG', 'preview:svg', 'download:chart.SVG'])
+})

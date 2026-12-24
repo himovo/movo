@@ -58,6 +58,7 @@ registerArtifact('md',   { icon: ICON_MD,   labelKey: 'artifact.md',   actions: 
 registerArtifact('txt',  { icon: ICON_MD,   labelKey: 'artifact.generic', actions: ['preview', 'download'] })
 registerArtifact('csv',  { icon: ICON_XLSX, labelKey: 'artifact.generic', actions: ['preview', 'download'] })
 registerArtifact('tsv',  { icon: ICON_XLSX, labelKey: 'artifact.generic', actions: ['preview', 'download'] })
+registerArtifact('svg', { icon: ICON_GENERIC, labelKey: 'artifact.generic', actions: ['preview', 'download'] })
 registerArtifact('html', { icon: ICON_HTML, labelKey: 'artifact.html', actions: ['preview', 'download'] })
 registerArtifact('email_draft',
                           { icon: ICON_GENERIC, labelKey: 'artifact.email', actions: ['edit'] })

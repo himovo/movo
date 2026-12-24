@@ -14,7 +14,7 @@ export interface ArtifactIdentity {
 }
 
 const SUPPORTED_KINDS = new Set([
-  'png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'image',
+  'png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'image', 'svg',
   'pdf', 'doc', 'docx', 'xls', 'xlsx', 'xlsm', 'ppt', 'pptx', 'md', 'html',
   'presentation_preview_bundle', 'email_draft', 'code_diff',
 ])
@@ -27,7 +27,7 @@ const SEMANTIC_KINDS = new Set([
 ])
 
 const MIME_KINDS: Record<string, string> = {
-  'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp',
+  'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp',
   'image/gif': 'gif', 'image/avif': 'avif',
   'application/pdf': 'pdf',
   'application/msword': 'doc',
@@ -52,7 +52,8 @@ function normalizedExtension(value: unknown): string {
   return dot > 0 ? basename.slice(dot + 1).toLowerCase() : ''
 }
 
-export function presentedTextKind(filename: string): 'html' | 'code' {
+export function presentedTextKind(filename: string): 'html' | 'code' | 'svg' {
+  if (normalizedExtension(filename) === 'svg') return 'svg'
   return /\.html?$/i.test(filename) ? 'html' : 'code'
 }
 

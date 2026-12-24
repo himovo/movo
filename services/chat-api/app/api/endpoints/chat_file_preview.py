@@ -109,6 +109,8 @@ async def _serve_content(document: dict, tenant_id: str, object_path: str, reque
     if kind in {"text", "code"}:
         suffix = Path(filename).suffix.lower()
         return _text_content(object_path, suffix if suffix in TEXT_SUFFIXES | CODE_SUFFIXES else Path(object_path).suffix.lower())
+    if kind == "svg":
+        return _text_content(object_path, ".svg")
     if kind == "html":
         return _text_content(object_path, ".html")
     if kind == "office":
@@ -162,7 +164,7 @@ def _oss_pdf_content(storage: ObjectStorageClient, object_path: str, range_heade
 
 
 def _text_content(object_path: str, suffix: str):
-    if suffix not in TEXT_SUFFIXES | HTML_SUFFIXES | CODE_SUFFIXES:
+    if suffix not in TEXT_SUFFIXES | HTML_SUFFIXES | CODE_SUFFIXES | {".svg"}:
         raise HTTPException(status_code=415, detail="Unsupported preview format")
     storage = ObjectStorageClient()
     if storage.storage_backend == "local":
@@ -172,7 +174,8 @@ def _text_content(object_path: str, suffix: str):
     content = storage.read_bytes(object_path)
     if len(content) > 5 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Text preview is too large")
-    return Response(content=content.decode("utf-8", errors="replace"), media_type="text/plain; charset=utf-8")
+    return Response(content=content.decode("utf-8", errors="replace"), media_type="text/plain; charset=utf-8",
+                    headers={"X-Content-Type-Options": "nosniff"})
 
 
 @router.post("/chat/file-previews/{identifier}/callback")
