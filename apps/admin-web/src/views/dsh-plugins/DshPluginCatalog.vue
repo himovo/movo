@@ -19,7 +19,7 @@
       </div>
     </div>
     <div class="list-body">
-      <n-spin :show="loading">
+      <n-spin class="admin-state-spin" :show="loading">
         <div v-if="filtered.length" class="plugin-grid">
           <article v-for="plugin in filtered" :key="plugin.id" class="plugin-card" :class="{ 'plugin-card-disabled': !plugin.enabled }">
             <div class="card-head">
@@ -45,7 +45,7 @@
             </div>
           </article>
         </div>
-        <div v-else class="empty-shell"><DshPluginsIcon class="empty-icon" /><div class="empty-title">{{ t(plugins.length ? 'dshPlugins.noMatches' : 'dshPlugins.empty') }}</div><div class="empty-desc">{{ t(plugins.length ? 'dshPlugins.adjustFilters' : 'dshPlugins.emptyHint') }}</div><n-button v-if="!plugins.length" type="primary" @click="emit('add')">{{ t('dshPlugins.add') }}</n-button></div>
+        <div v-else-if="!loading" class="empty-shell"><DshPluginsIcon class="empty-icon" /><div class="empty-title">{{ t(plugins.length ? 'dshPlugins.noMatches' : 'dshPlugins.empty') }}</div><div class="empty-desc">{{ t(plugins.length ? 'dshPlugins.adjustFilters' : 'dshPlugins.emptyHint') }}</div><n-button v-if="!plugins.length" type="primary" @click="emit('add')">{{ t('dshPlugins.add') }}</n-button></div>
       </n-spin>
     </div>
   </n-card>
@@ -83,6 +83,6 @@ const filtered = computed(() => {
 .list-card{width:calc(100% - 24px);margin:-16px 12px 0;flex:1;min-height:0;overflow:hidden;border:1px solid #e6ebf5;border-radius:8px;background:#fff;box-shadow:0 6px 20px rgba(16,38,84,.05)}
 .list-card :deep(.n-card__content){height:100%;display:flex;flex-direction:column}.filter-row{padding:0 44px 12px;margin:0 -44px 12px;border-bottom:1px solid #edf1f7}.filter-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px}.filter-left,.filter-right{flex-wrap:wrap}.keyword-input{width:360px}.status-select{width:160px}.filter-toolbar svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .list-body{flex:1;min-height:0;overflow:auto}.plugin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}.plugin-card{min-height:188px;padding:14px;border:1px solid rgba(28,45,82,.08);border-radius:8px;background:#fff;box-shadow:0 8px 18px rgba(15,31,69,.06),0 1px 2px rgba(15,31,69,.04);display:flex;flex-direction:column;gap:10px;transition:border-color .2s,box-shadow .2s,transform .2s}.plugin-card:hover{border-color:rgba(54,106,255,.36);box-shadow:0 14px 34px rgba(33,58,126,.14),0 4px 10px rgba(33,58,126,.08);transform:translateY(-2px)}.plugin-card-disabled{background:linear-gradient(180deg,#fbfcfe,#f6f8fc)}.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.card-tags{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.card-time{color:#7a8797;font-size:12px;white-space:nowrap}.card-version{color:#63816d;font-size:12px;font-weight:650}.card-title{color:#17233d;font-size:16px;font-weight:800;overflow-wrap:anywhere}.card-desc{color:#5f6f85;font-size:13px;line-height:1.55;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.card-footrow{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:10px}.card-actions{display:inline-flex;align-items:center;gap:6px}.card-scope{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:#547563;font-size:12px}.card-scope .n-icon{font-size:15px}.card-switch{display:inline-flex;align-items:center;gap:8px;padding:4px 10px;border-radius:999px;background:#f6f9ff;border:1px solid #e3ebfb;color:#4a5d7c;font-size:12px}.delete-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}.delete-btn:hover{color:#d03050}
-.empty-shell{min-height:320px;border:1px dashed #d8e2f2;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;background:linear-gradient(180deg,#fbfdff,#fff)}.empty-icon{width:36px;height:36px;color:#2d63ff}.empty-title{color:#101c3d;font-size:24px;font-weight:800}.empty-desc{color:#65748c;font-size:14px}
+.empty-shell{border:1px dashed #d8e2f2;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;background:linear-gradient(180deg,#fbfdff,#fff)}.empty-icon{width:36px;height:36px;color:#2d63ff}.empty-title{color:#101c3d;font-size:24px;font-weight:800}.empty-desc{color:#65748c;font-size:14px}
 @media(max-width:768px){.filter-row{padding:0 16px 12px;margin:0 -16px 12px}.keyword-input{width:min(360px,100%)}.plugin-grid{grid-template-columns:1fr}.card-time{display:none}}
 </style>

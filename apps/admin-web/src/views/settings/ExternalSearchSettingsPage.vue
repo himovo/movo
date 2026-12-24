@@ -200,7 +200,7 @@
         </n-space>
       </div>
 
-      <n-spin :show="loading">
+      <n-spin :class="{ 'admin-settings-state': loading }" :show="loading">
         <div class="provider-layout">
           <section class="provider-list">
             <button
@@ -374,7 +374,7 @@
         </n-space>
       </div>
 
-      <n-spin :show="pageCollectionLoading">
+      <n-spin :class="{ 'admin-settings-state': pageCollectionLoading }" :show="pageCollectionLoading">
         <section class="provider-editor single-provider-editor">
           <div class="editor-toolbar">
             <div>
@@ -421,14 +421,14 @@
         </div>
         <n-space>
           <n-tag v-if="hasKnowledgeEdits" type="warning" round>{{ t('knowledgeSource.unsaved') }}</n-tag>
-          <n-button secondary :loading="knowledgeLoading" @click="refreshKnowledgeConfiguration">{{ t('legacy.refresh') }}</n-button>
+          <n-button secondary :loading="knowledgePending" @click="refreshKnowledgeConfiguration">{{ t('legacy.refresh') }}</n-button>
           <n-button type="primary" :loading="knowledgeSaving || knowledgeSourceRef?.saving" @click="saveKnowledgeConfiguration">{{ t('legacy.save') }}</n-button>
         </n-space>
       </div>
 
-      <KnowledgeSourceSettingsPanel ref="knowledgeSourceRef" @mode-change="knowledgeSourceMode = $event" />
-      <n-spin v-if="knowledgeSourceMode === 'movo'" :show="knowledgeLoading">
-        <section class="knowledge-settings-panel">
+      <n-spin :class="{ 'admin-settings-state': knowledgePending }" :show="knowledgePending">
+        <KnowledgeSourceSettingsPanel ref="knowledgeSourceRef" @mode-change="knowledgeSourceMode = $event" />
+        <section v-if="knowledgeSourceMode === 'movo'" class="knowledge-settings-panel">
           <n-form class="provider-form knowledge-form" label-placement="top">
             <div class="knowledge-config-card">
               <div class="knowledge-card-title">{{ t('legacy.document_chunking_settings') }}</div>
@@ -876,6 +876,7 @@ const pageCollectionLoading = ref(false);
 const pageCollectionSaving = ref(false);
 const knowledgeLoading = ref(false);
 const knowledgeSourceMode = ref<'movo' | 'external'>('movo');
+const knowledgePending = computed(() => Boolean(knowledgeSourceRef.value?.loading || (knowledgeSourceMode.value === 'movo' && knowledgeLoading.value)));
 const knowledgeSaving = ref(false);
 const showKnowledgeAdvanced = ref(false);
 

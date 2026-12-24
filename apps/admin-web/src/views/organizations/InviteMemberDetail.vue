@@ -58,9 +58,9 @@ async function copy(value: string) {
     </n-alert>
     <div class="member-section-title">{{ t('inviteHistory.registeredMembers') }}</div>
     <div class="member-scroll">
-      <n-spin :show="loading">
+      <n-spin class="admin-state-spin" :show="loading">
         <n-empty v-if="!rows.length && !loading" :description="t('inviteHistory.noMembers')" />
-        <n-table v-else size="small" :single-line="false">
+        <n-table v-else-if="rows.length" size="small" :single-line="false">
           <thead><tr><th>{{ t('inviteHistory.name') }}</th><th>{{ t('inviteHistory.loginName') }}</th><th>{{ t('inviteHistory.email') }}</th><th>{{ t('inviteHistory.joinedAt') }}</th><th>{{ t('inviteHistory.memberStatus') }}</th></tr></thead>
           <tbody>
             <tr v-for="member in rows" :key="member.userId">

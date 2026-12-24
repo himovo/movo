@@ -123,7 +123,7 @@ async function save(): Promise<boolean> {
   }
 }
 
-defineExpose({ save, load, hasUnsavedChanges, saving });
+defineExpose({ save, load, hasUnsavedChanges, saving, loading });
 
 async function runTest() {
   if (!selectedTool.value || !testQuery.value.trim()) return;
@@ -154,7 +154,7 @@ onMounted(load);
 </script>
 
 <template>
-  <n-spin :show="loading">
+  <div>
     <n-alert v-if="loadError" type="error" class="load-error">{{ loadError }}</n-alert>
     <section class="source-layout" :class="{ 'source-layout--movo': form.mode === 'movo' }">
       <div class="source-card">
@@ -221,7 +221,7 @@ onMounted(load);
         <div v-else class="test-empty">{{ t('knowledgeSource.testEmpty') }}</div>
       </div>
     </section>
-  </n-spin>
+  </div>
 </template>
 
 <style scoped>

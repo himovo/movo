@@ -10,7 +10,7 @@
       </n-button>
     </header>
 
-    <n-spin :show="loading">
+    <n-spin :class="{ 'admin-settings-state': loading }" :show="loading">
       <section class="settings-section">
         <n-space justify="space-between" align="center">
           <div class="section-title">{{ t('presentation.enable') }}</div>

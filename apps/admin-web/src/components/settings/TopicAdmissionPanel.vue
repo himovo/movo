@@ -301,7 +301,7 @@ onMounted(load)
       <div class="topic-save-actions"><small v-if="modeDirty">{{ t('taskAdmission.unsavedMode') }}</small><n-button type="primary" :loading="saving" @click="save">{{ t('taskAdmission.save') }}</n-button></div>
     </header>
 
-    <n-spin :show="loading">
+    <n-spin :class="{ 'admin-settings-state': loading }" :show="loading">
       <div class="topic-workspace">
         <section class="topic-pane topic-rules-section">
           <div class="topic-section-head"><div><h2>{{ t('taskAdmission.keywordRules') }}</h2><p>{{ t('taskAdmission.ruleTermsDescription') }}</p></div><n-button secondary size="small" :disabled="ruleCount >= MAX_RULES" @click="addRule">+ {{ t('taskAdmission.addRule') }}</n-button></div>

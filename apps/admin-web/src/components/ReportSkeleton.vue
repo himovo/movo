@@ -14,6 +14,6 @@ defineProps<{ label: string; metrics?: boolean }>();
 </template>
 
 <style scoped>
-.report-placeholder { display: grid; gap: 18px; width: 100%; align-content: start; color: inherit; font-size: 13px; }
+.report-placeholder { display: grid; gap: 18px; width: 100%; height: 100%; overflow: auto; align-content: safe center; color: inherit; font-size: 13px; }
 .cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
 </style>

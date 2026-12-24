@@ -212,15 +212,13 @@
               :row-key="(row: TokenStatsItem) => row.requestId"
             >
               <template #empty>
-                <div class="table-empty">
-                  <n-empty :description="t('tokenStats.noRecords')">
-                    <template v-if="activeFilterCount > 0" #extra>
-                      <n-button size="small" secondary @click="resetFilters">
-                        {{ t('legacy.reset') }}
-                      </n-button>
-                    </template>
-                  </n-empty>
-                </div>
+                <n-empty :description="t('tokenStats.noRecords')">
+                  <template v-if="activeFilterCount > 0" #extra>
+                    <n-button size="small" secondary @click="resetFilters">
+                      {{ t('legacy.reset') }}
+                    </n-button>
+                  </template>
+                </n-empty>
               </template>
             </n-data-table>
           </div>
@@ -638,7 +636,8 @@ onMounted(() => {
 }
 
 .skeleton-shell {
-  padding: 4px 0;
+  flex: 1;
+  min-height: 0;
 }
 
 .error-state-card {
@@ -959,10 +958,6 @@ onMounted(() => {
 
 .token-data-table :deep(.token-row-clickable:hover td) {
   background-color: #f4f7ff !important;
-}
-
-.table-empty {
-  padding: 40px 0;
 }
 
 .table-pagination {

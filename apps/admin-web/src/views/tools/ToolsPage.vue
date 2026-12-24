@@ -91,7 +91,7 @@
       </div>
 
       <div class="list-body">
-        <n-spin :show="loading">
+        <n-spin class="admin-state-spin" :show="loading">
           <div v-if="filteredRows.length" class="tool-grid">
             <div v-for="row in filteredRows" :key="row.id" class="tool-card" role="button" tabindex="0" @click="goEdit(row.id)" @keydown.enter="goEdit(row.id)">
               <div class="card-head">
@@ -144,7 +144,7 @@
             </div>
           </div>
 
-          <div v-else class="empty-shell">
+          <div v-else-if="!loading" class="empty-shell">
             <div class="empty-visual">
               <span>API</span>
               <span>MCP</span>
@@ -639,7 +639,6 @@ onMounted(loadRows);
 }
 
 .empty-shell {
-  min-height: 320px;
   border: 1px dashed #d8e2f2;
   border-radius: 12px;
   display: flex;

@@ -1,5 +1,5 @@
 <template>
-  <div class="records-list">
+  <div class="records-list" :class="{ 'records-list-empty': !groups.length }">
     <p v-if="!groups.length" class="empty-records">{{ t('offline.noCollections') }}</p>
     <button v-for="group in groups" :key="group.key" type="button" class="record-group" @click="selectedKey = group.key">
       <span class="group-title"><strong>{{ group.name }}</strong><span class="group-kind">{{ t(group.kind === 'plugin' ? 'offline.plugin' : 'offline.skill') }}</span></span>

@@ -6,7 +6,7 @@
     style="width: 660px"
     @update:show="handleVisibleChange"
   >
-    <n-spin :show="loading">
+    <n-spin class="admin-dialog-spin" :show="loading">
       <n-empty v-if="!loading && !items.length" :description="t('connectors.identities.empty')" class="empty-block" />
       <div v-else class="identity-rows">
         <div v-for="item in items" :key="item.id" class="identity-row">

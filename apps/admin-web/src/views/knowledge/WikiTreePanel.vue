@@ -17,7 +17,7 @@
         <span v-if="hasUnreadInBranch(row.node.id)" class="tree-unread" :title="t('wiki.unread')" :aria-label="t('wiki.unread')"></span>
         <button class="tree-menu" :aria-label="t('wiki.nodeActions')" @click="openEdit(row.node)"><n-icon :size="18"><EllipsisHorizontalOutline /></n-icon></button>
       </div>
-      <p v-if="!loading && !visibleRows.length" class="tree-empty">{{ t(nodes.length ? 'wiki.noSearchResults' : 'wiki.emptySidebar') }}</p>
+      <p v-if="!loading && !visibleRows.length" class="tree-empty admin-centered-state">{{ t(nodes.length ? 'wiki.noSearchResults' : 'wiki.emptySidebar') }}</p>
     </div>
     <n-modal v-model:show="showEditor" preset="card" :title="editorMode === 'create' ? t('wiki.newCategory') : t('wiki.nodeActions')" style="max-width: 520px">
       <n-space vertical size="large">
@@ -250,6 +250,6 @@ onMounted(load);
 .tree-unread { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #ed5a60; box-shadow: 0 0 0 2px #fff; }
 .tree-row:hover .tree-menu, .tree-row:focus-within .tree-menu { opacity: 1; pointer-events: auto; }
 @media (any-hover: none) { .tree-menu { opacity: 1; pointer-events: auto; } }
-.tree-empty { color: #9299a8; padding: 24px 8px; font-size: 13px; line-height: 1.6; }
+.tree-empty { margin: 0; color: #9299a8; padding: 24px 8px; font-size: 13px; line-height: 1.6; }
 .field-label { margin-bottom: 7px; font-size: 13px; }
 </style>

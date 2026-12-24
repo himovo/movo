@@ -79,7 +79,7 @@ async function revoke(row: InviteHistoryItem) {
             <n-button :loading="loading" @click="load">{{ t('inviteHistory.refresh') }}</n-button>
           </div>
           <div class="history-scroll">
-            <n-spin :show="loading">
+            <n-spin class="admin-state-spin" :show="loading">
               <n-empty v-if="!rows.length && !loading" :description="t('inviteHistory.empty')" />
               <InviteHistoryRow v-for="row in rows" :key="row.id" :invite="row" :department-name="departmentName(row.defaultDepartmentId)" :role-name="roleName(row.primaryRoleId)" @select="selected = row" @copy="copy" @revoke="revoke(row)" />
             </n-spin>

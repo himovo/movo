@@ -47,7 +47,7 @@
       </div>
 
       <div class="list-body">
-        <n-spin :show="loading">
+        <n-spin class="admin-state-spin" :show="loading">
           <div v-if="filteredRows.length" class="skill-grid">
             <button
               v-for="row in filteredRows"
@@ -116,7 +116,7 @@
             </button>
           </div>
 
-          <div v-else class="empty-shell">
+          <div v-else-if="!loading" class="empty-shell">
             <div class="empty-visual">
               <span>SKILL</span>
               <span>JSON</span>
@@ -863,7 +863,6 @@ onBeforeUnmount(() => { if (environmentTimer) clearInterval(environmentTimer); }
 }
 
 .empty-shell {
-  min-height: 320px;
   border: 1px dashed #d8e2f2;
   border-radius: 12px;
   display: flex;

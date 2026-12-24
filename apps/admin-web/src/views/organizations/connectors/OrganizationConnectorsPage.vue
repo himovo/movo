@@ -39,8 +39,8 @@
       </div>
 
       <div class="list-body">
-        <n-spin :show="loading">
-          <div class="connector-grid">
+        <n-spin class="admin-state-spin" :show="loading">
+          <div v-if="filteredInstances.length || unconfiguredDefinitions.length" class="connector-grid">
             <ConnectorInstanceCard
               v-for="item in filteredInstances"
               :key="item.id"
@@ -61,6 +61,7 @@
               @guide="openGuide"
             />
           </div>
+          <n-empty v-else-if="!loading" :description="t('legacy.no_data')" />
         </n-spin>
       </div>
     </n-card>

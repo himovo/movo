@@ -34,7 +34,8 @@ async function retryCleanup(documentId: string) {
 </script>
 
 <style scoped>
-.graph-task-list { display: flex; flex-direction: column; gap: 12px; }
+.graph-task-list :deep(.n-empty) { flex: 1; justify-content: center; }
+.graph-task-list { min-height: 100%; display: flex; flex-direction: column; gap: 12px; }
 .graph-task-row { display: flex; flex-direction: column; gap: 5px; padding: 12px; border: 1px solid #e8ecf3; border-radius: 9px; }
 .graph-task-row strong { font-size: 13px; overflow-wrap: anywhere; }
 .graph-task-row span, .graph-task-row small { color: #738099; font-size: 12px; }

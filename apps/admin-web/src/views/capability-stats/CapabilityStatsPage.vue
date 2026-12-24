@@ -1,6 +1,6 @@
 <template>
   <div class="cap-stats-page">
-    <n-spin :show="loading">
+    <n-spin class="admin-state-spin" :show="loading">
       <div class="toolbar-row">
         <p class="subtitle">{{ t('capStats.pageSubtitle') }}</p>
         <div class="toolbar-actions">

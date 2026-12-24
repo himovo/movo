@@ -66,7 +66,7 @@ summary { cursor: pointer; }
 .kg-evidence { padding: 8px 0; border-bottom: 1px solid #edf0f6; }
 blockquote { margin: 0 0 6px; padding-left: 8px; border-left: 2px solid #8896d4; color: #33425e; line-height: 1.5; }
 a { color: #3565d6; }
-.kg-inspector-empty { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 80%; color: #7f8ba0; }
+.kg-inspector-empty { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 100%; color: #7f8ba0; }
 .kg-inspector-empty span { color: #596bd0; font-size: 32px; }
 .kg-inspector-empty h3 { color: #253857; }
 @media (max-width: 850px) { .kg-inspector { max-height: 320px; border-left: 0; border-top: 1px solid #e5eaf3; } }

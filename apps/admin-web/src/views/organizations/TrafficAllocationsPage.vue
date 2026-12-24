@@ -124,8 +124,8 @@
 
   <n-drawer v-model:show="logsVisible" :width="620" placement="right">
     <n-drawer-content :title="t('legacy.allocation_records')" closable>
-      <n-spin :show="logsLoading">
-        <n-timeline>
+      <n-spin :class="{ 'admin-state-spin': !logs.length }" :show="logsLoading">
+        <n-timeline v-if="logs.length">
           <n-timeline-item
             v-for="log in logs"
             :key="log.id"
@@ -135,7 +135,7 @@
             :time="formatDateTime(log.createdAt)"
           />
         </n-timeline>
-        <n-empty v-if="!logs.length" :description="t('legacy.no_allocation_records')" />
+        <n-empty v-if="!logsLoading && !logs.length" :description="t('legacy.no_allocation_records')" />
       </n-spin>
       <div v-if="logsTotal > logsPageSize" class="logs-pagination">
         <span>{{ t('legacy.total_records', { count: logsTotal }) }}</span>
@@ -589,7 +589,7 @@ onMounted(async () => {
 }
 
 .table-shell {
-  height: max(360px, calc(100vh - 250px));
+  flex: 1;
   min-height: 0;
   overflow: hidden;
 }

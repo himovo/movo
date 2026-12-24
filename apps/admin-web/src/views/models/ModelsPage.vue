@@ -78,7 +78,7 @@
       </div>
 
       <div class="list-body">
-        <n-spin :show="loading">
+        <n-spin class="admin-state-spin" :show="loading">
           <div v-if="filteredInstances.length || filteredGroups.length" class="model-grid">
             <ModelGroupCard
               v-for="group in filteredGroups"
@@ -142,7 +142,7 @@
             </button>
           </div>
 
-          <n-empty v-else :description="t('legacy.no_model_configurations')">
+          <n-empty v-else-if="!loading" :description="t('legacy.no_model_configurations')">
             <template #extra>
               <n-button type="primary" @click="openCreate()">{{ t('legacy.add_first_model') }}</n-button>
             </template>

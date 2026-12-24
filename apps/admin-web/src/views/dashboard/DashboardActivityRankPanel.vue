@@ -365,7 +365,15 @@ const rankRows = computed(() => {
 .rank-fill.alert {
   background: linear-gradient(90deg, #f87171 0%, #dc2626 100%);
 }
+.panel-card :deep(.n-card__content:has(.empty-box)),
+.ops-container:has(> .empty-box),
+.ranks-container:has(> .empty-box) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
 .empty-box {
+  flex: 1;
   min-height: 140px;
   display: grid;
   place-items: center;

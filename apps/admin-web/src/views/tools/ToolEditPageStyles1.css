@@ -90,7 +90,12 @@
 }
 
 .loading-placeholder {
-  padding: 8px 4px 14px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  align-content: safe center;
+  padding: 8px 4px;
 }
 
 .content-card-header,

@@ -35,7 +35,7 @@
             <button v-for="user in users" :key="user.id" type="button" class="scope-user" :class="{ selected: draft.id === user.id }" @click="draft = { level: 'user', id: user.id, name: user.name }">
               <strong>{{ user.name }}</strong><span>{{ user.loginName }}{{ user.email ? ` · ${user.email}` : '' }}</span>
             </button>
-            <n-empty v-if="!usersLoading && !users.length" :description="t('directoryScope.noUsers')" />
+            <n-empty class="admin-centered-state" v-if="!usersLoading && !users.length" :description="t('directoryScope.noUsers')" />
           </div>
         </n-spin>
         <n-pagination :page="userPage" :page-size="20" :item-count="userTotal" :page-slot="5" @update:page="userPage = $event" />

@@ -663,7 +663,7 @@
         </template>
       </template>
 
-      <n-empty v-else :description="t('legacy.skill_does_not_exist_or_has_been_deleted')" />
+      <n-empty v-else-if="!loading" class="admin-centered-state" :description="t('legacy.skill_does_not_exist_or_has_been_deleted')" />
     </n-spin>
     <n-drawer v-model:show="scriptAdvancedDrawerVisible" :width="820" placement="right">
       <n-drawer-content

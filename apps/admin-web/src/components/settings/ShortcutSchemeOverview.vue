@@ -27,7 +27,7 @@ onMounted(async () => {
         <div class="settings-subtitle">{{ t('legacy.manage_the_shortcuts_shown_to_different_employees_by_scheme') }}</div>
       </div>
     </div>
-    <n-spin :show="loading">
+    <n-spin :class="{ 'admin-settings-state': loading || !plan }" :show="loading">
       <article v-if="plan" class="default-scheme-card">
         <div>
           <strong>{{ plan.name }}</strong>
@@ -35,7 +35,7 @@ onMounted(async () => {
         </div>
         <n-button secondary @click="props.onEditDefault?.()">{{ t('legacy.manage_default_shortcuts') }}</n-button>
       </article>
-      <n-empty v-else :description="t('legacy.no_default_scheme')" />
+      <n-empty v-else-if="!loading" :description="t('legacy.no_default_scheme')" />
     </n-spin>
     <component :is="EnterpriseShortcutSettings" v-if="EnterpriseShortcutSettings" />
   </div>

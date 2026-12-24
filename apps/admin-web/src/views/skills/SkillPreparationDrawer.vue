@@ -1,10 +1,10 @@
 <template>
   <n-drawer :show="show" :width="900" placement="right" @update:show="emit('update:show', $event)">
     <n-drawer-content :title="`${t('skillDeps.records.title')} · ${skillName}`" closable>
-      <n-spin :show="loading">
+      <n-spin class="admin-state-spin" :show="loading">
         <div v-if="loadError" class="load-error">{{ loadError }} <n-button text type="primary" @click="refresh(true)">{{ t('skillDeps.records.refresh') }}</n-button></div>
-        <n-empty v-else-if="!records.length" :description="t('skillDeps.records.empty')" />
-        <div v-else class="records-layout">
+        <n-empty v-else-if="!loading && !records.length" :description="t('skillDeps.records.empty')" />
+        <div v-else-if="records.length" class="records-layout">
           <nav class="records-list" :aria-label="t('skillDeps.records.title')">
             <button v-for="record in records" :key="record.id" class="record-choice" :class="{ selected: record.id === selectedId }" type="button" @click="select(record.id)">
               <span>{{ formatTime(record.startedAt) }}</span>

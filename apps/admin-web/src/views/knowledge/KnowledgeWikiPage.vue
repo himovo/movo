@@ -16,7 +16,7 @@
         <template v-else>
           <div class="wiki-index">
             <button v-for="item in pages" :key="item.id" class="wiki-index-item" :class="{ active: selected?.id === item.id }" @click="openPage(item.id)"><strong>{{ item.title }}</strong><span>{{ item.description }}</span></button>
-            <div v-if="!pages.length" class="wiki-empty">{{ t('wiki.emptySummary') }}</div>
+            <div v-if="!initialLoading && !pages.length" class="wiki-empty admin-centered-state">{{ t('wiki.emptySummary') }}</div>
           </div>
           <n-pagination v-if="total > 30" v-model:page="page" :page-count="Math.ceil(total / 30)" size="small" @update:page="loadPages" />
         </template>

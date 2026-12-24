@@ -1,6 +1,6 @@
 <template>
   <n-drawer :show="show" :width="420" placement="right" @update:show="value => { if (!value) emit('close'); }">
-    <n-drawer-content :title="t('wiki.tasks.title')" closable>
+    <n-drawer-content :body-content-style="!tasks.items.length ? { display: 'flex', flexDirection: 'column' } : undefined" :title="t('wiki.tasks.title')" closable>
       <p class="task-help">{{ t('wiki.tasks.help') }}</p>
       <div class="task-summary"><span>{{ t('wiki.tasks.runningCount').replace('{count}', String(tasks.runningCount)) }}</span><span>{{ t('wiki.tasks.queuedCount').replace('{count}', String(tasks.queuedCount)) }}</span></div>
       <div v-if="!tasks.items.length" class="task-empty">{{ t('wiki.tasks.empty') }}</div>
@@ -35,7 +35,7 @@ function tagType(status: string): 'info' | 'warning' | 'success' | 'error' | 'de
 <style scoped>
 .task-help { margin: 0 0 16px; color: #7b8494; line-height: 1.6; font-size: 12px; }
 .task-summary { display: flex; gap: 16px; padding: 0 0 14px; color: #53627e; font-size: 12px; }
-.task-empty { padding: 36px 12px; text-align: center; color: #9299a8; }
+.task-empty { flex: 1; display: grid; place-items: center; padding: 12px; text-align: center; color: #9299a8; }
 .task-row { padding: 15px 0; border-top: 1px solid #edf0f5; }
 .task-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .task-heading strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }

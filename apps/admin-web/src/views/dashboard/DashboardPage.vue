@@ -1,6 +1,6 @@
 <template>
   <div class="dashboard-page">
-    <n-spin :show="loading">
+    <n-spin class="admin-state-spin" :show="loading">
       <header class="workbench-topbar" :class="`health-${healthStatus}`">
         <div class="org-identity">
           <span v-if="overview" class="health-dot" aria-hidden="true" />
@@ -669,7 +669,7 @@ onMounted(loadOverview);
   .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 960px) {
-  .dashboard-page { height: auto; min-height: calc(100vh - 64px); padding: 12px; }
+  .dashboard-page { padding: 12px; }
   .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .span-8, .span-4 { grid-column: 1 / -1; }
 }

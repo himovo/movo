@@ -403,7 +403,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
     </div>
 
     <n-alert type="info" :bordered="false">{{ t('legacy.employees_cannot_change_a_locked_group_or_its_entries') }}</n-alert>
-    <n-spin :show="loading">
+    <n-spin :class="{ 'admin-settings-state': loading }" :show="loading">
       <div v-if="plan" class="group-list">
         <section v-for="(group, groupIndex) in entryGroups" :key="group.key" class="entry-group">
           <header class="group-header">

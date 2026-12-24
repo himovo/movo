@@ -1,6 +1,6 @@
 <template>
   <n-modal :show="show" preset="card" :title="t('connectors.history.title')" style="width: 760px" @update:show="emit('update:show', $event)">
-    <n-spin :show="loading">
+    <n-spin class="admin-dialog-spin" :show="loading">
       <n-empty v-if="!loading && !runs.length" :description="t('connectors.syncState.never')" />
       <div v-else class="history-list">
         <div v-for="run in runs" :key="run.id" class="history-item">

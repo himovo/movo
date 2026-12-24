@@ -97,7 +97,7 @@ onMounted(load);
     <n-card class="position-role-card" :bordered="false" size="large">
       <div class="position-role-content">
         <div class="page-head"><PageIntro :title="t('legacy.position_roles')" :description="t('legacy.configure_visible_and_executable_agent_capabilities_by_employee_responsibili')" /><n-button type="primary" @click="openCreate">{{ t('legacy.create_position_role') }}</n-button></div>
-        <div class="role-table-card"><n-data-table :columns="columns" :data="roles" :loading="loading" :bordered="false" /></div>
+        <div class="role-table-card"><n-data-table flex-height :columns="columns" :data="roles" :loading="loading" :bordered="false" /></div>
       </div>
     </n-card>
     <n-drawer v-model:show="editorVisible" :width="720" placement="right">
@@ -114,11 +114,12 @@ onMounted(load);
 </template>
 
 <style scoped>
-.position-role-page { min-height: calc(100vh - 98px); }
-.position-role-card { min-width: 0; border-radius: 8px; }
-.position-role-content { display: grid; gap: 16px; min-width: 0; }
+.position-role-page { height: calc(100vh - 98px); min-height: 0; }
+.position-role-card { flex: 1; min-height: 0; min-width: 0; border-radius: 8px; }
+.position-role-card :deep(.n-card__content) { min-height: 0; display: flex; }
+.position-role-content { flex: 1; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 16px; min-width: 0; }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.role-table-card { overflow: hidden; border: 1px solid #edf0f5; border-radius: 10px; }
+.role-table-card { display: flex; overflow: hidden; border: 1px solid #edf0f5; border-radius: 10px; }
 .role-name { display: grid; grid-template-columns: max-content max-content; align-items: center; gap: 4px 8px; }
 .role-name small { grid-column: 1 / -1; color: #667085; font-weight: 400; }
 .drawer-footer { min-width: 670px; display: flex; align-items: center; justify-content: space-between; color: #667085; }

@@ -1,10 +1,10 @@
 <template>
-  <n-spin :show="loading">
+  <n-spin class="admin-dialog-spin" :show="loading">
     <div class="feedback-head">
       <span>{{ t('legacy.feedback_from_organization_members') }}</span>
       <n-tag :bordered="false" type="info">{{ t('legacy.likes', { count: summary.likes }) }}</n-tag>
     </div>
-    <n-empty v-if="!summary.items.length" :description="t('legacy.no_comments_yet')" />
+    <n-empty v-if="!loading && !summary.items.length" :description="t('legacy.no_comments_yet')" />
     <div v-else class="comment-list">
       <article v-for="item in summary.items" :key="item.id" class="comment-card">
         <div class="comment-meta">
