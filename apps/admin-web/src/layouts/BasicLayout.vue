@@ -406,6 +406,12 @@ html.dark .brand-name {
   line-height: 1;
 }
 
+:deep(.n-menu:not(.n-menu--collapsed) > .n-menu-item .menu-symbol),
+:deep(.n-menu:not(.n-menu--collapsed) > .n-submenu > .n-menu-item .menu-symbol) {
+  top: -1px;
+  position: relative;
+}
+
 :deep(.menu-symbol svg) {
   width: 18px;
   height: 18px;
