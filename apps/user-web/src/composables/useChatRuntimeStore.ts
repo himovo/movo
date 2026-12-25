@@ -1,3 +1,4 @@
+import { skillSelectionError } from '../locales/skillSelectionErrors'
 import { preserveTaskChanges } from './code/taskChangeHistory'
 import { desktopTurnBinding } from './code/desktopTurnBinding'
 import type { DshCodeSession } from '../platform/types'
@@ -676,10 +677,10 @@ const SESSION_BUSY_NOTICE_MS = 5000
 // owned by the pane itself — never a thread message, never an error bubble,
 // never a retry or queue. The token makes a re-trigger restart the timer so the
 // notice cannot dismiss early under a newer trigger.
-function notifySessionBusy(pane: ChatRuntimePane, code: string | null) {
-  pane.busyNotice = code === 'session_already_running'
+function notifySessionBusy(pane: ChatRuntimePane, code: string | null, notice?: string) {
+  pane.busyNotice = notice || (code === 'session_already_running'
     ? t('app.chat.session_busy_notice')
-    : t('app.sidebar.session_running')
+    : t('app.sidebar.session_running'))
   pane.busyNoticeToken += 1
   const token = pane.busyNoticeToken
   window.setTimeout(() => {
@@ -908,7 +909,12 @@ async function sendMessage(key: string, input: SendInput, callbacks: RuntimeCall
       await recoverDisconnectedStream(true)
     }
   } catch (error: any) {
-    if (error instanceof ChatStreamHttpError && error.status === 409 && isManualOnlyConflict(error.code)) {
+    const skillError = error instanceof ChatStreamHttpError && skillSelectionError(error.code, input.locale)
+    if (skillError) {
+      pane.messages = withoutMessages(pane.messages, [userMessage._id, assistantMsg._id])
+      notifySessionBusy(pane, error.code, skillError)
+      input.onRejected?.()
+    } else if (error instanceof ChatStreamHttpError && error.status === 409 && isManualOnlyConflict(error.code)) {
       // Manual-only 409 (concurrent run or rejected user-message id): remove
       // BOTH optimistic bubbles, show the transient top-of-conversation notice,
       // and leave the composer enabled for a later retry — never an error

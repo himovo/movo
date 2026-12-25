@@ -1,3 +1,4 @@
+import { requireSelectedSkill } from './selected_skill'
 import { sandboxFailure, type OfferProjectRepair } from './windows_project_repair'
 import { PendingDesktopTurns } from './pending_desktop_turns'
 import { handoff, SessionPreparations } from './session_handoff'
@@ -390,6 +391,7 @@ export class DesktopCodeRuntime {
         throw new Error('Code Session could not be restored after the local Runtime restarted')
       }
     }
+    requireSelectedSkill(runtime.profile, selectedSkillId)
     const prepared = await prepareCodeAttachments(attachments.length ? await this.workspaceRoot(sessionId) : '', text, attachments)
     // Keep workspace paths and file bytes inside the local execution request.
     const localFiles = attachments.map(file => ({ name: file.name, size: file.data.byteLength }))

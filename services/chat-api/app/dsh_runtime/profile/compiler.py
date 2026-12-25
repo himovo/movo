@@ -12,6 +12,7 @@ from app.execution_isolation.runtime_policy import uses_on_demand_runtime
 from app.dsh_runtime.presentation_prompt import PRESENTATION_VERSION
 
 from .catalog import ModelCatalog, UnavailableModel
+from .skills.selection import SelectedSkillError
 from .models import RuntimeProfileSnapshot
 from .tools import ToolProfileCompiler
 from .skills import SkillProfileCompiler
@@ -44,6 +45,7 @@ class ModelProfileCompiler:
         conversation: bool = False,
         local_workspace: bool = False,
         selected_plugin_id: str = "",
+        required_skill_id: str = "",
     ) -> RuntimeProfileSnapshot:
         authorized_model_id = model_instance_id
         if self._model_access_policy is not None and user_id:
@@ -64,7 +66,10 @@ class ModelProfileCompiler:
             tools = await self._tool_compiler.compile(tenant_id=tenant_id, user_id=user_id) if self._tool_compiler else ()
             skills = await self._skill_compiler.compile(
                 tenant_id=tenant_id, user_id=user_id, tools=tools,
+                **({"required_skill_id": required_skill_id} if required_skill_id else {}),
             ) if self._skill_compiler else None
+            if required_skill_id and not (skills and any(s.source_id == required_skill_id for s in skills.skills)):
+                raise SelectedSkillError()
             return tools, skills
 
         async def load_plugins():

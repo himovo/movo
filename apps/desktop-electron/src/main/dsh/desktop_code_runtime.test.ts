@@ -147,6 +147,7 @@ test('desktop refreshes leased credentials before every native Code turn', async
         profile_version: 'rp-a', model_instance_id: 'm',
         model_profile: {
           gatewayUrl: 'https://askai/model', accessToken: `model-${lease}`,
+          skillProfile: { skills: [{ source_id: 'selected-skill-a' }] },
           toolProfile: { accessToken: `tools-${lease}` },
         },
       }
@@ -170,6 +171,9 @@ test('desktop refreshes leased credentials before every native Code turn', async
     { name: 'report.txt', mediaType: 'text/plain', data: Buffer.from('report') },
     { name: 'image.png', mediaType: 'image/png', data: Buffer.from('image') },
   ])
+  const sends = requests.filter(item => item.path.endsWith('/send')).length
+  await assert.rejects(runtime.send(session.kernel_session_id, 'Test', 'ask', 'missing'), /skill_unavailable/)
+  assert.equal(requests.filter(item => item.path.endsWith('/send')).length, sends)
   const content = requests.filter(item => item.path.endsWith('/send')).at(-1)?.options.body.content
   const record = JSON.parse(content[0].data.text.split('\n').find((line: string) => line.startsWith('{')))
   assert.equal(await readFile(record.path, 'utf8'), 'report')

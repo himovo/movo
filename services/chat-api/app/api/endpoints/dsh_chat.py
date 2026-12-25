@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from app.dsh_runtime.profile.skills.selection import SelectedSkillError
 from app.dsh_runtime.desktop_rotation import DesktopSuccessor, rotate_desktop
 from app.knowledge_references.models import KnowledgeReference
 
@@ -48,7 +49,7 @@ from app.dsh_runtime.turn_cancellation import (
 from app.utils.oss_uploader import AliyunOSSUploader
 from app.utils.uploads import read_upload_with_limit
 from app.dsh_runtime.desktop_binding import DesktopSessionIdentity
-from app.dsh_runtime.turn_admission import admit_skill_selection
+from app.dsh_runtime.turn_admission import PLUGIN_COMMAND_PREFIX, PLUGIN_SKILL_PREFIX, admit_skill_selection
 from app.governance.position_policy import MongoEmployeePolicyResolver
 from app.governance.audit import record_position_policy_event
 from app.governance.topic_admission import TopicAdmissionDenied
@@ -270,10 +271,12 @@ async def _start_chat_completions(
             user_id=user_id,
             selected_skill_id=selected_skill_id,
         )
-    except PermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except (LookupError, ValueError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (PermissionError, LookupError, ValueError) as exc:
+        status = 403 if isinstance(exc, PermissionError) else 400
+        if selected_skill_id and not selected_skill_id.startswith((PLUGIN_SKILL_PREFIX, PLUGIN_COMMAND_PREFIX)):
+            unavailable = SelectedSkillError()
+            raise HTTPException(status_code=status, detail=unavailable.detail()) from exc
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
     if skill_selection.selected_command_id and (
         latest.images or latest.documents or latest.knowledge_references
     ):
@@ -290,6 +293,8 @@ async def _start_chat_completions(
     # domain separate from raw ids. Absent id ⇒ None (fresh mint, as today).
     claim_token = f"claim:{user_message_id}" if user_message_id else None
     try:
+    except SelectedSkillError as exc:
+        raise HTTPException(status_code=400, detail=exc.detail()) from exc
         turn = await dsh_runtime_application.require_chat().prepare_turn(
             tenant_id=tenant_id,
             user_id=user_id,

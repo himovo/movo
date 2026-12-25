@@ -1,3 +1,4 @@
+import { requireSelectedSkill } from '../selected_skill'
 import { PendingDesktopTurns } from '../pending_desktop_turns'
 import { handoff, SessionPreparations } from '../session_handoff'
 import { randomUUID } from 'node:crypto'
@@ -124,6 +125,7 @@ export class DesktopNativeRuntime {
     if (!text.trim()) throw new Error('Turn text is required')
     const bound = this.requireSession(sessionId)
     const runtime = await this.pool.ensureRuntime(bound.modelId, bound.profileVersion)
+    requireSelectedSkill(runtime.profile, selectedSkillId)
     await this.pool.refreshCredentials(runtime.runtimeId, runtime.profile)
     const previous = await this.events(sessionId)
     const policy = await resolveCodePermissionMode(permissionMode)

@@ -552,3 +552,35 @@ staleTest('STALE unsafe fallback: an image presentation that keeps an unsafe src
     'an unsafe avatar_url never becomes an image source',
   )
 })
+
+test('a rejected Skill restores the draft once and shows a localized actionable notice', async () => {
+  const runtime = await loadRuntimeWithQuota()
+  const host = globalThis as { window?: unknown }
+  const previous = host.window
+  try {
+    for (const locale of ['zh', 'en'] as const) {
+      runtime.reset()
+      let dismiss: () => void
+      host.window = { setTimeout: (fn: () => void) => { dismiss = fn } }
+      const pane = runtime.startLocalSession()
+      const script = scriptedFetch([jsonResponse(400, { detail: { code: 'skill_no_steps', message: 'raw' } })])
+      let rejected = 0
+      await withFetch(script.impl, () => runtime.sendMessage(pane.key, {
+        text: 'continue', selectedSkillId: 'broken', images: [], documents: [], knowledgeQaEnabled: false,
+        authToken: 'token', userId: 'user', mainId: 'main', locale, timezone: 'UTC',
+        onRejected: () => { rejected++ },
+      }))
+      assert.equal(script.calls.length, 1)
+      assert.equal(rejected, 1)
+      assert.equal(pane.running, false)
+      assert.equal(pane.messages.length, 0)
+      assert.match(pane.busyNotice || '', locale === 'en' ? /executable steps/ : /\u6b65\u9aa4/)
+      dismiss!()
+      assert.equal(pane.busyNotice, null)
+    }
+  } finally {
+    if (previous === undefined) delete host.window
+    else host.window = previous
+    runtime.reset()
+  }
+})
