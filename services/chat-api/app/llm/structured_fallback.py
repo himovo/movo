@@ -7,6 +7,11 @@ from pydantic import BaseModel
 
 from app.llm.types import Message, Role
 
+# Upper bound on brace/bracket start positions we try before falling back to the
+# first balanced extraction. Keeps pathological inputs (e.g. thousands of braces
+# inside prose quotes) from degrading to quadratic work per call.
+MAX_JSON_CANDIDATES = 64
+
 
 def build_structured_fallback_messages(messages: list[Message], schema: Type[BaseModel]) -> list[Message]:
     schema_text = json.dumps(schema.model_json_schema(), ensure_ascii=False, default=str)
@@ -19,19 +24,7 @@ def build_structured_fallback_messages(messages: list[Message], schema: Type[Bas
     return [Message(role=Role.SYSTEM, content=instruction)] + list(messages or [])
 
 
-def extract_json_text(raw: str) -> str:
-    text = str(raw or "").strip()
-    if not text:
-        return "{}"
-    cleaned = text.replace("```json", "```").strip()
-    if cleaned.startswith("```") and cleaned.endswith("```"):
-        cleaned = cleaned[3:-3].strip()
-    first_object = cleaned.find("{")
-    first_array = cleaned.find("[")
-    starts = [idx for idx in (first_object, first_array) if idx != -1]
-    start = min(starts) if starts else -1
-    if start == -1:
-        return cleaned
+def _extract_balanced_json(cleaned: str, start: int) -> str:
     stack: list[str] = []
     in_string = False
     escape = False
@@ -62,6 +55,33 @@ def extract_json_text(raw: str) -> str:
     if stack:
         return cleaned[start:] + "".join(reversed(stack))
     return cleaned[start:]
+
+
+def extract_json_text(raw: str) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        return "{}"
+    cleaned = text.replace("```json", "```").strip()
+    if cleaned.startswith("```") and cleaned.endswith("```"):
+        cleaned = cleaned[3:-3].strip()
+    starts = [idx for idx, char in enumerate(cleaned) if char in {"{", "["}]
+    if not starts:
+        return cleaned
+    fallback: str | None = None
+    candidates = starts[:MAX_JSON_CANDIDATES]
+    if len(starts) > MAX_JSON_CANDIDATES:
+        # The real JSON often trails long prose, so always keep the last start.
+        candidates.append(starts[-1])
+    for start in candidates:
+        candidate = _extract_balanced_json(cleaned, start)
+        if fallback is None:
+            fallback = candidate
+        try:
+            json.loads(candidate)
+        except (ValueError, RecursionError):
+            continue
+        return candidate
+    return fallback if fallback is not None else cleaned
 
 
 def validate_structured_text(raw: str, schema: Type[BaseModel]) -> BaseModel:
