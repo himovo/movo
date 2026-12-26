@@ -4,9 +4,39 @@ from datetime import datetime, timedelta
 from app.services.execution_metrics import RUN_END, TOOL_END
 from app.services.usage_rollup import MAX_QUERY_TIME_MS
 
-FIELDS = ("type", "ts", "item_kind", "item_id", "event_id", "payload.name", "payload.callId",
-          "payload.plugin_name", "payload.category", "payload.skill_name", "payload.source_id",
-          "payload.source_scope")
+
+def history_pipeline(tenant, start, end):
+    """Discard streaming deltas before transferring and decoding message history."""
+    relevant = {"$filter": {
+        "input": {"$cond": [{"$isArray": "$execution_events"}, "$execution_events", []]},
+        "as": "event",
+        "cond": {"$or": [
+            {"$in": ["$$event.type", ["run.started", *RUN_END]]},
+            {"$and": [
+                {"$eq": ["$$event.item_kind", "tool"]},
+                {"$in": ["$$event.type", ["item.started", *TOOL_END]]},
+            ]},
+            {"$and": [
+                {"$eq": ["$$event.type", "item.completed"]},
+                {"$eq": ["$$event.payload.category", "skill"]},
+            ]},
+        ]},
+    }}
+    fields = {key: "$$event." + key for key in ("type", "ts", "item_kind", "item_id", "event_id")}
+    fields["payload"] = {
+        key: "$$event.payload." + key
+        for key in ("name", "callId", "plugin_name", "category", "skill_name", "source_id", "source_scope")
+    }
+    return [
+        {"$match": {
+            "main_id": tenant, "runtime_owner": "dsh", "role": "assistant",
+            "created_at": {"$gte": start - timedelta(days=1), "$lt": end},
+        }},
+        {"$project": {
+            "_id": 0, "session_id": 1, "message_id": 1, "user_id": 1,
+            "execution_events": {"$map": {"input": relevant, "as": "event", "in": fields}},
+        }},
+    ]
 
 
 def history_rows(message, start, end):
@@ -58,12 +88,9 @@ def history_rows(message, start, end):
 
 
 async def missing_history(db, tenant, start, end, seen):
-    projection = {"session_id": 1, "message_id": 1, "user_id": 1, "_id": 0}
-    projection.update({"execution_events." + k: 1 for k in FIELDS})
-    cursor = db.chat_messages.find({
-        "main_id": tenant, "runtime_owner": "dsh", "role": "assistant",
-        "created_at": {"$gte": start - timedelta(days=1), "$lt": end},
-    }, projection).batch_size(64).max_time_ms(MAX_QUERY_TIME_MS)
+    cursor = db.chat_messages.aggregate(
+        history_pipeline(tenant, start, end), allowDiskUse=False, batchSize=256, maxTimeMS=MAX_QUERY_TIME_MS,
+    )
     async for message in cursor:
         for row in history_rows(message, start, end):
             key = row["_id"]

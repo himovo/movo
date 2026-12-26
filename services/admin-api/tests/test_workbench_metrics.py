@@ -10,6 +10,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from app.services.analytics_snapshot import read_snapshot
 from app.services.capability_analytics import _compute_capabilities
 from app.services.execution_metrics import run_summary
+from app.services.history_metrics import history_pipeline
 from app.services.usage_rollup_query import _delta_pct, cache_metrics
 from app.services import usage_rollup_query, capability_engines
 from app.services.usage_rollup import token_pipeline
@@ -36,10 +37,38 @@ def test_real_report_windows(monkeypatch):
         db = client["report_test_" + uuid4().hex]
         try:
             await exercise(db, monkeypatch)
+            await check_history_projection(db)
         finally:
             await client.drop_database(db.name)
             client.close()
     asyncio.run(check())
+
+
+async def check_history_projection(db):
+    end = datetime(2026, 3, 8)
+    start = end - timedelta(days=1)
+    events = [
+        {"type": "run.started"},
+        *[{"type": "item.delta", "payload": {"text": "unused"}}] * 2000,
+        {"type": "item.started", "item_kind": "tool", "payload": {"name": "lookup", "args": "private"}},
+        {"type": "item.failed", "item_kind": "tool", "payload": {"callId": "a", "result": "private"}},
+        {"type": "item.completed", "payload": {"category": "skill", "skill_name": "review"}},
+        {"type": "item.completed", "item_kind": "text"},
+        {"type": "run.cancelled"},
+    ]
+    await db.chat_messages.insert_one({
+        "main_id": "projection", "role": "assistant", "runtime_owner": "dsh", "created_at": start,
+        "message_id": "m", "execution_events": events,
+    })
+    rows = await db.chat_messages.aggregate(history_pipeline("projection", start, end)).to_list(None)
+    assert len(rows) == 1
+    kept = rows[0]["execution_events"]
+    assert [e["type"] for e in kept] == [
+        "run.started", "item.started", "item.failed", "item.completed", "run.cancelled",
+    ]
+    assert kept[1]["payload"] == {"name": "lookup"}
+    assert kept[2]["payload"] == {"callId": "a"}
+    assert kept[3]["payload"]["skill_name"] == "review"
 
 
 async def exercise(db, monkeypatch):
