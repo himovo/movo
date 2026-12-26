@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from app.dsh_runtime.profile.skills.selection import SelectedSkillError
 from app.dsh_runtime.desktop_rotation import DesktopSuccessor, rotate_desktop
-from app.knowledge_references.models import KnowledgeReference
+from app.api.chat_turn_input import ChatRequest, Message
 
 import os
 from typing import Any, Literal
@@ -18,7 +18,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.chat_attachments import Attachment, LocalFile
+from app.api.chat_attachments import LocalFile
 from app.api.endpoints.auth import _resolve_session_user
 from app.api.dsh_access_messages import (
     code_capability_denied,
@@ -95,32 +95,6 @@ async def _require_desktop_preset_capability(
             "message": desktop_automation_capability_denied(accept_language),
         },
     )
-
-
-class Message(BaseModel):
-    role: str
-    content: str
-    images: list[Attachment] | None = None
-    documents: list[Attachment] | None = None
-    knowledge_references: list[KnowledgeReference] = Field(default_factory=list, max_length=20)
-
-
-class ChatRequest(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    messages: list[Message]
-    reasoning_level: str | None = Field(default=None, alias="reasoningLevel", pattern=r"^[a-z]{1,16}$")
-    model: str | None = None
-    model_id: str | None = Field(default=None, alias="modelId")
-    output_spec: dict[str, Any] | None = None
-    upstream_context: dict[str, Any] | None = None
-    knowledge_qa_enabled: bool = Field(
-        default=False,
-        alias="knowledgeQaEnabled",
-        description="Strict internal-knowledge-only mode. False keeps DSH automatic retrieval enabled.",
-    )
-    knowledge_base_ids: list[str] | None = Field(default=None, alias="knowledgeBaseIds")
-    timezone: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 class CancelRequest(BaseModel):
@@ -293,8 +267,6 @@ async def _start_chat_completions(
     # domain separate from raw ids. Absent id ⇒ None (fresh mint, as today).
     claim_token = f"claim:{user_message_id}" if user_message_id else None
     try:
-    except SelectedSkillError as exc:
-        raise HTTPException(status_code=400, detail=exc.detail()) from exc
         turn = await dsh_runtime_application.require_chat().prepare_turn(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -321,6 +293,8 @@ async def _start_chat_completions(
             status_code=409,
             detail={"code": "session_already_running", "message": str(exc), "session_id": conversation_id},
         ) from exc
+    except SelectedSkillError as exc:
+        raise HTTPException(status_code=400, detail=exc.detail()) from exc
     except TopicAdmissionDenied as exc:
         raise HTTPException(status_code=403, detail={"code": "topic_admission_denied", "message": str(exc)}) from exc
     except PermissionError as exc:

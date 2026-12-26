@@ -855,13 +855,14 @@ async function sendMessage(key: string, input: SendInput, callbacks: RuntimeCall
         reasoningLevel: input.reasoningLevel,
         knowledgeQaEnabled: input.knowledgeQaEnabled,
         timezone: input.timezone,
-        messages: pane.messages.slice(0, -1).map((m) => ({
-          role: m.role,
-          content: m.content,
-          images: m.images || [],
-          documents: m.documents || [],
-          knowledge_references: m.knowledge_references || [],
-        })),
+        // The session owns history. Only this turn carries upload metadata.
+        messages: [{
+          role: 'user',
+          content: text,
+          images: uploadedImages || [],
+          documents: uploadedDocuments || [],
+          knowledge_references: input.knowledgeReferences || [],
+        }],
         output_spec: {
           user_id: input.userId || undefined,
           main_id: input.mainId || undefined,
