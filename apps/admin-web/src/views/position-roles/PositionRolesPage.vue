@@ -114,15 +114,4 @@ onMounted(load);
   </div>
 </template>
 
-<style scoped>
-.position-role-page { height: calc(100vh - 98px); min-height: 0; }
-.position-role-card { flex: 1; min-height: 0; min-width: 0; border-radius: 8px; }
-.position-role-card :deep(.n-card__content) { min-height: 0; display: flex; }
-.position-role-content { flex: 1; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 16px; min-width: 0; }
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.role-table-card { display: flex; overflow: hidden; border: 1px solid #edf0f5; border-radius: 10px; }
-.role-name { display: grid; grid-template-columns: max-content max-content; align-items: center; gap: 4px 8px; }
-.role-name small { grid-column: 1 / -1; color: #667085; font-weight: 400; }
-.drawer-footer { min-width: 670px; display: flex; align-items: center; justify-content: space-between; color: #667085; }
-@media (max-width: 860px) { .page-head { align-items: flex-start; flex-direction: column; } }
-</style>
+<style scoped src="../../components/role-page.css"></style>
