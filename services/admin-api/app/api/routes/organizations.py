@@ -78,7 +78,7 @@ class AccountCreatePayload(BaseModel):
     displayName: str = Field(min_length=1, max_length=64)
     email: str = Field(default="", max_length=120)
     phone: str = Field(default="", max_length=32)
-    groupCode: str = Field(min_length=2, max_length=64)
+    groupCode: str = Field(min_length=1, max_length=64)
     roleName: str = Field(min_length=1, max_length=64)
     status: str = Field(default="active", pattern=r"^(active|disabled)$")
     initialPassword: str = Field(min_length=10, max_length=128)
@@ -88,7 +88,7 @@ class AccountUpdatePayload(BaseModel):
     displayName: str = Field(min_length=1, max_length=64)
     email: str = Field(default="", max_length=120)
     phone: str = Field(default="", max_length=32)
-    groupCode: str = Field(min_length=2, max_length=64)
+    groupCode: str = Field(min_length=1, max_length=64)
     roleName: str = Field(min_length=1, max_length=64)
     status: str = Field(default="active", pattern=r"^(active|disabled)$")
 

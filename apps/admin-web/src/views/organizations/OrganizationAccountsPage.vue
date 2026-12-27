@@ -351,7 +351,8 @@ const accountColumns = computed<DataTableColumns<AccountItem>>(() => [
   {
     title: t('legacy.actions'),
     key: 'actions',
-    width: 220,
+    width: 180,
+    fixed: 'right',
     render: (row) =>
       h('div', { class: 'action-row' }, [
         h(
@@ -384,7 +385,16 @@ function formatStatus(status: StatusType) {
 
 function parseError(error: unknown, fallback = t('legacy.request_failed')) {
   if (axios.isAxiosError(error)) {
-    const detail = (error.response?.data as { detail?: string } | undefined)?.detail?.trim();
+    const rawDetail = (error.response?.data as { detail?: unknown } | undefined)?.detail;
+    const detail =
+      typeof rawDetail === 'string'
+        ? rawDetail.trim()
+        : Array.isArray(rawDetail)
+          ? rawDetail
+              .map((item) => (typeof item === 'object' && item && 'msg' in item ? String((item as { msg?: unknown }).msg || '') : ''))
+              .filter(Boolean)
+              .join('; ')
+          : '';
     if (detail === "admin_policy_changed") return wording("conflict");
     if (detail) {
       return translateSourceText(detail);
@@ -486,6 +496,7 @@ function openCreateAccount() {
     initialPassword: '',
   };
   fields?.open(accountForm.value.id);
+  void fields?.load();
   accountEditorVisible.value = true;
 }
 
@@ -503,6 +514,7 @@ function openEditAccount(row: AccountItem) {
     initialPassword: '',
   };
   fields?.open(accountForm.value.id);
+  void fields?.load();
   accountEditorVisible.value = true;
 }
 
@@ -585,6 +597,16 @@ onMounted(async () => {
   try {
     await loadData();
   } catch (error) {
+    if (axios.isAxiosError(error) && !error.response) {
+      await new Promise((resolve) => window.setTimeout(resolve, 400));
+      try {
+        await loadData();
+        return;
+      } catch (retryError) {
+        message.error(parseError(retryError, t('legacy.failed_to_load_account_data')));
+        return;
+      }
+    }
     message.error(parseError(error, t('legacy.failed_to_load_account_data')));
   }
 });

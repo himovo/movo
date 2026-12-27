@@ -148,7 +148,9 @@ async def count_accounts_by_group_code(group_code: str, main_id: str) -> int:
 
 async def list_accounts(main_id: str) -> list[dict]:
     db = get_db()
-    cursor = db[ACCOUNT_COLLECTION].find({"main_id": main_id}).sort("updated_at", -1)
+    cursor = db[ACCOUNT_COLLECTION].find({"main_id": main_id}).sort(
+        [("is_protected", -1), ("created_at", -1), ("updated_at", -1)]
+    )
     return await cursor.to_list(length=1000)
 
 
