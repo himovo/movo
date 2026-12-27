@@ -78,7 +78,6 @@
 
               <div class="card-footrow">
                 <div class="card-actions">
-                  <component :is="manageLink('skills',row.id)" v-if="accessLink('skills',row.id)" />
                   <div v-if="can('skills','edit',row.id)" class="card-switch" :class="{ 'card-switch-blocked': isEnvironmentBlocked(row) }" :tabindex="isEnvironmentBlocked(row) ? 0 : undefined" @click.stop="explainEnvironmentBlock(row)" @keydown.enter.prevent="explainEnvironmentBlock(row)" @keydown.space.prevent="explainEnvironmentBlock(row)">
                     <span class="card-switch-label">{{ row.enabled ? t('legacy.active_595aabc') : t('legacy.disabled_0fe5a98') }}</span>
                     <n-switch
@@ -100,9 +99,8 @@
                       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
                     </svg>
                   </n-button>
-                  <n-button v-if="skillAccessExtension && can('skills','grant',row.id)" class="icon-only-btn" size="small" quaternary circle :title="t('legacy.access')" @click.stop="openAccess(row)">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" /><path d="M5.5 21a6.5 6.5 0 0 1 13 0" /></svg>
-                  </n-button>
+                  <UsageAccessButton v-if="skillAccessExtension && can('skills','grant',row.id)" :title="t('legacy.access')" @click="openAccess(row)" />
+                  <component :is="manageLink('skills',row.id)" v-if="accessLink('skills',row.id)" />
                   <n-button v-if="can('skills','delete',row.id)" class="icon-only-btn delete-btn" size="small" quaternary circle :title="t('legacy.delete_skill')" @click.stop="askDelete(row)">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M3 6h18" />
@@ -249,6 +247,7 @@ import SkillPreparationDrawer from './SkillPreparationDrawer.vue';
 import SkillPackageDetails from './SkillPackageDetails.vue';
 import OrganizationSkillFeedback from './OrganizationSkillFeedback.vue';
 import ResourceAccessExtensionPanel from '@/components/resources/ResourceAccessExtensionPanel.vue';
+import UsageAccessButton from '@/components/resources/UsageAccessButton.vue';
 import adminProductUiExtension from '@movo-admin-product-extension';
 
 const router = useRouter();

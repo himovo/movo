@@ -88,6 +88,7 @@
               :providers="providers"
               @edit="openGroupEdit(group)"
               @add="openGroupEdit(group)"
+              @access="openGroupAccess(group)"
               @edit-model="openGroupModelEdit"
             />
             <button
@@ -129,6 +130,11 @@
 
               <div class="card-bottom">
                 <div class="card-actions">
+                  <UsageAccessButton
+                    v-if="modelAccessExtension && can('instances','grant',model.id) && isModelUserSelectable(model)"
+                    :title="t('legacy.access')"
+                    @click="openModelAccess(model)"
+                  />
                   <component v-if="accessLink('instances',model.id)" :is="manageLink('instances',model.id)"/>
                   <n-button v-if="can('instances','test',model.id)" size="small" tertiary @click.stop="runTest(model)">{{ t('legacy.test') }}</n-button>
                   <n-button v-if="can('instances','delete',model.id)" size="small" tertiary type="error" @click.stop="confirmDelete(model)">{{ t('legacy.delete') }}</n-button>
@@ -234,13 +240,6 @@
             />
           </n-grid-item>
         </n-grid>
-        <ModelAccessExtensionPanel
-          v-if="can('instances','grant',form.id) && modelAccess.enabled && isUserSelectableModel"
-          v-model="modelAccessValue"
-          :loading="modelAccessLoading"
-          :grouped="Boolean(form.groupId)"
-          class="model-access-panel"
-        />
       </n-form>
 
       <aside v-if="editorMode === 'edit'" class="test-panel">
@@ -305,6 +304,20 @@
       </n-space>
     </template>
   </n-modal>
+
+  <n-modal
+    v-if="accessTarget"
+    v-model:show="accessVisible"
+    preset="card"
+    :title="t('legacy.access_44b8122', { name: accessTarget.name })"
+    style="width: min(760px, calc(100vw - 32px))"
+  >
+    <ResourceAccessExtensionPanel
+      v-if="accessVisible && accessTarget"
+      :resource-id="accessTarget.id"
+      :extension="accessTarget.extension"
+    />
+  </n-modal>
 </template>
 
 <script setup lang="ts">
@@ -349,8 +362,10 @@ import { fetchTrafficAllocationOverview } from '@/api/traffic-allocations';
 import { capabilityLabel } from '@/components/models/capabilityLabels';
 import { providerLabel } from '@/components/models/providerLabels';
 import { resolveModelTestKind } from '@/components/models/modelTestKind';
-import ModelAccessExtensionPanel from '@/components/models/ModelAccessExtensionPanel.vue';
-import { useModelAccessExtension } from '@/composables/useModelAccessExtension';
+import adminProductUiExtension from '@movo-admin-product-extension';
+import ResourceAccessExtensionPanel from '@/components/resources/ResourceAccessExtensionPanel.vue';
+import UsageAccessButton from '@/components/resources/UsageAccessButton.vue';
+import type { ResourceAccessUiExtension } from '@/product/contracts';
 import { useVisionCapabilitySuggestion } from '@/composables/useVisionCapabilitySuggestion';
 
 
@@ -382,9 +397,26 @@ const testPrompt = ref(t('legacy.reply_in_one_sentence_to_test_the_current_model
 const testResultText = ref(t('legacy.save_the_model_configuration_before_testing'));
 const testResultType = ref<'idle' | 'success' | 'failed'>('idle');
 const testImageUrl = ref('');
-const modelAccess = useModelAccessExtension();
-const modelAccessValue = modelAccess.value;
-const modelAccessLoading = modelAccess.loading;
+const modelAccessExtension = adminProductUiExtension.modelAccess;
+const modelGroupAccessExtension = adminProductUiExtension.modelGroupAccess;
+const accessVisible = ref(false);
+const accessTarget = ref<{ id: string; name: string; extension: ResourceAccessUiExtension } | null>(null);
+
+function isModelUserSelectable(model: ModelInstanceItem) {
+  return model.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item));
+}
+
+function openModelAccess(model: ModelInstanceItem) {
+  if (!modelAccessExtension) return;
+  accessTarget.value = { id: model.id, name: model.displayName || model.modelName, extension: modelAccessExtension };
+  accessVisible.value = true;
+}
+
+function openGroupAccess(group: ModelGroupItem) {
+  if (!modelGroupAccessExtension) return;
+  accessTarget.value = { id: group.id, name: group.name, extension: modelGroupAccessExtension };
+  accessVisible.value = true;
+}
 
 const filters = ref({
   keyword: '',
@@ -592,7 +624,6 @@ function openCreate(group?: ModelGroupItem) {
     form.value.displayName = group ? '' : defaultProviderDisplayName(firstProvider);
   }
   resetTestState(t('legacy.available_to_test_after_saving_new_configuration'));
-  modelAccess.reset(Boolean(group));
   editorVisible.value = true;
 }
 
@@ -621,20 +652,10 @@ function openEdit(row: ModelInstanceItem) {
     isDefault: row.isDefault,
   };
   resetTestState(t('legacy.you_can_test_the_saved_configuration_on_the_right'));
-  if (can('instances','grant',row.id) && row.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item))) {
-    void modelAccess.load(row.id).catch((error) => {
-      message.error(readError(error, t('additional.failed_to_load')));
-    });
-  }
   editorVisible.value = true;
 }
 
 async function saveModel() {
-  const accessValidation = can('instances','grant',form.value.id) && isUserSelectableModel.value ? modelAccess.validate() : null;
-  if (accessValidation) {
-    message.warning(t(accessValidation));
-    return;
-  }
   if (!form.value.providerId || (!form.value.groupId && !form.value.displayName.trim()) || !form.value.modelName.trim()) {
     message.warning(t('legacy.please_complete_provider_display_name_and_model_id'));
     return;
@@ -681,19 +702,6 @@ async function saveModel() {
     const saved = editorMode.value === 'create'
       ? await createModelInstance(payload)
       : await updateModelInstance(form.value.id, payload);
-    try {
-      if (can('instances','grant',form.value.id) && isUserSelectableModel.value) {
-        await modelAccess.save(saved.id);
-      }
-    } catch (error) {
-      editorMode.value = 'edit';
-      form.value.id = saved.id;
-      form.value.apiKey = '';
-      form.value.apiKeyMasked = saved.apiKeyMasked;
-      await reload();
-      message.error(`${t('legacy.the_model_was_saved_but_its_access_policy_could')}：${readError(error, t('legacy.failed_to_save'))}`);
-      return;
-    }
     await reload();
     openEdit(saved);
     testResultText.value = t('legacy.configuration_saved_you_can_continue_testing');
@@ -1260,6 +1268,16 @@ onMounted(reload);
 .test-result.failed {
   color: #b42318;
   background: #fff1f2;
+}
+
+.icon-only-btn :deep(svg) {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 </style>

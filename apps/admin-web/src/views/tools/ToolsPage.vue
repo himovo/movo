@@ -127,10 +127,8 @@
               <div class="card-footrow">
                 <div class="card-footnote">{{ t('legacy.last_tested') }}{{ formatAdminDateTime(row.lastTestAt, row.lastTestMessage || t('legacy.no_records')) }}</div>
                 <div class="card-actions">
+                  <UsageAccessButton v-if="toolAccessExtension && can('tools','grant',row.id)" :title="t('legacy.access')" @click="openAccess(row)" />
                   <component :is="manageLink('tools',row.id)" v-if="accessLink('tools',row.id)" />
-                  <n-button v-if="toolAccessExtension && can('tools','grant',row.id)" class="icon-only-btn" size="small" quaternary circle :title="t('legacy.access')" @click.stop="openAccess(row)">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" /><path d="M5.5 21a6.5 6.5 0 0 1 13 0" /></svg>
-                  </n-button>
                   <n-button v-if="can('tools','delete',row.id)" class="icon-only-btn delete-btn" size="small" quaternary circle :title="t('legacy.delete_tool_connection')" @click.stop="askRemove(row)">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M3 6h18" />
@@ -205,6 +203,7 @@ import { formatAdminDateTime } from '@/composables/adminTimezone';
 import { deleteTool, fetchTools, patchTool, type ExternalToolItem, type TestStatus, type ToolStatus, type ToolType } from '@/api/tools';
 import { mcpActivationError, toolStatusConfirmText } from '@/utils/toolActivation';
 import ResourceAccessExtensionPanel from '@/components/resources/ResourceAccessExtensionPanel.vue';
+import UsageAccessButton from '@/components/resources/UsageAccessButton.vue';
 import adminProductUiExtension from '@movo-admin-product-extension';
 
 const router = useRouter();

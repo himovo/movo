@@ -2,7 +2,7 @@
 
 <script setup lang="ts">
 import { can, accessLink } from '@/access/session'
-import { openManagement, manageLink, wording } from '@/access/links'
+import { openManagement, wording } from '@/access/links'
 import { useKnowledgeListState } from './useKnowledgeListState';
 import { useKnowledgeUploadQueue } from './useKnowledgeUploadQueue';
 import { toTreeOptions, flattenDirectoryOptions, collectDirectoryIds, findDirectoryById, collectDirIds } from './knowledgeDirectoryHelpers';
@@ -266,7 +266,6 @@ const columns = computed<DataTableColumns<KnowledgeDocumentItem>>(() => [
           h(NButton, { size: 'small', tertiary: true, onClick: () => openDetail(row) }, {
             default: () => actionContent('preview', t('legacy.preview')),
           }),
-          manageLink('knowledge/documents',row.id),
           can('knowledge/documents','delete',row.id) && h(NButton, { size: 'small', tertiary: true, type: 'error', onClick: () => confirmDelete(row) }, {
             default: () => actionContent('delete', t('legacy.delete')),
           }),

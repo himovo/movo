@@ -4,12 +4,15 @@ import {accessLink} from '@/access/session'
 import {can} from '@/access/session'
 import { computed } from 'vue';
 import { t } from '@/composables/i18n';
+import adminProductUiExtension from '@movo-admin-product-extension';
 import type { ModelGroupItem, ModelInstanceItem, ModelProviderItem } from '@/api/models';
 import { capabilityLabel } from './capabilityLabels';
 import { providerLabel } from './providerLabels';
+import UsageAccessButton from '@/components/resources/UsageAccessButton.vue';
 
 const props = defineProps<{ group: ModelGroupItem; models: ModelInstanceItem[]; providers: ModelProviderItem[] }>();
-const emit = defineEmits<{ (event: 'edit'): void; (event: 'add'): void; (event: 'edit-model', model: ModelInstanceItem): void }>();
+const emit = defineEmits<{ (event: 'edit'): void; (event: 'add'): void; (event: 'access'): void; (event: 'edit-model', model: ModelInstanceItem): void }>();
+const modelGroupAccessExtension = adminProductUiExtension.modelGroupAccess;
 const provider = computed(() => props.providers.find((item) => item.id === props.group.providerId));
 </script>
 
@@ -29,9 +32,14 @@ const provider = computed(() => props.providers.find((item) => item.id === props
       <p v-if="!models.length" class="group-empty">{{ t('modelGroup.empty') }}</p>
     </div>
     <div class="group-actions">
+      <div class="access-icons">
+        <UsageAccessButton v-if="modelGroupAccessExtension && can('models','grant',group.id)" :title="t('legacy.access')" @click="emit('access')" />
         <component v-if="group.id && accessLink('models',group.id)" :is="manageLink('models',group.id)"/>
-      <n-button v-if="can('models','edit',group.id)" size="small" secondary @click="emit('edit')">{{ t('modelGroup.settings') }}</n-button>
-      <n-button v-if="can('models','create',group.id)" size="small" type="primary" secondary @click="emit('add')">{{ t('modelGroup.addModel') }}</n-button>
+      </div>
+      <div class="group-buttons">
+        <n-button v-if="can('models','edit',group.id)" size="small" secondary @click="emit('edit')">{{ t('modelGroup.settings') }}</n-button>
+        <n-button v-if="can('models','create',group.id)" size="small" type="primary" secondary @click="emit('add')">{{ t('modelGroup.addModel') }}</n-button>
+      </div>
     </div>
   </section>
 </template>
@@ -54,4 +62,5 @@ h3 { margin: 0; color: #17233d; font-size: 16px; }
 .group-model small { color: #7b8799; font-size: 11px; }
 .model-capabilities { color: #697b96; font-size: 11px; white-space: nowrap; }
 .group-actions { margin-top: auto; }
+.access-icons, .group-buttons { display: inline-flex; align-items: center; gap: 6px; }
 </style>
