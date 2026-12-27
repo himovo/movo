@@ -26,7 +26,7 @@
           <div class="panel-head">
             <span class="panel-title">{{ t('legacy.knowledge_directories') }}</span>
             <n-space :size="6">
-              <n-button size="tiny" @click="openCreateDir(null)">
+              <n-button v-if="can('knowledge/documents','create')" size="tiny" @click="openCreateDir(null)">
                 <template #icon>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M5 12h14" />
@@ -35,7 +35,7 @@
                 </template>
                 {{ t('legacy.add') }}
               </n-button>
-              <n-button size="tiny" :disabled="!selectedDirId" @click="openEditDir(null)">
+              <n-button v-if="can('knowledge/documents','edit')" size="tiny" :disabled="!selectedDirId" @click="openEditDir(null)">
                 <template #icon>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M12 20h9" />
@@ -61,7 +61,7 @@
             />
           </div>
           <n-space :size="8">
-            <n-button size="tiny" :disabled="!selectedDirId" @click="openMoveDir">
+            <n-button v-if="can('knowledge/documents','edit')" size="tiny" :disabled="!selectedDirId" @click="openMoveDir">
               <template #icon>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="m5 9-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20" />
@@ -69,7 +69,7 @@
               </template>
               {{ t('legacy.move') }}
             </n-button>
-            <n-button
+            <n-button v-if="can('knowledge/documents','delete')"
               size="tiny"
               type="error"
               ghost
@@ -128,11 +128,11 @@
                 />
               </div>
               <div class="filter-right">
-                <n-button :disabled="!selectedDocumentKeys.length" :loading="rebuildSubmitting" @click="rebuildSelectedDocuments">
+                <n-button v-if="can('knowledge/documents','edit')" :disabled="!selectedDocumentKeys.length" :loading="rebuildSubmitting" @click="rebuildSelectedDocuments">
                   <template #icon><SchoolOutline class="relearn-button-icon" /></template>
                   {{ t('knowledgeRag.rebuildSelected') }}
                 </n-button>
-                <n-button
+                <n-button v-if="can('knowledge/documents','delete')"
                   type="error"
                   ghost
                   :disabled="!selectedDocumentKeys.length"
@@ -145,7 +145,7 @@
                   </template>
                   {{ batchDeleteButtonText }}
                 </n-button>
-                <n-button type="primary" strong @click="openUpload">
+                <n-button v-if="can('knowledge/documents','create')" type="primary" strong @click="openUpload">
                   <template #icon>
                     <span class="button-icon" aria-hidden="true">
                       <svg viewBox="0 0 24 24"><path d="M12 3v12" /><path d="M7 8l5-5 5 5" /><path d="M5 21h14" /><path d="M5 17h14" /></svg>

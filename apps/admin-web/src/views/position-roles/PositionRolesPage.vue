@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {can} from '@/access/session'
 import { t } from '@/composables/i18n';
 import { computed, h, onMounted, ref } from 'vue';
 import { NSpace, NTag, useDialog, useMessage, type DataTableColumns } from 'naive-ui';
@@ -81,11 +82,11 @@ const columns: DataTableColumns<PositionRole> = [
   { title: t('legacy.employees_9834f85'), key: 'memberCount', width: 80 },
   { title: t('legacy.status'), key: 'status', width: 100, render: row => h(NTag, { type: row.status === 'active' ? 'success' : 'default', bordered: false }, { default: () => row.status === 'active' ? t('legacy.active') : t('legacy.disabled') }) },
   { title: t('legacy.actions'), key: "actions", width: adminProduct.positionRoleAction ? 390 : 300, render: row => h('div', { class: 'action-row' }, [
-    h('button', { class: 'action-link', disabled: row.protected, onClick: () => openEdit(row) }, t('legacy.edit')),
+    can('organizations/position-roles','edit',row.id) && h('button', { class: 'action-link', disabled: row.protected, onClick: () => openEdit(row) }, t('legacy.edit')),
     adminProduct.positionRoleAction ? h(adminProduct.positionRoleAction, { key: row.id, role: row }) : null,
-    h('button', { class: 'action-link', onClick: () => copyRole(row) }, t('legacy.copy')),
-    h('button', { class: row.status === 'active' ? 'action-link danger' : 'action-link', disabled: row.protected, onClick: () => toggle(row, row.status !== 'active') }, row.status === 'active' ? t('legacy.disabled') : t('legacy.active')),
-    h('button', { class: 'action-link danger', disabled: row.protected, onClick: () => removeRole(row) }, t('legacy.delete')),
+    can('organizations/position-roles','edit',row.id) && h('button', { class: 'action-link', onClick: () => copyRole(row) }, t('legacy.copy')),
+    can('organizations/position-roles','edit',row.id) && h('button', { class: row.status === 'active' ? 'action-link danger' : 'action-link', disabled: row.protected, onClick: () => toggle(row, row.status !== 'active') }, row.status === 'active' ? t('legacy.disabled') : t('legacy.active')),
+    can('organizations/position-roles','delete',row.id) && h('button', { class: 'action-link danger', disabled: row.protected, onClick: () => removeRole(row) }, t('legacy.delete')),
   ]) },
 ];
 
@@ -96,7 +97,7 @@ onMounted(load);
   <div class="page-stack position-role-page">
     <n-card class="position-role-card" :bordered="false" size="large">
       <div class="position-role-content">
-        <div class="page-head"><PageIntro :title="t('legacy.position_roles')" :description="t('legacy.configure_visible_and_executable_agent_capabilities_by_employee_responsibili')" /><n-button type="primary" @click="openCreate">{{ t('legacy.create_position_role') }}</n-button></div>
+        <div class="page-head"><PageIntro :title="t('legacy.position_roles')" :description="t('legacy.configure_visible_and_executable_agent_capabilities_by_employee_responsibili')" /><n-button v-if="can('organizations/position-roles','create')" type="primary" @click="openCreate">{{ t('legacy.create_position_role') }}</n-button></div>
         <div class="role-table-card"><n-data-table flex-height :columns="columns" :data="roles" :loading="loading" :bordered="false" /></div>
       </div>
     </n-card>

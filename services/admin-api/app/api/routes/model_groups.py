@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
+from app.product.authorization import visible
 from app.api.deps import get_current_admin_user
 from app.product.extensions import get_admin_product_extension
 from app.repositories.model_group_repository import (
@@ -62,7 +63,7 @@ def _check_connection(payload: ModelGroupPayload, provider: dict[str, Any]) -> N
 
 @router.get("/groups")
 async def get_groups(user: dict = Depends(get_current_admin_user)) -> list[dict[str, Any]]:
-    return [_format(doc) for doc in await list_groups(_tenant(user))]
+    return [_format(doc) for doc in visible(user, "models", await list_groups(_tenant(user)))]
 
 
 @router.post("/groups", status_code=201)
@@ -74,6 +75,7 @@ async def post_group(payload: ModelGroupPayload, user: dict = Depends(get_curren
     main_id = _tenant(user)
     try:
         group = await create_group(main_id, {
+            "admin_owner_id": str(user.get("_id", "")),
             "name": payload.name.strip(), "provider_id": payload.providerId,
             "base_url": payload.baseUrl.strip(), "api_version": payload.apiVersion.strip(),
             "api_key": payload.apiKey.strip(), "status": payload.status,

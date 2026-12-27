@@ -62,9 +62,9 @@
               </template>
               {{ t('legacy.refresh') }}
             </n-button>
-            <DefaultChatModel :models="instances" :groups="groups" @saved="reload" />
-            <n-button secondary @click="openGroupCreate">{{ t('modelGroup.create') }}</n-button>
-            <n-button type="primary" strong @click="openCreate()">
+            <DefaultChatModel v-if="can('models','edit')" :models="instances" :groups="groups" @saved="reload" />
+            <n-button v-if="can('models','create')" secondary @click="openGroupCreate">{{ t('modelGroup.create') }}</n-button>
+            <n-button v-if="can('models','create')" type="primary" strong @click="openCreate()">
               <template #icon>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M5 12h14" />
@@ -95,7 +95,7 @@
               :key="model.id"
               class="model-config-card"
               type="button"
-              @click="openEdit(model)"
+              @click="can('instances','edit',model.id) && openEdit(model)"
             >
               <div class="card-head">
                 <span class="provider-badge">{{ providerLabel({ code: model.providerCode, name: model.providerName, providerType: model.providerType }) }}</span>
@@ -129,13 +129,13 @@
 
               <div class="card-bottom">
                 <div class="card-actions">
-                  <n-button size="small" tertiary @click.stop="runTest(model)">{{ t('legacy.test') }}</n-button>
-                  <n-button size="small" tertiary type="error" @click.stop="confirmDelete(model)">{{ t('legacy.delete') }}</n-button>
+                  <n-button v-if="can('instances','test',model.id)" size="small" tertiary @click.stop="runTest(model)">{{ t('legacy.test') }}</n-button>
+                  <n-button v-if="can('instances','delete',model.id)" size="small" tertiary type="error" @click.stop="confirmDelete(model)">{{ t('legacy.delete') }}</n-button>
                 </div>
               </div>
             </button>
 
-            <button class="model-config-card add-model-card" type="button" @click="openCreate()">
+            <button v-if="can('models','create')" class="model-config-card add-model-card"  type="button" @click="openCreate()">
               <div class="add-symbol">+</div>
               <div class="add-title">{{ t('legacy.new_model') }}</div>
               <div class="add-copy">{{ t('legacy.configure_openai_azure_openai_qwen_deepseek_or_custom_compatible') }}</div>
@@ -144,7 +144,7 @@
 
           <n-empty v-else-if="!loading" :description="t('legacy.no_model_configurations')">
             <template #extra>
-              <n-button type="primary" @click="openCreate()">{{ t('legacy.add_first_model') }}</n-button>
+              <n-button v-if="can('models','create')" type="primary" @click="openCreate()">{{ t('legacy.add_first_model') }}</n-button>
             </template>
           </n-empty>
         </n-spin>
@@ -234,7 +234,7 @@
           </n-grid-item>
         </n-grid>
         <ModelAccessExtensionPanel
-          v-if="modelAccess.enabled && isUserSelectableModel"
+          v-if="can('models','grant') && modelAccess.enabled && isUserSelectableModel"
           v-model="modelAccessValue"
           :loading="modelAccessLoading"
           :grouped="Boolean(form.groupId)"
@@ -278,7 +278,7 @@
           {{ modelTestKind === 'embedding' ? t('legacy.the_embedding_endpoint_will_be_called_and_its_vector') : t('legacy.the_rerank_endpoint_will_be_called_and_its_ranking') }}
         </n-alert>
         <small v-if="canReason && modelTestKind === 'chat'">{{ t('models.preview') }}</small>
-        <n-button block type="primary" secondary :loading="testing" :disabled="!form.id" @click="runEditorTest">
+        <n-button v-if="can('models','test')" block type="primary" secondary :loading="testing" :disabled="!form.id" @click="runEditorTest">
           {{ t('legacy.test_configuration') }}
         </n-button>
         <div class="test-result" :class="{ success: testResultType === 'success', failed: testResultType === 'failed' }">
@@ -295,7 +295,7 @@
 
     <template #footer>
       <n-space justify="space-between" align="center">
-        <n-button v-if="editorMode === 'edit'" tertiary type="error" @click="confirmDeleteFromEditor">{{ t('legacy.delete_model') }}</n-button>
+        <n-button v-if="can('models','delete') && editorMode === 'edit'" tertiary type="error" @click="confirmDeleteFromEditor">{{ t('legacy.delete_model') }}</n-button>
         <span v-else />
         <n-space>
           <n-button @click="editorVisible = false">{{ t('legacy.cancel') }}</n-button>
@@ -307,6 +307,7 @@
 </template>
 
 <script setup lang="ts">
+import { can } from '@/access/session'
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import ModelReasoningField from '@/components/models/ModelReasoningField.vue';
 import ModelContextCapacityField from '@/components/models/ModelContextCapacityField.vue';
@@ -617,7 +618,7 @@ function openEdit(row: ModelInstanceItem) {
     isDefault: row.isDefault,
   };
   resetTestState(t('legacy.you_can_test_the_saved_configuration_on_the_right'));
-  if (row.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item))) {
+  if (can('models','grant') && row.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item))) {
     void modelAccess.load(row.id).catch((error) => {
       message.error(readError(error, t('additional.failed_to_load')));
     });
@@ -626,7 +627,7 @@ function openEdit(row: ModelInstanceItem) {
 }
 
 async function saveModel() {
-  const accessValidation = isUserSelectableModel.value ? modelAccess.validate() : null;
+  const accessValidation = can('models','grant') && isUserSelectableModel.value ? modelAccess.validate() : null;
   if (accessValidation) {
     message.warning(t(accessValidation));
     return;
@@ -678,7 +679,7 @@ async function saveModel() {
       ? await createModelInstance(payload)
       : await updateModelInstance(form.value.id, payload);
     try {
-      if (isUserSelectableModel.value) {
+      if (can('models','grant') && isUserSelectableModel.value) {
         await modelAccess.save(saved.id);
       }
     } catch (error) {
@@ -829,7 +830,7 @@ async function reload() {
       fetchModelProviders(),
       fetchModelInstances(),
       fetchModelGroups(),
-      fetchTrafficAllocationOverview().catch(() => null),
+      can('organizations/traffic') ? fetchTrafficAllocationOverview().catch(() => null) : null,
     ]);
     providers.value = providerRows;
     instances.value = instanceRows;

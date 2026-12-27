@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {can} from '@/access/session'
 import { computed } from 'vue';
 import { t } from '@/composables/i18n';
 import type { ModelGroupItem, ModelInstanceItem, ModelProviderItem } from '@/api/models';
@@ -19,15 +20,15 @@ const provider = computed(() => props.providers.find((item) => item.id === props
     <h3>{{ group.name }}</h3>
     <p class="group-provider">{{ providerLabel(provider) }} · {{ group.baseUrl }}</p>
     <div class="group-models">
-      <button v-for="model in models" :key="model.id" type="button" class="group-model" @click="emit('edit-model', model)">
+      <button v-for="model in models" :key="model.id" type="button" class="group-model" :disabled="!can('instances','edit',model.id)" @click="emit('edit-model', model)">
         <span><strong>{{ model.displayName }}</strong><small>{{ model.modelName }}</small></span>
         <span class="model-capabilities">{{ model.capabilities.map(capabilityLabel).join(' · ') }}</span>
       </button>
       <p v-if="!models.length" class="group-empty">{{ t('modelGroup.empty') }}</p>
     </div>
     <div class="group-actions">
-      <n-button size="small" secondary @click="emit('edit')">{{ t('modelGroup.settings') }}</n-button>
-      <n-button size="small" type="primary" secondary @click="emit('add')">{{ t('modelGroup.addModel') }}</n-button>
+      <n-button v-if="can('models','edit',group.id)" size="small" secondary @click="emit('edit')">{{ t('modelGroup.settings') }}</n-button>
+      <n-button v-if="can('models','create',group.id)" size="small" type="primary" secondary @click="emit('add')">{{ t('modelGroup.addModel') }}</n-button>
     </div>
   </section>
 </template>

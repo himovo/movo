@@ -5,7 +5,7 @@
         class="settings-nav-item"
         :class="{ active: !$slots.default && activeSection === 'general' }"
         type="button"
-        @click="switchSection('general')"
+        v-if="can('settings/general')" @click="switchSection('general')"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon">
           <line x1="4" y1="21" x2="4" y2="14" />
@@ -24,7 +24,7 @@
         class="settings-nav-item"
         :class="{ active: activeSection === 'shortcuts' }"
         type="button"
-        @click="switchSection('shortcuts')"
+        v-if="can('settings/shortcuts')" @click="switchSection('shortcuts')"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
         <span>{{ t('legacy.quick_access') }}</span>
@@ -33,7 +33,7 @@
         class="settings-nav-item"
         :class="{ active: activeSection === 'presentation' }"
         type="button"
-        @click="switchSection('presentation')"
+        v-if="can('settings/presentation')" @click="switchSection('presentation')"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon">
           <rect x="3" y="3" width="18" height="14" rx="2" />
@@ -45,7 +45,7 @@
         class="settings-nav-item"
         :class="{ active: activeSection === 'external-search' }"
         type="button"
-        @click="switchSection('external-search')"
+        v-if="can('settings/external-search')" @click="switchSection('external-search')"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon">
           <circle cx="12" cy="12" r="10" />
@@ -58,7 +58,7 @@
         class="settings-nav-item"
         :class="{ active: activeSection === 'page-collection' }"
         type="button"
-        @click="switchSection('page-collection')"
+        v-if="can('settings/page-collection')" @click="switchSection('page-collection')"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon">
           <path d="M2 17 12 22 22 17M2 12 12 17 22 12M12 2 2 7 12 12 22 7 12 2Z" />
@@ -69,7 +69,7 @@
         class="settings-nav-item"
         :class="{ active: activeSection === 'knowledge' }"
         type="button"
-        @click="switchSection('knowledge')"
+        v-if="can('settings/knowledge')" @click="switchSection('knowledge')"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon">
           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
@@ -80,16 +80,16 @@
         </svg>
         <span>{{ t('knowledgeSource.pageTitle') }}</span>
       </button>
-      <button class="settings-nav-item" :class="{ active: activeSection === 'topic-admission' }" type="button" @click="switchSection('topic-admission')">
+      <button class="settings-nav-item" :class="{ active: activeSection === 'topic-admission' }" type="button" v-if="can('settings/topic-admission')" @click="switchSection('topic-admission')">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
         <span>{{ t('taskAdmission.title') }}</span>
       </button>
-      <button class="settings-nav-item" :class="{ active: activeSection === 'sandbox' }" type="button" @click="switchSection('sandbox')">
+      <button class="settings-nav-item" :class="{ active: activeSection === 'sandbox' }" type="button" v-if="can('settings/sandbox')" @click="switchSection('sandbox')">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10M15 10v10"/></svg>
         <span>{{ t('sandbox.title') }}</span>
       </button>
       <router-link
-        v-for="item in adminProductUiExtension.settingsLinks || []"
+        v-for="item in (adminProductUiExtension.settingsLinks || []).filter(link=>can(link.path.slice(1)))"
         :key="item.path"
         class="settings-nav-item"
         :class="{ active: route.path === item.path }"
@@ -703,6 +703,7 @@
 </template>
 
 <script setup lang="ts">
+import { can } from '@/access/session'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, useSlots } from 'vue';
 import { NAlert, useMessage } from 'naive-ui';
 import axios from 'axios';

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {can} from '@/access/session'
 import { computed, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import { t } from '@/composables/i18n';
@@ -24,7 +25,7 @@ const message = useMessage();
 const reasoning = ref<ModelInstancePayload['reasoning']>(null);
 const canReason = computed(() => props.provider?.providerType !== 'azure_openai' && form.value.capabilities.some(c => c === 'chat' || c === 'text'));
 const contextCapacity = ref(0);
-const extension = adminProductUiExtension.modelAccess;
+const extension = can('models','grant') ? adminProductUiExtension.modelAccess : undefined;
 const open = ref(Boolean(props.expanded || !props.model));
 const saving = ref(false);
 const accessLoading = ref(false);
@@ -107,7 +108,7 @@ async function remove() {
         <n-icon size="19" class="member-icon"><CubeOutline /></n-icon>
         <span><strong>{{ model?.displayName || t('modelGroup.newMember') }}</strong><small>{{ model?.modelName || t('modelGroup.unsaved') }}</small></span>
       </button>
-      <n-button v-if="model" size="small" quaternary @click="emit('select', model.id)"><template #icon><n-icon><PlayOutline /></n-icon></template>{{ t('modelGroup.testThisModel') }}</n-button>
+      <n-button v-if="model && can('instances','test',model.id)" size="small" quaternary @click="emit('select', model.id)"><template #icon><n-icon><PlayOutline /></n-icon></template>{{ t('modelGroup.testThisModel') }}</n-button>
       <n-button size="small" quaternary @click="open = !open"><template #icon><n-icon><ChevronUpOutline v-if="open" /><ChevronDownOutline v-else /></n-icon></template>{{ open ? t('modelGroup.collapse') : t('modelGroup.expand') }}</n-button>
     </div>
     <div v-if="open" class="member-fields">
@@ -125,9 +126,9 @@ async function remove() {
         <n-collapse v-if="extension && selectable"><n-collapse-item :title="t('modelGroup.memberAccess')" name="access"><ModelAccessExtensionPanel v-model="access" :loading="accessLoading" grouped /></n-collapse-item></n-collapse>
       </n-form>
       <div class="member-actions">
-        <n-button v-if="model" size="small" tertiary type="error" :disabled="saving" @click="remove"><template #icon><n-icon><TrashOutline /></n-icon></template>{{ t('legacy.delete_model') }}</n-button>
+        <n-button v-if="model && can('instances','delete',model.id)" size="small" tertiary type="error" :disabled="saving" @click="remove"><template #icon><n-icon><TrashOutline /></n-icon></template>{{ t('legacy.delete_model') }}</n-button>
         <n-button v-else size="small" @click="emit('cancel')">{{ t('legacy.cancel') }}</n-button>
-        <n-button size="small" type="primary" :loading="saving || accessLoading" @click="save"><template #icon><n-icon><SaveOutline /></n-icon></template>{{ t('modelGroup.saveMember') }}</n-button>
+        <n-button v-if="!model || can('instances','edit',model.id)" size="small" type="primary" :loading="saving || accessLoading" @click="save"><template #icon><n-icon><SaveOutline /></n-icon></template>{{ t('modelGroup.saveMember') }}</n-button>
       </div>
     </div>
   </section>

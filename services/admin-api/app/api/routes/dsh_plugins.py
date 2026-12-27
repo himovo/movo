@@ -77,7 +77,12 @@ def _forward_upload(main_id: str, filename: str, content: bytes):
 
 @router.get("")
 async def list_plugins(admin=Depends(get_current_admin_user)):
-    return await asyncio.to_thread(_forward, "GET", "", str(admin["main_id"]))
+    result = await asyncio.to_thread(_forward, "GET", "", str(admin["main_id"]))
+    ids = admin.get("_limits", {}).get("dsh-plugins")
+    if ids is not None:
+        allowed = {str(i) for i in ids}
+        result["data"] = [item for item in result["data"] if item["id"] in allowed]
+    return result
 
 
 @router.post("/install")

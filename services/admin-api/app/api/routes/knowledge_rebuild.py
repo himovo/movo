@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from app.product.authorization import scoped
 from app.api.deps import get_current_admin_user
 from app.core.db import get_db
 from app.api.routes.knowledge_documents import _request_document_parse
@@ -35,7 +36,7 @@ async def rebuild_knowledge_batch(
     }
     if payload.afterId:
         query["_id"] = {"$gt": payload.afterId}
-    documents = await db.knowledge_documents.find(query).sort("_id", 1).limit(payload.limit).to_list(length=payload.limit)
+    documents = await db.knowledge_documents.find(scoped(current_user, "knowledge/documents:write", query)).sort("_id", 1).limit(payload.limit).to_list(length=payload.limit)
     parse_settings = await get_effective_parse_settings(main_id)
     queued: list[str] = []
     failed: list[str] = []

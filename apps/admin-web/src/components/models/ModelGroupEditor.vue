@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {can} from '@/access/session'
 import { computed, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import { t } from '@/composables/i18n';
@@ -17,7 +18,7 @@ import TrashOutline from '@vicons/ionicons5/es/TrashOutline';
 const props = defineProps<{ show: boolean; group: ModelGroupItem | null; providers: ModelProviderItem[]; models: ModelInstanceItem[]; selectedModelId?: string }>();
 const emit = defineEmits<{ (event: 'update:show', value: boolean): void; (event: 'saved', group: ModelGroupItem): void; (event: 'deleted'): void; (event: 'member-changed'): void }>();
 const message = useMessage();
-const extension = adminProductUiExtension.modelGroupAccess;
+const extension = can('models','grant') ? adminProductUiExtension.modelGroupAccess : undefined;
 const saving = ref(false);
 const accessLoading = ref(false);
 const access = ref<unknown>(extension?.createValue());
@@ -114,12 +115,12 @@ function memberDeleted() {
             <n-spin v-if="extension" :show="accessLoading"><component :is="extension.component" v-model="access" /></n-spin>
           </n-form>
           <div class="settings-actions">
-            <n-button v-if="group" type="error" tertiary :disabled="memberModels.length > 0" @click="remove"><template #icon><n-icon><TrashOutline /></n-icon></template>{{ t('modelGroup.delete') }}</n-button>
-            <n-button type="primary" :loading="saving" @click="save"><template #icon><n-icon><SaveOutline /></n-icon></template>{{ t('modelGroup.saveConnection') }}</n-button>
+            <n-button v-if="group && can('models','delete',group.id)" type="error" tertiary :disabled="memberModels.length > 0" @click="remove"><template #icon><n-icon><TrashOutline /></n-icon></template>{{ t('modelGroup.delete') }}</n-button>
+            <n-button v-if="!group || can('models','edit',group.id)" type="primary" :loading="saving" @click="save"><template #icon><n-icon><SaveOutline /></n-icon></template>{{ t('modelGroup.saveConnection') }}</n-button>
           </div>
         </section>
         <section class="members-section">
-          <div class="section-head"><div><h3 class="section-title"><n-icon size="20"><AlbumsOutline /></n-icon>{{ t('modelGroup.members') }}</h3><p>{{ t('modelGroup.membersHelp') }}</p></div><n-button type="primary" secondary :disabled="!group || showDraft" @click="draftId++; showDraft = true"><template #icon><n-icon><AddOutline /></n-icon></template>{{ t('modelGroup.addModel') }}</n-button></div>
+          <div class="section-head"><div><h3 class="section-title"><n-icon size="20"><AlbumsOutline /></n-icon>{{ t('modelGroup.members') }}</h3><p>{{ t('modelGroup.membersHelp') }}</p></div><n-button v-if="can('models','create',group?.id)" type="primary" secondary :disabled="!group || showDraft" @click="draftId++; showDraft = true"><template #icon><n-icon><AddOutline /></n-icon></template>{{ t('modelGroup.addModel') }}</n-button></div>
           <n-alert v-if="!group" type="info" :bordered="false">{{ t('modelGroup.saveFirst') }}</n-alert>
           <div v-else class="member-list">
             <ModelGroupMemberRow v-for="model in memberModels" :key="model.id" :group="group" :provider="savedProvider" :model="model" :expanded="selectedModelId === model.id" @saved="memberSaved" @deleted="memberDeleted" @select="testModelId = $event" />

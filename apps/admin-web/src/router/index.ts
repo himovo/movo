@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { allowed, refreshAccess, settingsTarget } from '@/access/session';
 import { appRoutes } from './routes';
 import { useAuthStore } from '@/stores/auth';
 import { useSetupStore } from '@/stores/setup';
@@ -38,5 +39,15 @@ router.beforeEach(async (to) => {
   if (!authStore.isAuthenticated) {
     return '/login';
   }
-  return true;
+  try {
+    await refreshAccess(to.path);
+  } catch {
+    authStore.clearSession();
+    return '/login';
+  }
+  if (to.meta.systemOperatorOnly && authStore.profile?.groupCode !== 'system_admin') return '/profile';
+  if (to.path === '/settings' && settingsTarget()) return settingsTarget();
+  if (allowed(to.path)) return true;
+  const routes = appRoutes.find(route => route.path === '/')?.children ?? [];
+  return routes.find(r => r.path && !r.redirect && !r.meta?.hideInMenu && allowed(r.path))?.path || '/profile';
 });

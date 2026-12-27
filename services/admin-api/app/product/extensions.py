@@ -23,6 +23,7 @@ class AdminProductExtension:
     model_group_created: Sequence[Callable[[str, str], Any]] = field(default_factory=tuple)
     model_group_deleted: Sequence[Callable[[str, str], Any]] = field(default_factory=tuple)
     knowledge_lifecycle: Any | None = None
+    admin_authorization: Callable[..., Any] | None = None
     operation_policy: Any | None = None
     invite_access_policy: Any | None = None
     connector_providers: Sequence[Any] = field(default_factory=tuple)

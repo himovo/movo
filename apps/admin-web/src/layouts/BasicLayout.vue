@@ -70,7 +70,7 @@
         </div>
         <n-space align="center" :size="12">
           <div id="header-actions-teleport-target" class="header-actions-teleport"></div>
-          <component :is="productUi.headerActions" v-if="productUi.headerActions" />
+          <component :is="productUi.headerActions" v-if="productUi.headerActions && can('automation')" />
           <n-dropdown trigger="click" show-arrow :options="languageOptions" @select="handleLanguageSelect">
             <n-button quaternary circle class="header-round-button" :title="`${t('legacy.language')}: ${currentLanguageLabel}`">
               <span class="header-icon" aria-hidden="true">
@@ -135,13 +135,15 @@
       </n-layout-header>
 
       <n-layout-content>
-        <router-view />
+        <component v-if="productUi.restrictedDashboard && !unrestricted() && $route.path === '/dashboard'" :is="productUi.restrictedDashboard" />
+        <router-view v-else />
       </n-layout-content>
     </n-layout>
   </n-layout>
 </template>
 
 <script setup lang="ts">
+import { can, unrestricted } from "@/access/session"
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import { useRoute, useRouter } from 'vue-router';

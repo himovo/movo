@@ -11,7 +11,7 @@
             <template #icon><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16M16 16h5v5" /></svg></template>
             {{ t('dshPlugins.refresh') }}
           </n-button>
-          <n-button type="primary" strong @click="emit('add')">
+          <n-button v-if="can('dsh-plugins','create')" type="primary" strong @click="emit('add')">
             <template #icon><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg></template>
             {{ t('dshPlugins.add') }}
           </n-button>
@@ -35,9 +35,9 @@
             <div class="card-footrow">
               <span class="card-scope"><n-icon :component="BusinessOutline" />{{ t('dshPlugins.enterprise') }}</span>
               <div class="card-actions">
-                <n-button v-if="canManageAccess" size="small" quaternary :title="t('dshPlugins.access')" @click="emit('access', plugin)">{{ t('dshPlugins.access') }}</n-button>
-                <div class="card-switch"><span>{{ t(plugin.enabled ? 'dshPlugins.running' : 'dshPlugins.disabled') }}</span><n-switch size="small" :value="plugin.enabled" :loading="busyId === plugin.id" :disabled="!plugin.enabled && !['session_exposed', 'runtime_active', 'verified'].includes(plugin.availability?.status || '')" @update:value="value => emit('toggle', plugin, value)" /></div>
-                <n-popconfirm @positive-click="emit('remove', plugin)">
+                <n-button v-if="canManageAccess && can('dsh-plugins','grant',plugin.id)" size="small" quaternary :title="t('dshPlugins.access')" @click="emit('access', plugin)">{{ t('dshPlugins.access') }}</n-button>
+                <div v-if="can('dsh-plugins','edit',plugin.id)" class="card-switch"><span>{{ t(plugin.enabled ? 'dshPlugins.running' : 'dshPlugins.disabled') }}</span><n-switch size="small" :value="plugin.enabled" :loading="busyId === plugin.id" :disabled="!plugin.enabled && !['session_exposed', 'runtime_active', 'verified'].includes(plugin.availability?.status || '')" @update:value="value => emit('toggle', plugin, value)" /></div>
+                <n-popconfirm v-if="can('dsh-plugins','delete',plugin.id)" @positive-click="emit('remove', plugin)">
                   <template #trigger><n-button class="delete-btn" size="small" quaternary circle :title="t('dshPlugins.remove')" :aria-label="t('dshPlugins.remove')"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" /></svg></n-button></template>
                   {{ t('dshPlugins.confirmRemove') }}
                 </n-popconfirm>
@@ -45,13 +45,14 @@
             </div>
           </article>
         </div>
-        <div v-else-if="!loading" class="empty-shell"><DshPluginsIcon class="empty-icon" /><div class="empty-title">{{ t(plugins.length ? 'dshPlugins.noMatches' : 'dshPlugins.empty') }}</div><div class="empty-desc">{{ t(plugins.length ? 'dshPlugins.adjustFilters' : 'dshPlugins.emptyHint') }}</div><n-button v-if="!plugins.length" type="primary" @click="emit('add')">{{ t('dshPlugins.add') }}</n-button></div>
+        <div v-else-if="!loading" class="empty-shell"><DshPluginsIcon class="empty-icon" /><div class="empty-title">{{ t(plugins.length ? 'dshPlugins.noMatches' : 'dshPlugins.empty') }}</div><div class="empty-desc">{{ t(plugins.length ? 'dshPlugins.adjustFilters' : 'dshPlugins.emptyHint') }}</div><n-button v-if="!plugins.length && can('dsh-plugins','create')" type="primary" @click="emit('add')">{{ t('dshPlugins.add') }}</n-button></div>
       </n-spin>
     </div>
   </n-card>
 </template>
 
 <script setup lang="ts">
+import {can} from '@/access/session'
 import { computed, ref } from 'vue'
 import { NButton, NCard, NIcon, NInput, NPopconfirm, NSelect, NSpace, NSpin, NSwitch, NTag, NTooltip } from 'naive-ui'
 import { BusinessOutline } from '@vicons/ionicons5'

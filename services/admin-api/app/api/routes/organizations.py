@@ -171,6 +171,8 @@ async def post_account(
     current_user: dict = Depends(get_current_admin_user),
 ) -> dict[str, object]:
     main_id = str(current_user.get("main_id", "default"))
+    if payload.groupCode == "system_admin":
+        raise HTTPException(403, "reserved_group")
     group = await find_group_by_code(payload.groupCode, main_id)
     if group is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="账号组不存在")
@@ -203,9 +205,14 @@ async def put_account(
     current_user: dict = Depends(get_current_admin_user),
 ) -> dict[str, object]:
     main_id = str(current_user.get("main_id", "default"))
+    if payload.groupCode == "system_admin":
+        raise HTTPException(403, "reserved_group")
     group = await find_group_by_code(payload.groupCode, main_id)
     if group is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="账号组不存在")
+    account = await find_account_by_id(account_id, main_id)
+    if account and account.get("is_protected"):
+        raise HTTPException(403, "protected_account")
     account_payload = {
         "display_name": payload.displayName,
         "email": payload.email,

@@ -1,0 +1,9 @@
+{
+  "en-US": {
+    "manage": "Manage access",
+    "viewer": "Viewer",
+    "admin": "Admin",
+    "pending": "Assign roles in Admin roles"
+  },
+  "zh-CN": { "manage": "管理权限", "viewer": "只读管理员", "admin": "管理员", "pending": "请在后台角色中分配权限" }
+}

@@ -1,0 +1,4 @@
+{
+"zh-CN":{"pick":"选择部门及员工","departments":"搜索部门","staff":"搜索姓名、账号、工号、手机号","selected":"已选择","children":"包含下级","clear":"清空","cancel":"取消","apply":"确认选择","page":"全选本页","total":"覆盖员工","all":"全部员工","failed":"加载失败，请重试","empty":"未选择","members":"员工","unit":"部门"},
+"en-US":{"pick":"Select departments and staff","departments":"Find department","staff":"Name, login, staff ID or phone","selected":"Selected","children":"Include descendants","clear":"Clear","cancel":"Cancel","apply":"Apply","page":"Select this page","total":"Staff covered","all":"All staff","failed":"Unable to load. Try again.","empty":"None selected","members":"Staff","unit":"Department"}
+}

@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from app.product.authorization import scoped
 from app.api.deps import get_current_admin_user
 from app.core.db import get_db
 
@@ -86,15 +87,16 @@ async def get_directory_tree(current_user: dict = Depends(get_current_admin_user
     db = get_db()
     
     # Find all directories that are not deleted.
-    cursor = db[KNOWLEDGE_DIR_COLLECTION].find({
+    cursor = db[KNOWLEDGE_DIR_COLLECTION].find(scoped(current_user, "directory", {
         "main_id": main_id,
         "deleted_at": None
-    }).sort("created_at", 1)
+    })).sort("created_at", 1)
     dirs = await cursor.to_list(length=5000)
     
     # Count active documents directly attached to each directory.
     doc_counts: dict[str, int] = {}
     doc_cursor = db[KNOWLEDGE_DOC_COLLECTION].aggregate([
+        {"$match": scoped(current_user, "knowledge/documents", {})},
         {
             "$match": {
                 "main_id": main_id,
@@ -193,6 +195,7 @@ async def create_directory(
     
     await db[KNOWLEDGE_DIR_COLLECTION].insert_one({
         "_id": directory_id,
+        "admin_owner_id": str(current_user.get("_id", "")),
         "main_id": main_id,
         "name": name,
         "parent_id": parent_id,

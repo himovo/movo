@@ -60,6 +60,7 @@ export interface UserLoginAccessPolicyUiExtension {
 }
 
 export interface AdminProductUiExtension {
+  restrictedDashboard?: Component
   extensionId: string
   messages?: Record<string, { 'zh-CN': string; 'en-US': string }>
   productEditionLabel?: string

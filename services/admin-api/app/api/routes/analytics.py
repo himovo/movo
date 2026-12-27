@@ -8,6 +8,7 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.core.report_capacity import report_slot
+from app.product.authorization import scoped
 from app.api.deps import get_current_admin_user
 from app.core.db import get_db
 from app.repositories.directory_repository import DEPARTMENT_COLLECTION, USER_COLLECTION, USER_ORG_REL_COLLECTION
@@ -105,6 +106,9 @@ async def list_token_usage(
         allowed_user_ids = await department_user_ids(db, resolved_main_id, department_id)
         match["user_id"] = {"$in": [userId.strip()] if userId.strip() in allowed_user_ids else []} if userId.strip() else {"$in": allowed_user_ids}
 
+    match = scoped(current_user, "detail", match, "user_id")
+    if "detail" in current_user.get("_limits", {}) and current_user["_limits"]["detail"] is not None:
+        scope_match = scoped(current_user, "detail", scope_match, "user_id")
     keyword = q.strip()
     if keyword:
         from app.services.token_question_search import question_keys
@@ -121,7 +125,7 @@ async def list_token_usage(
 
     reader = get_admin_product_extension().token_report_reader
     cached = None
-    if reader and grouped and match == scope_match and not requested_status:
+    if reader and current_user.get("_limits", {}).get("detail") is None and grouped and match == scope_match and not requested_status:
         cached = await reader(db, resolved_main_id, offset, limit)
     rows, total, summary = cached or await report(
         db, match, grouped, requested_status, resolved_main_id, offset, limit)
@@ -249,7 +253,7 @@ async def get_token_usage_detail(
 async def _authorized_call(request_id: str, current_user: dict) -> dict:
     tenant = str(current_user.get("main_id") or "default")
     row = await get_db().token_usage_logs.find_one(
-        {"main_id": tenant, "request_id": request_id},
+        scoped(current_user, "detail", {"main_id": tenant, "request_id": request_id}, "user_id"),
         {"request_payload": 0, "response_payload": 0, "prompt": 0},
     )
     if not row:

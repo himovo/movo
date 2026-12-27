@@ -15,6 +15,7 @@ from pymongo.errors import DuplicateKeyError
 from starlette.responses import StreamingResponse
 from starlette.requests import Request
 
+from app.product.authorization import visible
 from app.api.deps import get_current_admin_user
 from app.api.error_locale import localize_detail
 from app.api.time_utils import utc_iso
@@ -182,7 +183,7 @@ async def get_model_instances(current_user: dict = Depends(get_current_admin_use
     main_id = str(current_user.get("main_id", "default"))
     providers = await list_providers()
     provider_map = {str(item["_id"]): item for item in providers}
-    instances = await list_instances(main_id)
+    instances = visible(current_user, "instances", await list_instances(main_id))
     group_map = {str(group["_id"]): group for group in await list_groups(main_id)}
     return [_format_instance(item, provider_map, group_map) for item in instances]
 
@@ -195,7 +196,7 @@ async def get_available_chat_models(
     main_id = str(current_user.get("main_id") or main_id or "default")
     providers = await list_providers()
     provider_map = {str(item["_id"]): item for item in providers}
-    instances = await list_instances(str(main_id or "default"))
+    instances = visible(current_user, "instances", await list_instances(str(main_id or "default")))
     group_map = {str(group["_id"]): group for group in await list_groups(main_id)}
     result: list[dict[str, object]] = []
     for item in instances:

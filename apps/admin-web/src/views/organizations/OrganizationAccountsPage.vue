@@ -31,7 +31,7 @@
             </template>
             {{ t('legacy.manage_groups') }}
           </n-button>
-          <n-button type="primary" @click="openCreateAccount">
+          <n-button v-if="can('organizations/accounts','create')" type="primary" @click="openCreateAccount">
             <template #icon>
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -72,7 +72,7 @@
   <n-modal v-model:show="groupManagerVisible" preset="card" :title="t('legacy.manage_groups')" style="width: 860px">
     <div class="toolbar group-toolbar">
       <span class="section-muted">{{ t('legacy.simple_mode_add_edit_or_delete_account_groups') }}</span>
-      <n-button type="primary" size="small" @click="openCreateGroup">
+      <n-button v-if="can('organizations/accounts','create')" type="primary" size="small" @click="openCreateGroup">
         <template #icon>
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M5 12h14" />
@@ -136,7 +136,7 @@
         </n-grid-item>
         <n-grid-item>
           <n-form-item :label="t('legacy.role')" required>
-            <n-select v-model:value="accountForm.roleName" :options="roleOptions" />
+            <span v-if="enterprise">{{wording('pending')}}</span><n-select v-else v-model:value="accountForm.roleName" :options="roleOptions" />
           </n-form-item>
         </n-grid-item>
         <n-grid-item>
@@ -167,12 +167,15 @@
 </template>
 
 <script setup lang="ts">
+import { can, accessLink } from '@/access/session'
+import { manageLink, wording } from '@/access/links'
 import type { DataTableColumns } from 'naive-ui';
 import { useMessage } from 'naive-ui';
 import { computed, h, onMounted, ref, watch } from 'vue';
 import axios from 'axios';
 import { t, translateSourceText } from '@/composables/i18n';
-import { accountRoleValues, legacyEnglishRoleValues } from '@/locales/legacyRecognitionValues';
+import product from '@movo-admin-product-extension';
+const enterprise = product.extensionId !== 'movo.community';
 import { formatAdminDateTime } from '@/composables/adminTimezone';
 import {
   createAccount,
@@ -212,17 +215,10 @@ const saving = ref(false);
 const groups = ref<AccountGroupItem[]>([]);
 const accounts = ref<AccountItem[]>([]);
 
-const roleOptions = computed(() => [
-  { label: t('legacy.platform_admin'), value: accountRoleValues.platformAdmin },
-  { label: t('legacy.organization_administrator'), value: accountRoleValues.organizationAdmin },
-  { label: t('legacy.auditor'), value: accountRoleValues.auditor },
-  { label: t('legacy.operator'), value: accountRoleValues.operator },
-]);
-
-// Keep compatibility with accounts created by older API versions that persisted
-// the English role label instead of the stable Chinese message key.
-function roleLabel(value: string) {
-  return t(legacyEnglishRoleValues[value] || value);
+const roleOptions = computed(() => ['admin','viewer'].map(value=>({value,label:wording(value as 'admin'|'viewer')})));
+function roleLabel(value:string) {
+  if (value==='admin'||value==='viewer') return wording(value);
+  return value;
 }
 
 const statusOptions = computed(() => [
@@ -254,7 +250,7 @@ const accountForm = ref<AccountForm>({
   email: '',
   phone: '',
   groupCode: '',
-  roleName: t('legacy.organization_administrator'),
+  roleName: enterprise ? 'managed' : 'viewer',
   status: 'active',
   initialPassword: '',
 });
@@ -265,7 +261,7 @@ const accountEditorTitle = computed(() =>
 );
 
 const groupOptions = computed(() =>
-  groups.value.map((item) => ({
+  groups.value.filter(item=>item.code!=='system_admin').map((item) => ({
     label: item.name,
     value: item.code,
   })),
@@ -332,7 +328,7 @@ const accountColumns = computed<DataTableColumns<AccountItem>>(() => [
   { title: t('legacy.username'), key: 'username', width: 150, fixed: 'left' },
   { title: t('legacy.name'), key: 'displayName', width: 130, fixed: 'left' },
   { title: t('legacy.account_group'), key: 'groupName', width: 160 },
-  { title: t('legacy.role'), key: 'roleName', width: 140, render: (row) => roleLabel(row.roleName) },
+  { title: t('legacy.role'), key: 'roleName', width: 140, render: (row) => enterprise && !row.isProtected ? manageLink('account',row.id) : roleLabel(row.roleName) },
   { title: t('legacy.email'), key: 'email', width: 200 },
   { title: t('legacy.mobile'), key: 'phone', width: 140 },
   {
@@ -358,6 +354,7 @@ const accountColumns = computed<DataTableColumns<AccountItem>>(() => [
           'button',
           {
             class: 'action-link',
+            disabled: row.isProtected || !can('organizations/accounts','edit'),
             onClick: () => openEditAccount(row),
           },
           t('legacy.edit'),
@@ -368,6 +365,7 @@ const accountColumns = computed<DataTableColumns<AccountItem>>(() => [
               'button',
               {
                 class: 'action-link danger',
+                disabled: !can('organizations/accounts','delete'),
                 onClick: () => removeAccount(row),
               },
               t('legacy.delete'),
@@ -466,7 +464,7 @@ async function removeGroup(row: AccountGroupItem) {
 }
 
 function openCreateAccount() {
-  if (!groups.value.length) {
+  if (!groupOptions.value.length) {
     message.warning(t('legacy.please_create_an_account_group_first'));
     return;
   }
@@ -477,8 +475,8 @@ function openCreateAccount() {
     displayName: '',
     email: '',
     phone: '',
-    groupCode: groups.value[0].code,
-    roleName: t('legacy.organization_administrator'),
+    groupCode: groupOptions.value[0]?.value || '',
+    roleName: enterprise ? 'managed' : 'viewer',
     status: 'active',
     initialPassword: '',
   };
@@ -494,7 +492,7 @@ function openEditAccount(row: AccountItem) {
     email: row.email,
     phone: row.phone,
     groupCode: row.groupCode,
-    roleName: legacyEnglishRoleValues[row.roleName] || row.roleName,
+    roleName: row.roleName,
     status: row.status,
     initialPassword: '',
   };

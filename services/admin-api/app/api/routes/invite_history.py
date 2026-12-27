@@ -34,6 +34,9 @@ async def list_org_invites(
         query["$or"] = [{"status": "expired"}, {"status": "active", "expires_at": {"$lte": now}}]
     elif statusFilter:
         query["status"] = statusFilter
+    allowed = current_user.get("_limits", {}).get("departments")
+    if allowed is not None:
+        query = {"$and": [query, {"default_department_id": {"$in": [str(i) for i in allowed]}}]}
     collection = get_db()[USER_INVITE_COLLECTION]
     total = await collection.count_documents(query)
     cursor = collection.find(query).sort("created_at", -1).skip((page - 1) * pageSize).limit(pageSize)

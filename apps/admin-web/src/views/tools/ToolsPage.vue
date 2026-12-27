@@ -84,8 +84,8 @@
           </n-space>
           <n-space :size="10" class="filter-right">
             <n-button secondary @click="loadRows">{{ t('legacy.refresh') }}</n-button>
-            <n-button @click="goCreate('mcp')">{{ t('legacy.add_mcp_service') }}</n-button>
-            <n-button type="primary" strong @click="goCreate('http')">{{ t('legacy.add_http_tool') }}</n-button>
+            <n-button v-if="can('tools','create')" @click="goCreate('mcp')">{{ t('legacy.add_mcp_service') }}</n-button>
+            <n-button v-if="can('tools','create')" type="primary" strong @click="goCreate('http')">{{ t('legacy.add_http_tool') }}</n-button>
           </n-space>
         </div>
       </div>
@@ -107,7 +107,7 @@
                     {{ row.lastTestStatus === 'passed' ? t('legacy.passed') : row.lastTestStatus === 'failed' ? t('legacy.test_failed') : t('legacy.untested') }}
                   </n-tag>
                   <span class="status-switch-label">{{ row.status === 'active' ? t('legacy.active') : t('legacy.disabled_be70be5') }}</span>
-                  <n-switch
+                  <n-switch v-if="can('tools','edit',row.id)"
                     :value="row.status === 'active'"
                     size="small"
                     @click.stop
@@ -127,10 +127,11 @@
               <div class="card-footrow">
                 <div class="card-footnote">{{ t('legacy.last_tested') }}{{ formatAdminDateTime(row.lastTestAt, row.lastTestMessage || t('legacy.no_records')) }}</div>
                 <div class="card-actions">
-                  <n-button v-if="toolAccessExtension" class="icon-only-btn" size="small" quaternary circle :title="t('legacy.access')" @click.stop="openAccess(row)">
+                  <component :is="manageLink('tools',row.id)" v-if="accessLink('tools',row.id)" />
+                  <n-button v-if="toolAccessExtension && can('tools','grant',row.id)" class="icon-only-btn" size="small" quaternary circle :title="t('legacy.access')" @click.stop="openAccess(row)">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" /><path d="M5.5 21a6.5 6.5 0 0 1 13 0" /></svg>
                   </n-button>
-                  <n-button class="icon-only-btn delete-btn" size="small" quaternary circle :title="t('legacy.delete_tool_connection')" @click.stop="askRemove(row)">
+                  <n-button v-if="can('tools','delete',row.id)" class="icon-only-btn delete-btn" size="small" quaternary circle :title="t('legacy.delete_tool_connection')" @click.stop="askRemove(row)">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M3 6h18" />
                       <path d="M8 6V4h8v2" />
@@ -153,8 +154,8 @@
             <div class="empty-title">{{ t('legacy.no_tools_configured') }}</div>
             <div class="empty-desc">{{ t('legacy.connect_your_first_http_tool_or_mcp_service_to') }}</div>
             <n-space justify="center">
-              <n-button type="primary" @click="goCreate('http')">{{ t('legacy.add_http_tool') }}</n-button>
-              <n-button @click="goCreate('mcp')">{{ t('legacy.add_mcp_service') }}</n-button>
+              <n-button v-if="can('tools','create')" type="primary" @click="goCreate('http')">{{ t('legacy.add_http_tool') }}</n-button>
+              <n-button v-if="can('tools','create')" @click="goCreate('mcp')">{{ t('legacy.add_mcp_service') }}</n-button>
             </n-space>
           </div>
         </n-spin>
@@ -174,7 +175,7 @@
       {{ t('legacy.are_you_sure_to_delete_this_cannot_be_undone', { name: pendingDeleteRow?.name || t('legacy.unnamed_tool') }) }}
     </n-modal>
 
-    <n-modal v-if="toolAccessExtension" v-model:show="accessVisible" preset="card" :title="t('legacy.access_44b8122', { name: accessTool?.name || t('legacy.unnamed_tool') })" style="width: min(760px, calc(100vw - 32px))">
+    <n-modal v-if="toolAccessExtension && can('tools','grant')" v-model:show="accessVisible" preset="card" :title="t('legacy.access_44b8122', { name: accessTool?.name || t('legacy.unnamed_tool') })" style="width: min(760px, calc(100vw - 32px))">
       <ResourceAccessExtensionPanel v-if="accessVisible && accessTool" :resource-id="accessTool.id" :extension="toolAccessExtension" />
     </n-modal>
 
@@ -194,6 +195,8 @@
 </template>
 
 <script setup lang="ts">
+import { can, accessLink } from '@/access/session'
+import { manageLink, wording } from '@/access/links'
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useMessage } from 'naive-ui';
@@ -275,6 +278,7 @@ function goCreate(type: ToolType) {
 }
 
 function goEdit(id: string) {
+  if (!can('tools','edit',id)) return;
   router.push(`/tools/${id}/edit`);
 }
 

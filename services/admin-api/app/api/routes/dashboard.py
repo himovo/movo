@@ -258,7 +258,7 @@ async def overview(
     counts = insights["alertCounts"]
     status_text = "critical" if counts["critical"] else "warning" if counts["warning"] else "healthy"
     return {
-        "billing": billing,
+        "billing": billing if access["cost"] else {},
         "health": {
             "status": status_text,
             "warnings": [item["title"] for item in todos],

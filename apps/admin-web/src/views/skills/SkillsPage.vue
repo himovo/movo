@@ -32,8 +32,8 @@
               </template>
               {{ t('legacy.refresh') }}
             </n-button>
-            <n-button secondary @click="installVisible = true">{{ t('legacy.install_from_zip') }}</n-button>
-            <n-button type="primary" strong @click="openCreateModal">
+            <n-button v-if="can('skills','create')" secondary @click="installVisible = true">{{ t('legacy.install_from_zip') }}</n-button>
+            <n-button v-if="can('skills','create')" type="primary" strong @click="openCreateModal">
               <template #icon>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M5 12h14" />
@@ -78,7 +78,8 @@
 
               <div class="card-footrow">
                 <div class="card-actions">
-                  <div class="card-switch" :class="{ 'card-switch-blocked': isEnvironmentBlocked(row) }" :tabindex="isEnvironmentBlocked(row) ? 0 : undefined" @click.stop="explainEnvironmentBlock(row)" @keydown.enter.prevent="explainEnvironmentBlock(row)" @keydown.space.prevent="explainEnvironmentBlock(row)">
+                  <component :is="manageLink('skills',row.id)" v-if="accessLink('skills',row.id)" />
+                  <div v-if="can('skills','edit',row.id)" class="card-switch" :class="{ 'card-switch-blocked': isEnvironmentBlocked(row) }" :tabindex="isEnvironmentBlocked(row) ? 0 : undefined" @click.stop="explainEnvironmentBlock(row)" @keydown.enter.prevent="explainEnvironmentBlock(row)" @keydown.space.prevent="explainEnvironmentBlock(row)">
                     <span class="card-switch-label">{{ row.enabled ? t('legacy.active_595aabc') : t('legacy.disabled_0fe5a98') }}</span>
                     <n-switch
                       size="small"
@@ -93,16 +94,16 @@
                       <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
                     </svg>
                   </n-button>
-                  <n-button v-if="row.type === 'writing_style' || row.type === 'workflow'" class="icon-only-btn" size="small" quaternary circle :title="t('legacy.edit_basic_info')" @click.stop="openEditModal(row)">
+                  <n-button v-if="can('skills','edit',row.id) && (row.type === 'writing_style' || row.type === 'workflow')" class="icon-only-btn" size="small" quaternary circle :title="t('legacy.edit_basic_info')" @click.stop="openEditModal(row)">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M12 20h9" />
                       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
                     </svg>
                   </n-button>
-                  <n-button v-if="skillAccessExtension" class="icon-only-btn" size="small" quaternary circle :title="t('legacy.access')" @click.stop="openAccess(row)">
+                  <n-button v-if="skillAccessExtension && can('skills','grant',row.id)" class="icon-only-btn" size="small" quaternary circle :title="t('legacy.access')" @click.stop="openAccess(row)">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" /><path d="M5.5 21a6.5 6.5 0 0 1 13 0" /></svg>
                   </n-button>
-                  <n-button class="icon-only-btn delete-btn" size="small" quaternary circle :title="t('legacy.delete_skill')" @click.stop="askDelete(row)">
+                  <n-button v-if="can('skills','delete',row.id)" class="icon-only-btn delete-btn" size="small" quaternary circle :title="t('legacy.delete_skill')" @click.stop="askDelete(row)">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M3 6h18" />
                       <path d="M8 6V4h8v2" />
@@ -125,8 +126,8 @@
             <div class="empty-title">{{ t('legacy.no_skills_created_yet') }}</div>
             <div class="empty-desc">{{ t('legacy.fill_in_basic_info_first_then_click_the_card') }}</div>
             <n-space justify="center">
-              <n-button @click="installVisible = true">{{ t('legacy.install_from_zip') }}</n-button>
-              <n-button type="primary" @click="openCreateModal">{{ t('legacy.create_skill') }}</n-button>
+              <n-button v-if="can('skills','create')" @click="installVisible = true">{{ t('legacy.install_from_zip') }}</n-button>
+              <n-button v-if="can('skills','create')" type="primary" @click="openCreateModal">{{ t('legacy.create_skill') }}</n-button>
             </n-space>
           </div>
         </n-spin>
@@ -174,7 +175,7 @@
     <OrganizationSkillFeedback v-if="feedbackVisible && feedbackSkill" :key="feedbackSkill.id" :skill-id="feedbackSkill.id" />
   </n-modal>
 
-  <n-modal v-if="skillAccessExtension" v-model:show="accessVisible" preset="card" :title="t('legacy.access_44b8122', { name: accessSkill?.name || 'Skill' })" style="width: min(760px, calc(100vw - 32px))">
+  <n-modal v-if="skillAccessExtension && can('skills','grant')" v-model:show="accessVisible" preset="card" :title="t('legacy.access_44b8122', { name: accessSkill?.name || 'Skill' })" style="width: min(760px, calc(100vw - 32px))">
     <ResourceAccessExtensionPanel v-if="accessVisible && accessSkill" :resource-id="accessSkill.id" :extension="skillAccessExtension" />
   </n-modal>
 
@@ -234,6 +235,8 @@
 </template>
 
 <script setup lang="ts">
+import { can, accessLink } from '@/access/session'
+import { manageLink, wording } from '@/access/links'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useMessage, type FormInst, type FormRules } from 'naive-ui';
