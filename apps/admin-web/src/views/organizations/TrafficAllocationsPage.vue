@@ -1,7 +1,7 @@
 <template>
   <div class="page-stack traffic-page">
     <n-button v-if="loadFailed" @click="reload">{{ t('legacy.request_failed') }} · {{ t('legacy.refresh') }}</n-button>
-    <div v-show="!loadFailed" class="metrics-row">
+    <div v-show="!loadFailed && canManageOrgQuota" class="metrics-row">
       <n-card v-for="item in metricCards" :key="item.key" class="metric-card" :bordered="false" size="small">
         <div class="metric-main">
           <span class="metric-icon" :class="`metric-icon-${item.key}`" v-html="item.icon"></span>
@@ -14,32 +14,57 @@
       </n-card>
     </div>
 
-    <n-card v-show="!loadFailed" class="list-card shell-card" :bordered="false" size="large">
-      <div class="list-filter-row">
-        <div class="filter-toolbar">
-          <n-space align="center" :size="10" class="filter-left">
-            <n-input v-model:value="filters.keyword" :placeholder="t('additional.search_name_phone_number_email')" clearable class="keyword-input" />
-          </n-space>
-          <n-space :size="10" class="filter-right">
-            <n-button secondary :loading="loading" @click="reload">{{ t('legacy.refresh') }}</n-button>
-            <n-button secondary @click="openSettings">{{ t('legacy.set_enterprise_quota') }}</n-button>
-            <n-button secondary @click="openLogs">{{ t('legacy.allocation_records') }}</n-button>
-          </n-space>
-        </div>
+    <component
+      v-if="departmentQuotaPanel && !canManageOrgQuota && !loadFailed"
+      ref="deptQuotaRef"
+      :is="departmentQuotaPanel"
+      mode="summary"
+      @updated="reload"
+    />
+
+    <n-card v-show="!loadFailed" class="list-card shell-card" :class="{ 'list-card-after-summary': departmentQuotaPanel && !canManageOrgQuota }" :bordered="false" size="large">
+      <div v-if="departmentQuotaPanel && canManageOrgQuota" class="traffic-tabs-bar">
+        <n-tabs v-model:value="activeTab" type="line" animated>
+          <n-tab name="members">{{ t('deptQuota.tabMembers') }}</n-tab>
+          <n-tab name="departments">{{ t('deptQuota.tabDepartments') }}</n-tab>
+        </n-tabs>
       </div>
 
-      <div class="table-shell">
-        <n-spin :show="loading" class="table-spin">
-          <n-data-table
-            class="allocation-table"
-            flex-height
-            :columns="columns"
-            :data="users"
-            :bordered="false"
-            remote :pagination="pagination" @update:page="changePage"
-          />
-        </n-spin>
-      </div>
+      <template v-if="!departmentQuotaPanel || !canManageOrgQuota || activeTab === 'members'">
+        <div class="list-filter-row">
+          <div class="filter-toolbar">
+            <n-space align="center" :size="10" class="filter-left">
+              <n-input v-model:value="filters.keyword" :placeholder="t('additional.search_name_phone_number_email')" clearable class="keyword-input" />
+            </n-space>
+            <n-space :size="10" class="filter-right">
+              <n-button secondary :loading="loading" @click="reload">{{ t('legacy.refresh') }}</n-button>
+              <n-button v-if="canManageOrgQuota" secondary @click="openSettings">{{ t('legacy.set_enterprise_quota') }}</n-button>
+              <n-button secondary @click="openLogs">{{ t('legacy.allocation_records') }}</n-button>
+            </n-space>
+          </div>
+        </div>
+
+        <div class="table-shell">
+          <n-spin :show="loading" class="table-spin">
+            <n-data-table
+              class="allocation-table"
+              flex-height
+              :columns="columns"
+              :data="users"
+              :bordered="false"
+              remote :pagination="pagination" @update:page="changePage"
+            />
+          </n-spin>
+        </div>
+      </template>
+
+      <component
+        v-else
+        ref="deptQuotaRef"
+        :is="departmentQuotaPanel"
+        mode="tab"
+        @updated="reload"
+      />
     </n-card>
   </div>
 
@@ -154,8 +179,10 @@
 <script setup lang="ts">
 import { computed, h, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { NButton, NPagination, NProgress, NSpace, NSpin, NTimeline, NTimelineItem, useMessage, type DataTableColumns } from 'naive-ui';
+import { NButton, NPagination, NProgress, NSpace, NSpin, NTab, NTabs, NTimeline, NTimelineItem, useMessage, type DataTableColumns } from 'naive-ui';
 import { t, useLocale } from '@/composables/i18n';
+import { canGrantAllEmployees } from '@/access/session';
+import adminProduct from '@movo-admin-product-extension';
 import { formatAdminShortDateTime } from '@/composables/adminTimezone';
 import { compactNumberUnits } from '@/locales/compactNumberUnits';
 import {
@@ -173,6 +200,10 @@ import {
 } from '@/api/traffic-allocations';
 
 const message = useMessage();
+const departmentQuotaPanel = adminProduct.trafficDepartmentQuotaPanel;
+const canManageOrgQuota = computed(() => canGrantAllEmployees());
+const activeTab = ref<'members' | 'departments'>('members');
+const deptQuotaRef = ref<{ reload?: () => Promise<void> } | null>(null);
 const route = useRoute();
 const router = useRouter();
 const loading = ref(false);
@@ -445,7 +476,14 @@ async function saveUserPolicy() {
     await updateUserQuotaPolicy(currentUser.value.userId, { userId: currentUser.value.userId, ...userForm });
     message.success(t('legacy.saved_successfully'));
     editorVisible.value = false;
-    await reload();
+    await Promise.all([reload(), deptQuotaRef.value?.reload?.()]);
+  } catch (error: any) {
+    const detail = error?.response?.data?.detail;
+    if (typeof detail === 'string' && detail) {
+      message.error(detail);
+    } else {
+      message.error(t('legacy.request_failed'));
+    }
   } finally {
     savingUser.value = false;
   }
@@ -554,6 +592,18 @@ onMounted(async () => {
   overflow: hidden;
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(29, 54, 110, 0.04);
+}
+
+.list-card-after-summary {
+  margin-top: 0;
+}
+
+.traffic-tabs-bar {
+  margin: -6px 0 4px;
+}
+
+.traffic-tabs-bar :deep(.n-tabs-nav) {
+  padding-bottom: 0;
 }
 
 .list-card :deep(.n-card__content) {

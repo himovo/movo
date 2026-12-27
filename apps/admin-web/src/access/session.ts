@@ -8,6 +8,7 @@ interface Access {
   departments?: string[]
   maintain?: string[]
   full: boolean
+  allOrg?: boolean
   permissions: string[]
   actions?: Record<string, Record<string, string[]>>
 }
@@ -37,6 +38,7 @@ export function canDepartment(action: string, id?: string) {
   return can('organizations/users', action) && (!scope || (!!id && scope.includes(id)))
 }
 export const unrestricted = () => active.value.full
+export const canGrantAllEmployees = () => active.value.full || !!active.value.allOrg
 export function accessLink(kind: string, id: string) {
   return !!(kind && id && product.managementDrawer && active.value.full)
 }

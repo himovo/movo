@@ -42,8 +42,11 @@ async def summaries(main_id, users):
             "created_at": {"$gte": since, "$lt": until},
         }, "total_tokens")
         for uid in members:
-            result[uid] = policy.enterprise_summary(main_id, org, enterprise[uid], org_policy, policies.get(uid, default),
-                                                    org_used, used.get(uid, 0), extra.get(uid, 0), until)
+            item = policy.enterprise_summary(main_id, org, enterprise[uid], org_policy, policies.get(uid, default),
+                                             org_used, used.get(uid, 0), extra.get(uid, 0), until)
+            if policy._quota_adjuster is not None:
+                item = await policy._quota_adjuster(db, main_id, uid, item, org_policy, policies.get(uid, default), start, end)
+            result[uid] = item
     return result
 
 

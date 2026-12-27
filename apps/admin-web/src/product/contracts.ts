@@ -72,6 +72,7 @@ export interface AdminProductUiExtension {
   }
   managementDrawer?: Component
   restrictedDashboard?: Component
+  trafficDepartmentQuotaPanel?: Component
   extensionId: string
   messages?: Record<string, { 'zh-CN': string; 'en-US': string }>
   productEditionLabel?: string
