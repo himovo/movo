@@ -35,6 +35,7 @@
             <div class="card-footrow">
               <span class="card-scope"><n-icon :component="BusinessOutline" />{{ t('dshPlugins.enterprise') }}</span>
               <div class="card-actions">
+        <component v-if="plugin.id && accessLink('dsh-plugins',plugin.id)" :is="manageLink('dsh-plugins',plugin.id)"/>
                 <n-button v-if="canManageAccess && can('dsh-plugins','grant',plugin.id)" size="small" quaternary :title="t('dshPlugins.access')" @click="emit('access', plugin)">{{ t('dshPlugins.access') }}</n-button>
                 <div v-if="can('dsh-plugins','edit',plugin.id)" class="card-switch"><span>{{ t(plugin.enabled ? 'dshPlugins.running' : 'dshPlugins.disabled') }}</span><n-switch size="small" :value="plugin.enabled" :loading="busyId === plugin.id" :disabled="!plugin.enabled && !['session_exposed', 'runtime_active', 'verified'].includes(plugin.availability?.status || '')" @update:value="value => emit('toggle', plugin, value)" /></div>
                 <n-popconfirm v-if="can('dsh-plugins','delete',plugin.id)" @positive-click="emit('remove', plugin)">
@@ -52,6 +53,8 @@
 </template>
 
 <script setup lang="ts">
+import {manageLink} from '@/access/links'
+import {accessLink} from '@/access/session'
 import {can} from '@/access/session'
 import { computed, ref } from 'vue'
 import { NButton, NCard, NIcon, NInput, NPopconfirm, NSelect, NSpace, NSpin, NSwitch, NTag, NTooltip } from 'naive-ui'

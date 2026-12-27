@@ -134,6 +134,7 @@
         </n-space>
       </n-layout-header>
 
+      <component v-if="productUi.managementDrawer && unrestricted() && managementTarget" :is="productUi.managementDrawer" v-bind="managementTarget" @close="managementTarget=undefined" />
       <n-layout-content>
         <component v-if="productUi.restrictedDashboard && !unrestricted() && $route.path === '/dashboard'" :is="productUi.restrictedDashboard" />
         <router-view v-else />
@@ -143,6 +144,9 @@
 </template>
 
 <script setup lang="ts">
+import {managementTarget} from '@/access/links'
+import {onBeforeUnmount} from 'vue'
+onBeforeUnmount(()=>{managementTarget.value=undefined})
 import { can, unrestricted } from "@/access/session"
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';

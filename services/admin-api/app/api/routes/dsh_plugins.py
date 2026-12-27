@@ -85,9 +85,24 @@ async def list_plugins(admin=Depends(get_current_admin_user)):
     return result
 
 
+async def _record_creator(result, admin):
+    from bson import ObjectId
+    from app.core.db import get_db
+
+    identity = (result.get("data") or {}).get("id")
+    if identity and ObjectId.is_valid(identity) and admin.get("_id"):
+        await get_db().dsh_plugin_installations.update_one(
+            {"_id": ObjectId(identity), "main_id": admin["main_id"], "owner_user_id": "",
+             "engine": "dsh", "admin_owner_id": {"$exists": False}},
+            {"$set": {"admin_owner_id": str(admin["_id"])}},
+        )
+    return result
+
+
 @router.post("/install")
 async def install_plugin(body: InstallRequest, admin=Depends(get_current_admin_user)):
-    return await asyncio.to_thread(_forward, "POST", "/install", str(admin["main_id"]), body.model_dump())
+    result = await asyncio.to_thread(_forward, "POST", "/install", str(admin["main_id"]), body.model_dump())
+    return await _record_creator(result, admin)
 
 
 @router.post("/preflight")
@@ -104,7 +119,8 @@ async def upload_plugin(file: UploadFile = File(...), admin=Depends(get_current_
         if total > 100 * 1024 * 1024:
             raise HTTPException(status_code=413, detail="Plugin archive exceeds 100 MiB")
         chunks.append(chunk)
-    return await asyncio.to_thread(_forward_upload, str(admin["main_id"]), file.filename or "plugin.tgz", b"".join(chunks))
+    result = await asyncio.to_thread(_forward_upload, str(admin["main_id"]), file.filename or "plugin.tgz", b"".join(chunks))
+    return await _record_creator(result, admin)
 
 
 @router.post("/{plugin_id}/verify")

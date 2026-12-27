@@ -137,6 +137,7 @@ async def create_instance(payload: dict[str, Any]) -> str:
     doc = {
         "main_id": payload["main_id"],
         "provider_id": ObjectId(payload["provider_id"]),
+        "admin_owner_id": payload.get("admin_owner_id", ""),
         "group_id": payload.get("group_id") or "",
         "org_id": payload.get("org_id") or "",
         "display_name": payload["display_name"],

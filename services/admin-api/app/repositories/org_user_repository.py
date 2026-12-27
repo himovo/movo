@@ -92,6 +92,7 @@ async def create_account_group(payload: dict) -> dict:
     base_code = _normalize_group_code(payload["name"])
     code = await _next_available_group_code(base_code, main_id)
     doc = {
+        **payload.get("_product_fields", {}),
         "main_id": main_id,
         "name": payload["name"],
         "code": code,
@@ -105,12 +106,22 @@ async def create_account_group(payload: dict) -> dict:
     return doc
 
 
+def _update_filter(identity, payload, fields):
+    query = {"_id": ObjectId(identity), "main_id": payload["main_id"]}
+    if "access_revision" in fields:
+        revision = fields["access_revision"] - 1
+        query["access_revision"] = revision if revision else {"$in": [None, 0]}
+    return query
+
+
 async def update_account_group(group_id: str, payload: dict) -> bool:
     db = get_db()
+    fields = payload.get("_product_fields", {})
     result = await db[GROUP_COLLECTION].update_one(
-        {"_id": ObjectId(group_id), "main_id": payload["main_id"]},
+        _update_filter(group_id, payload, fields),
         {
             "$set": {
+                **fields,
                 "name": payload["name"],
                 "description": payload.get("description") or "",
                 "status": payload.get("status") or "active",
@@ -173,6 +184,7 @@ async def create_account(payload: dict) -> dict:
     now = utcnow()
     password_hash, password_salt = hash_password(payload.get("password") or "")
     doc = {
+        **payload.get("_product_fields", {}),
         "main_id": payload["main_id"],
         "username": payload["username"],
         "display_name": payload["display_name"],
@@ -195,10 +207,12 @@ async def create_account(payload: dict) -> dict:
 
 async def update_account(account_id: str, payload: dict) -> bool:
     db = get_db()
+    fields = payload.get("_product_fields", {})
     result = await db[ACCOUNT_COLLECTION].update_one(
-        {"_id": ObjectId(account_id), "main_id": payload["main_id"]},
+        _update_filter(account_id, payload, fields),
         {
             "$set": {
+                **fields,
                 "display_name": payload["display_name"],
                 "email": payload.get("email") or "",
                 "phone": payload.get("phone") or "",

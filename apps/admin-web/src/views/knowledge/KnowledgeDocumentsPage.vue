@@ -2,7 +2,7 @@
 
 <script setup lang="ts">
 import { can, accessLink } from '@/access/session'
-import { manageLink, wording } from '@/access/links'
+import { openManagement, manageLink, wording } from '@/access/links'
 import { useKnowledgeListState } from './useKnowledgeListState';
 import { useKnowledgeUploadQueue } from './useKnowledgeUploadQueue';
 import { toTreeOptions, flattenDirectoryOptions, collectDirectoryIds, findDirectoryById, collectDirIds } from './knowledgeDirectoryHelpers';
@@ -789,7 +789,7 @@ function renderTreeLabel(info: { option: TreeOption & { rawName?: string; totalD
   ].filter(item => item.key==='admin' || can('directory',item.key==='permissions'?'grant':item.key,isRoot?undefined:nodeId));
   const handleMenu = (key: string) => {
     selectedDirKeys.value = [nodeId];
-    if (key === 'admin') void router.push(accessLink('directory',nodeId)!);
+    if (key === 'admin') openManagement('directory',nodeId);
     if (key === 'create') openCreateDir(nodeId);
     if (key === 'edit') openEditDir(nodeId);
     if (key === 'permissions') openDirectoryPermissions(nodeId, name);

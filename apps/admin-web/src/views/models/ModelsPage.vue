@@ -129,6 +129,7 @@
 
               <div class="card-bottom">
                 <div class="card-actions">
+                  <component v-if="accessLink('instances',model.id)" :is="manageLink('instances',model.id)"/>
                   <n-button v-if="can('instances','test',model.id)" size="small" tertiary @click.stop="runTest(model)">{{ t('legacy.test') }}</n-button>
                   <n-button v-if="can('instances','delete',model.id)" size="small" tertiary type="error" @click.stop="confirmDelete(model)">{{ t('legacy.delete') }}</n-button>
                 </div>
@@ -234,7 +235,7 @@
           </n-grid-item>
         </n-grid>
         <ModelAccessExtensionPanel
-          v-if="can('models','grant') && modelAccess.enabled && isUserSelectableModel"
+          v-if="can('instances','grant',form.id) && modelAccess.enabled && isUserSelectableModel"
           v-model="modelAccessValue"
           :loading="modelAccessLoading"
           :grouped="Boolean(form.groupId)"
@@ -278,7 +279,7 @@
           {{ modelTestKind === 'embedding' ? t('legacy.the_embedding_endpoint_will_be_called_and_its_vector') : t('legacy.the_rerank_endpoint_will_be_called_and_its_ranking') }}
         </n-alert>
         <small v-if="canReason && modelTestKind === 'chat'">{{ t('models.preview') }}</small>
-        <n-button v-if="can('models','test')" block type="primary" secondary :loading="testing" :disabled="!form.id" @click="runEditorTest">
+        <n-button v-if="can('instances','test',form.id)" block type="primary" secondary :loading="testing" :disabled="!form.id" @click="runEditorTest">
           {{ t('legacy.test_configuration') }}
         </n-button>
         <div class="test-result" :class="{ success: testResultType === 'success', failed: testResultType === 'failed' }">
@@ -295,7 +296,7 @@
 
     <template #footer>
       <n-space justify="space-between" align="center">
-        <n-button v-if="can('models','delete') && editorMode === 'edit'" tertiary type="error" @click="confirmDeleteFromEditor">{{ t('legacy.delete_model') }}</n-button>
+        <n-button v-if="can('instances','delete',form.id) && editorMode === 'edit'" tertiary type="error" @click="confirmDeleteFromEditor">{{ t('legacy.delete_model') }}</n-button>
         <span v-else />
         <n-space>
           <n-button @click="editorVisible = false">{{ t('legacy.cancel') }}</n-button>
@@ -307,6 +308,8 @@
 </template>
 
 <script setup lang="ts">
+import {manageLink} from '@/access/links'
+import {accessLink} from '@/access/session'
 import { can } from '@/access/session'
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import ModelReasoningField from '@/components/models/ModelReasoningField.vue';
@@ -490,7 +493,7 @@ const filteredInstances = computed(() => {
     return hitKeyword && hitProvider && hitStatus;
   });
 });
-const filteredStandaloneInstances = computed(() => filteredInstances.value.filter((item) => !item.groupId));
+const filteredStandaloneInstances = computed(() => filteredInstances.value.filter((item) => !item.groupId || !groups.value.some(group=>group.id===item.groupId)));
 const filteredGroups = computed(() => {
   const keyword = filters.value.keyword.trim().toLowerCase();
   return groups.value.filter((group) => {
@@ -618,7 +621,7 @@ function openEdit(row: ModelInstanceItem) {
     isDefault: row.isDefault,
   };
   resetTestState(t('legacy.you_can_test_the_saved_configuration_on_the_right'));
-  if (can('models','grant') && row.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item))) {
+  if (can('instances','grant',row.id) && row.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item))) {
     void modelAccess.load(row.id).catch((error) => {
       message.error(readError(error, t('additional.failed_to_load')));
     });
@@ -627,7 +630,7 @@ function openEdit(row: ModelInstanceItem) {
 }
 
 async function saveModel() {
-  const accessValidation = can('models','grant') && isUserSelectableModel.value ? modelAccess.validate() : null;
+  const accessValidation = can('instances','grant',form.value.id) && isUserSelectableModel.value ? modelAccess.validate() : null;
   if (accessValidation) {
     message.warning(t(accessValidation));
     return;
@@ -679,7 +682,7 @@ async function saveModel() {
       ? await createModelInstance(payload)
       : await updateModelInstance(form.value.id, payload);
     try {
-      if (can('models','grant') && isUserSelectableModel.value) {
+      if (can('instances','grant',form.value.id) && isUserSelectableModel.value) {
         await modelAccess.save(saved.id);
       }
     } catch (error) {

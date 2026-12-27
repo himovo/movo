@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {manageLink} from '@/access/links'
+import {accessLink} from '@/access/session'
 import {can} from '@/access/session'
 import { computed, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
@@ -126,6 +128,7 @@ async function remove() {
         <n-collapse v-if="extension && selectable"><n-collapse-item :title="t('modelGroup.memberAccess')" name="access"><ModelAccessExtensionPanel v-model="access" :loading="accessLoading" grouped /></n-collapse-item></n-collapse>
       </n-form>
       <div class="member-actions">
+        <component v-if="model?.id && accessLink('instances',model?.id)" :is="manageLink('instances',model?.id)"/>
         <n-button v-if="model && can('instances','delete',model.id)" size="small" tertiary type="error" :disabled="saving" @click="remove"><template #icon><n-icon><TrashOutline /></n-icon></template>{{ t('legacy.delete_model') }}</n-button>
         <n-button v-else size="small" @click="emit('cancel')">{{ t('legacy.cancel') }}</n-button>
         <n-button v-if="!model || can('instances','edit',model.id)" size="small" type="primary" :loading="saving || accessLoading" @click="save"><template #icon><n-icon><SaveOutline /></n-icon></template>{{ t('modelGroup.saveMember') }}</n-button>

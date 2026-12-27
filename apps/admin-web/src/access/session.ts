@@ -38,9 +38,7 @@ export function canDepartment(action: string, id?: string) {
 }
 export const unrestricted = () => active.value.full
 export function accessLink(kind: string, id: string) {
-  return product.extensionId !== 'movo.community' && active.value.full
-    ? { path: '/organizations/admin-roles', query: { kind, id } }
-    : null
+  return !!(kind && id && product.managementDrawer && active.value.full)
 }
 export function settingsTarget() {
   if (active.value.full || can('settings/general')) return ''

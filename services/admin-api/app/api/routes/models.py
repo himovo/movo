@@ -257,6 +257,7 @@ async def post_model_instance(
         instance_id = await create_instance(
             {
                 **payload.model_dump(),
+                "admin_owner_id": str(current_user.get("_id", "")),
                 "provider_id": payload.providerId,
                 "group_id": payload.groupId,
                 "org_id": payload.orgId,

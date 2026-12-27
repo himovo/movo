@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {manageLink} from '@/access/links'
+import {accessLink} from '@/access/session'
 import {can} from '@/access/session'
 import { computed } from 'vue';
 import { t } from '@/composables/i18n';
@@ -27,6 +29,7 @@ const provider = computed(() => props.providers.find((item) => item.id === props
       <p v-if="!models.length" class="group-empty">{{ t('modelGroup.empty') }}</p>
     </div>
     <div class="group-actions">
+        <component v-if="group.id && accessLink('models',group.id)" :is="manageLink('models',group.id)"/>
       <n-button v-if="can('models','edit',group.id)" size="small" secondary @click="emit('edit')">{{ t('modelGroup.settings') }}</n-button>
       <n-button v-if="can('models','create',group.id)" size="small" type="primary" secondary @click="emit('add')">{{ t('modelGroup.addModel') }}</n-button>
     </div>
