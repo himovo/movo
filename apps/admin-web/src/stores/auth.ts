@@ -14,6 +14,7 @@ export interface AdminProfile {
   lastLoginAt?: string;
   mainId?: string;
   groupCode?: string;
+  isSystemOperator?: boolean;
 }
 
 interface AuthState {
@@ -110,6 +111,7 @@ export const useAuthStore = defineStore('auth', {
           lastLoginAt: profile.lastLoginAt,
           mainId: profile.mainId,
           groupCode: profile.groupCode,
+          isSystemOperator: profile.isSystemOperator,
         });
       } catch (error) {
         // Only clear local auth on real auth failures.

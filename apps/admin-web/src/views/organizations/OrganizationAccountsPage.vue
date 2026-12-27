@@ -31,7 +31,7 @@
             </template>
             {{ t('legacy.manage_groups') }}
           </n-button>
-          <n-button v-if="can('organizations/accounts','create')" type="primary" :disabled="!loaded" @click="openCreateAccount">
+          <n-button v-if="(!enterprise || fields) && can('organizations/accounts','create')" type="primary" :disabled="!loaded" @click="openCreateAccount">
             <template #icon>
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -72,7 +72,7 @@
   <n-modal v-model:show="groupManagerVisible" preset="card" :title="t('legacy.manage_groups')" style="width: 860px">
     <div class="toolbar group-toolbar">
       <span class="section-muted">{{ t('legacy.simple_mode_add_edit_or_delete_account_groups') }}</span>
-      <n-button v-if="can('organizations/accounts','create')" type="primary" size="small" @click="openCreateGroup">
+      <n-button v-if="(!enterprise || fields) && can('organizations/accounts','create')" type="primary" size="small" @click="openCreateGroup">
         <template #icon>
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M5 12h14" />
@@ -85,8 +85,8 @@
     <n-data-table :columns="groupColumns" :data="groups" :pagination="{ pageSize: 6 }" :bordered="false" />
   </n-modal>
 
-  <n-modal v-model:show="groupEditorVisible" preset="card" :title="groupEditorTitle" :style="{width:fields?'min(720px,96vw)':'560px',maxHeight:'92vh',overflow:'auto'}" :mask-closable="false" >
-    <n-form :model="groupForm" label-placement="left" :label-width="fields ? 120 : 84">
+  <n-modal v-model:show="groupEditorVisible" preset="card" :title="groupEditorTitle" :style="{width:'min(560px,96vw)',maxHeight:'92vh',overflow:'auto'}" :mask-closable="false" >
+    <n-form :model="groupForm" label-placement="left" :label-width="84">
       <n-form-item :label="t('legacy.group_name')">
         <n-input v-model:value="groupForm.name" :placeholder="t('legacy.example_org_operations_admin_group')" />
       </n-form-item>
@@ -94,7 +94,6 @@
         <n-input v-model:value="groupForm.description" type="textarea" :rows="3" :placeholder="t('legacy.account_group_description')" />
       </n-form-item>
     </n-form>
-    <component v-if="fields && groupEditorVisible" :is="fields.editor(true,groupForm.id,'')" />
     <template #footer>
       <n-space justify="end">
         <n-button @click="groupEditorVisible = false">{{ t('legacy.cancel') }}</n-button>
@@ -132,7 +131,7 @@
         </n-grid-item>
         <n-grid-item>
           <n-form-item :label="t('legacy.account_group')" required>
-            <n-select :disabled="enterprise && !fields && accountEditorMode==='edit'" v-model:value="accountForm.groupCode" :options="groupOptions" />
+            <n-select v-model:value="accountForm.groupCode" :options="groupOptions" />
           </n-form-item>
         </n-grid-item>
         <n-grid-item v-if="!enterprise">
@@ -158,7 +157,7 @@
         </n-grid-item>
       </n-grid>
     </n-form>
-    <component v-if="fields && accountEditorVisible" :is="fields.editor(false,accountForm.id,accountForm.groupCode)" />
+    <component v-if="fields && accountEditorVisible" :is="fields.editor(accountForm.id)" />
     <template #footer>
       <n-space justify="end">
         <n-button @click="accountEditorVisible = false">{{ t('legacy.cancel') }}</n-button>
@@ -333,6 +332,7 @@ const accountColumns = computed<DataTableColumns<AccountItem>>(() => [
   { title: t('legacy.name'), key: 'displayName', width: 130, fixed: 'left' },
   { title: t('legacy.account_group'), key: 'groupName', width: 160 },
   { title: t('legacy.role'), key: 'roleName', width: 140, render: (row) => row.isProtected ? wording('admin') : enterprise ? fields?.label(row.id) || '—' : roleLabel(row.roleName) },
+  ...(fields ? [{title: fields.planTitle(), key: 'plan', width: 170, render: (row: AccountItem) => row.isProtected ? wording('admin') : fields.planLabel(row.id)}] : []),
   { title: t('legacy.email'), key: 'email', width: 200 },
   { title: t('legacy.mobile'), key: 'phone', width: 140 },
   {
@@ -413,7 +413,6 @@ function isValidPhone(value: string) {
 function openCreateGroup() {
   groupEditorMode.value = 'create';
   groupForm.value = { id: '', name: '', description: '' };
-  fields?.open(true,groupForm.value.id);
   groupEditorVisible.value = true;
 }
 
@@ -424,7 +423,6 @@ function openEditGroup(row: AccountGroupItem) {
     name: row.name,
     description: row.description,
   };
-  fields?.open(true,groupForm.value.id);
   groupEditorVisible.value = true;
 }
 
@@ -439,14 +437,12 @@ async function saveGroup() {
       await createAccountGroup({
         name: groupForm.value.name.trim(),
         description: groupForm.value.description.trim(),
-        ...fields?.payload(true,groupForm.value.id),
       });
       message.success(t('legacy.group_created_successfully'));
     } else {
       await updateAccountGroup(groupForm.value.id, {
         name: groupForm.value.name.trim(),
         description: groupForm.value.description.trim(),
-        ...fields?.payload(true,groupForm.value.id),
       });
       message.success(t('legacy.group_updated_successfully'));
     }
@@ -489,7 +485,7 @@ function openCreateAccount() {
     status: 'active',
     initialPassword: '',
   };
-  fields?.open(false,accountForm.value.id);
+  fields?.open(accountForm.value.id);
   accountEditorVisible.value = true;
 }
 
@@ -506,11 +502,13 @@ function openEditAccount(row: AccountItem) {
     status: row.status,
     initialPassword: '',
   };
-  fields?.open(false,accountForm.value.id);
+  fields?.open(accountForm.value.id);
   accountEditorVisible.value = true;
 }
 
 async function saveAccount() {
+  const issue = fields?.validate();
+  if (issue) return message.warning(issue);
   if (!accountForm.value.username.trim() || !accountForm.value.displayName.trim()) {
     message.warning(t('legacy.please_enter_username_and_display_name'));
     return;
@@ -536,7 +534,7 @@ async function saveAccount() {
         email: accountForm.value.email.trim(),
         phone: accountForm.value.phone.trim(),
         groupCode: accountForm.value.groupCode,
-        ...fields?.payload(false,accountForm.value.id),
+        ...fields?.payload(accountForm.value.id),
         roleName: accountForm.value.roleName,
         status: accountForm.value.status,
         initialPassword: accountForm.value.initialPassword.trim(),
@@ -548,7 +546,7 @@ async function saveAccount() {
         email: accountForm.value.email.trim(),
         phone: accountForm.value.phone.trim(),
         groupCode: accountForm.value.groupCode,
-        ...fields?.payload(false,accountForm.value.id),
+        ...fields?.payload(accountForm.value.id),
         roleName: accountForm.value.roleName,
         status: accountForm.value.status,
       });

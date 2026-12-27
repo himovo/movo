@@ -69,10 +69,12 @@ def _actor(user: dict[str, Any]) -> str:
 @router.get("")
 async def list_roles(current_user: dict = Depends(get_current_admin_user)) -> list[dict[str, Any]]:
     rows = await PositionRoleService().list_roles(_main_id(current_user))
+    ids = current_user.get("_limits", {}).get("organizations/position-roles")
+    if ids is not None:
+        rows = [row for row in rows if row["id"] in ids]
     if current_user.get("_role_options"):
         return [{k: r[k] for k in ("id", "name", "status") if k in r} for r in rows]
-    ids = current_user.get("_limits", {}).get("organizations/position-roles")
-    return rows if ids is None else [row for row in rows if row["id"] in ids]
+    return rows
 
 
 @router.post("", status_code=201)

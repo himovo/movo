@@ -62,10 +62,13 @@ export interface UserLoginAccessPolicyUiExtension {
 export interface AdminProductUiExtension {
   accountFields?: () => {
     load: () => Promise<void>
+    planTitle: () => string
+    planLabel: (id:string) => string
+    validate: () => string
     label: (id:string) => string
-    open: (group:boolean,id:string) => void
-    editor: (group:boolean,id:string,code:string) => import('vue').VNode
-    payload: (group:boolean,id:string) => Record<string,unknown>
+    open: (id:string) => void
+    editor: (id:string) => import('vue').VNode
+    payload: (id:string) => Record<string,unknown>
   }
   managementDrawer?: Component
   restrictedDashboard?: Component

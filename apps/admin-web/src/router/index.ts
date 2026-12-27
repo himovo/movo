@@ -45,7 +45,7 @@ router.beforeEach(async (to) => {
     authStore.clearSession();
     return '/login';
   }
-  if (to.meta.systemOperatorOnly && authStore.profile?.groupCode !== 'system_admin') return '/profile';
+  if (to.meta.systemOperatorOnly && authStore.profile?.isSystemOperator !== true) return '/profile';
   if (to.path === '/settings' && settingsTarget()) return settingsTarget();
   if (allowed(to.path)) return true;
   const routes = appRoutes.find(route => route.path === '/')?.children ?? [];

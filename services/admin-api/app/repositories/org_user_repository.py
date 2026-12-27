@@ -92,7 +92,6 @@ async def create_account_group(payload: dict) -> dict:
     base_code = _normalize_group_code(payload["name"])
     code = await _next_available_group_code(base_code, main_id)
     doc = {
-        **payload.get("_product_fields", {}),
         "main_id": main_id,
         "name": payload["name"],
         "code": code,
@@ -116,12 +115,10 @@ def _update_filter(identity, payload, fields):
 
 async def update_account_group(group_id: str, payload: dict) -> bool:
     db = get_db()
-    fields = payload.get("_product_fields", {})
     result = await db[GROUP_COLLECTION].update_one(
-        _update_filter(group_id, payload, fields),
+        {"_id": ObjectId(group_id), "main_id": payload["main_id"]},
         {
             "$set": {
-                **fields,
                 "name": payload["name"],
                 "description": payload.get("description") or "",
                 "status": payload.get("status") or "active",
@@ -343,6 +340,7 @@ async def ensure_bootstrap_account(
                 "org_name": org_name,
                 "status": "active",
                 "is_protected": True,
+                "is_system_operator": True,
                 "password_hash": password_hash,
                 "password_salt": password_salt,
                 "last_login_at": None,
@@ -358,6 +356,7 @@ async def ensure_bootstrap_account(
         "org_name": org_name,
         "status": "active",
         "is_protected": True,
+        "is_system_operator": True,
         "updated_at": now,
     }
     if not existing.get("password_hash") or not existing.get("password_salt"):

@@ -112,7 +112,7 @@ async def post_account_group(
 ) -> dict[str, object]:
     main_id = str(current_user.get("main_id", "default"))
     try:
-        created = await create_account_group({**payload.model_dump(), "_product_fields": current_user.get("_product_fields", {}), "main_id": main_id, "status": "active"})
+        created = await create_account_group({**payload.model_dump(), "main_id": main_id, "status": "active"})
     except DuplicateKeyError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="账号组创建失败，请重试") from exc
     created["account_count"] = 0
@@ -127,11 +127,9 @@ async def put_account_group(
 ) -> dict[str, object]:
     main_id = str(current_user.get("main_id", "default"))
     try:
-        ok = await update_account_group(group_id, {**payload.model_dump(), "_product_fields": current_user.get("_product_fields", {}), "main_id": main_id, "status": "active"})
+        ok = await update_account_group(group_id, {**payload.model_dump(), "main_id": main_id, "status": "active"})
     except InvalidId as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="账号组ID无效") from exc
-    if not ok and current_user.get("_product_fields"):
-        raise HTTPException(409, "admin_policy_changed")
     if not ok:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="账号组不存在")
     updated = await find_group_by_id(group_id, main_id)

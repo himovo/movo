@@ -55,7 +55,7 @@ function resolveActiveMenuPath(path: string): string {
 }
 
 function buildMenuState(): BuiltMenuState {
-  const canOperate = useAuthStore().profile?.groupCode === 'system_admin';
+  const canOperate = useAuthStore().profile?.isSystemOperator === true;
   const root = appRoutes.find((route) => route.path === '/');
   const children = (root?.children ?? []) as RouteRecordRaw[];
   const overrides = adminProductUiExtension.menuRouteOverrides ?? {};
