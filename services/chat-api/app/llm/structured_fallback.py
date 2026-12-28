@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 import json
+import re
+from collections.abc import Iterator
 from typing import Any, Type
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from app.llm.types import Message, Role
 
-# Upper bound on brace/bracket start positions we try before falling back to the
-# first balanced extraction. Keeps pathological inputs (e.g. thousands of braces
-# inside prose quotes) from degrading to quadratic work per call.
-MAX_JSON_CANDIDATES = 64
+# Consume quoted prose as a unit so examples like "use {" cannot open a
+# candidate. Once a container starts, its entire span belongs to that root.
+_ROOT_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[\[{]')
 
 
 def build_structured_fallback_messages(messages: list[Message], schema: Type[BaseModel]) -> list[Message]:
@@ -24,7 +25,7 @@ def build_structured_fallback_messages(messages: list[Message], schema: Type[Bas
     return [Message(role=Role.SYSTEM, content=instruction)] + list(messages or [])
 
 
-def _extract_balanced_json(cleaned: str, start: int) -> str:
+def _extract_balanced_json(cleaned: str, start: int) -> tuple[str, int]:
     stack: list[str] = []
     in_string = False
     escape = False
@@ -48,32 +49,35 @@ def _extract_balanced_json(cleaned: str, start: int) -> str:
         elif char in {"}", "]"}:
             if stack and stack[-1] == char:
                 stack.pop()
-            elif not stack:
-                return cleaned[start : index + 1]
             if not stack:
-                return cleaned[start : index + 1]
-    if stack:
-        return cleaned[start:] + "".join(reversed(stack))
-    return cleaned[start:]
+                return cleaned[start : index + 1], index + 1
+    return cleaned[start:] + "".join(reversed(stack)), len(cleaned)
 
 
-def extract_json_text(raw: str) -> str:
+def _candidates(raw: str) -> Iterator[str]:
     text = str(raw or "").strip()
     if not text:
-        return "{}"
+        yield "{}"
+        return
     cleaned = text.replace("```json", "```").strip()
     if cleaned.startswith("```") and cleaned.endswith("```"):
         cleaned = cleaned[3:-3].strip()
-    starts = [idx for idx, char in enumerate(cleaned) if char in {"{", "["}]
-    if not starts:
-        return cleaned
-    fallback: str | None = None
-    candidates = starts[:MAX_JSON_CANDIDATES]
-    if len(starts) > MAX_JSON_CANDIDATES:
-        # The real JSON often trails long prose, so always keep the last start.
-        candidates.append(starts[-1])
-    for start in candidates:
-        candidate = _extract_balanced_json(cleaned, start)
+    offset = 0
+    found = False
+    while match := _ROOT_TOKEN.search(cleaned, offset):
+        offset = match.end()
+        if cleaned[match.start()] == '"':
+            continue
+        candidate, offset = _extract_balanced_json(cleaned, match.start())
+        found = True
+        yield candidate
+    if not found:
+        yield cleaned
+
+
+def extract_json_text(raw: str) -> str:
+    fallback = None
+    for candidate in _candidates(raw):
         if fallback is None:
             fallback = candidate
         try:
@@ -81,12 +85,22 @@ def extract_json_text(raw: str) -> str:
         except (ValueError, RecursionError):
             continue
         return candidate
-    return fallback if fallback is not None else cleaned
+    return fallback or ""
 
 
 def validate_structured_text(raw: str, schema: Type[BaseModel]) -> BaseModel:
-    json_text = extract_json_text(raw)
-    return schema.model_validate_json(json_text)
+    # A syntactically valid example may precede the actual structured result.
+    candidates = _candidates(raw)
+    first = next(candidates)
+    try:
+        return schema.model_validate_json(first)
+    except ValidationError:
+        for candidate in candidates:
+            try:
+                return schema.model_validate_json(candidate)
+            except ValidationError:
+                continue
+        raise
 
 
 def sanitize_structured_fallback_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:

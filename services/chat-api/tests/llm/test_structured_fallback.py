@@ -64,3 +64,39 @@ def test_pathological_many_brace_starts_stays_fast() -> None:
     started = time.monotonic()
     assert extract_json_text(raw) == '{"a":1}'
     assert time.monotonic() - started < 2.0
+
+
+def test_noisy_prefix_preserves_nested_answer() -> None:
+    raw = 'He said "use {" ' * 8000 + '{"a":2,"example":{"a":1}}'
+    assert validate_structured_text(raw, _Item).a == 2
+
+
+def test_invalid_envelope_does_not_promote_nested_example() -> None:
+    raw = '{"bad": , "example":{"a":1}} answer {"a":2}'
+    assert validate_structured_text(raw, _Item).a == 2
+
+
+def test_invalid_envelope_without_answer_requires_repair() -> None:
+    with pytest.raises(ValueError):
+        validate_structured_text('{"bad": , "example":{"a":1}}', _Item)
+
+
+def test_skip_schema_mismatch_without_selecting_nested_values() -> None:
+    assert validate_structured_text('Example [{"a":1}] answer {"a":2}', _Item).a == 2
+
+
+def test_preserve_first_matching_object() -> None:
+    assert validate_structured_text('{"a":1} {"a":2}', _Item).a == 1
+
+
+def test_many_invalid_candidates_before_nested_array() -> None:
+    assert extract_json_text('[x] ' * 200 + '[{"a":2}]') == '[{"a":2}]'
+
+
+def test_escaped_quotes_and_braces_in_string() -> None:
+    answer = r'{"text":"say \"[hi]}\"","a":2}'
+    assert extract_json_text('prefix ' + answer + ' suffix') == answer
+
+
+def test_keeps_first_invalid_span_for_diagnostics() -> None:
+    assert extract_json_text("prefix [x] trailing") == "[x]"
