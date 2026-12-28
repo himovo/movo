@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { t } from '../composables/i18n'
+import { vRailHints } from './sidebar/railHints'
+import { computed, ref } from 'vue'
+import { t, useLocale } from '../composables/i18n'
+import { desktopChromeMessages } from '../locales/desktopChromeMessages'
 
-defineProps<{
+const props = defineProps<{
   desktop: boolean
   mobile?: boolean
   mobileDrawerOpen?: boolean
@@ -15,6 +18,20 @@ defineProps<{
   accountTierLabel: string
 }>()
 
+const storageKey = 'movo.web.sidebar.collapsed'
+const { locale } = useLocale()
+const web = computed(() => !props.desktop && !props.mobile)
+const preference = ref(false)
+if (web.value) {
+  try { preference.value = localStorage.getItem(storageKey) === '1' } catch { /* Storage is optional. */ }
+}
+const collapsed = computed(() => web.value && preference.value)
+const toggleLabel = computed(() => desktopChromeMessages[collapsed.value ? 'showSidebar' : 'hideSidebar'][locale.value])
+function toggleSidebar() {
+  preference.value = !preference.value
+  try { localStorage.setItem(storageKey, preference.value ? '1' : '0') } catch { /* Keep in-memory state. */ }
+}
+
 const emit = defineEmits<{
   (event: 'action', icon: string): void
   (event: 'account'): void
@@ -27,13 +44,14 @@ const emit = defineEmits<{
 
 <template>
   <aside
+    v-rail-hints="collapsed"
     class="app-sidebar w-[260px] bg-[#f8fafc] flex flex-col border-r border-slate-200/85 shadow-[1px_0_0_rgba(15,23,42,0.02)]"
-    :class="{ 'is-mobile-drawer-open': mobile && mobileDrawerOpen }"
+    :class="{ 'is-mobile-drawer-open': mobile && mobileDrawerOpen, 'web-rail': collapsed }"
   >
     <div v-if="!desktop" class="flex h-14 items-center justify-between gap-2.5 px-4" aria-label="MOVO">
       <div class="flex items-center gap-2.5">
-        <img src="/movo-logo.png" alt="" class="h-8 w-10 object-contain" />
-        <span class="text-[15px] font-extrabold tracking-[0.14em] text-slate-800">MOVO</span>
+        <img :title="collapsed ? 'MOVO' : undefined" src="/movo-logo.png" :alt="collapsed ? 'MOVO' : ''" class="h-8 object-contain" :class="collapsed ? 'w-8' : 'w-10'" />
+        <span v-show="!collapsed" class="text-[15px] font-extrabold tracking-[0.14em] text-slate-800">MOVO</span>
       </div>
       <button
         v-if="mobile"
@@ -46,6 +64,22 @@ const emit = defineEmits<{
           <path d="M18 6 6 18M6 6l12 12" />
         </svg>
       </button>
+      <button
+        v-else
+        type="button"
+        class="sidebar-quick-icon-btn flex h-9 w-9 items-center justify-center rounded-[10px]"
+        :title="toggleLabel"
+        :aria-label="toggleLabel"
+        :aria-expanded="!collapsed"
+        aria-controls="web-sidebar-navigation"
+        @click="toggleSidebar"
+      >
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M9 4v16" />
+          <path :d="collapsed ? 'M14 9l3 3-3 3' : 'M17 9l-3 3 3 3'" />
+        </svg>
+      </button>
     </div>
 
     <div class="sidebar-quick-actions flex items-center gap-1.5 px-2.5 pb-2 pt-2">
@@ -53,13 +87,15 @@ const emit = defineEmits<{
         v-for="item in items.filter(action => action.icon === 'plus')"
         :key="item.label"
         type="button"
+        :aria-label="item.label"
+        :title="collapsed ? item.label : undefined"
         class="sidebar-new-chat-btn group flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] px-2.5 text-left text-[13px] font-medium transition-all active:scale-[0.98]"
         @click="emit('action', item.icon)"
       >
         <span class="sidebar-new-chat-icon flex h-5 w-5 shrink-0 items-center justify-center rounded-md transition-colors">
           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-7-7v14"/></svg>
         </span>
-        <span class="truncate">{{ item.label }}</span>
+        <span v-show="!collapsed" class="truncate">{{ item.label }}</span>
       </button>
 
       <button
@@ -78,12 +114,29 @@ const emit = defineEmits<{
       <slot name="quick-actions" />
     </div>
 
-    <slot name="history" />
-    <slot name="features" />
+    <div id="web-sidebar-navigation" class="sidebar-navigation">
+      <slot name="history" />
+    </div>
+    <div class="sidebar-resources">
+      <slot name="features" :compact="collapsed" />
+    </div>
 
     <div :class="desktop ? 'desktop-account-menu-host' : 'p-3 border-t border-slate-200/80 bg-white/60'" data-user-menu>
+      <button
+        v-if="collapsed"
+        type="button"
+        class="flex h-9 w-9 items-center justify-center rounded-xl hover:bg-slate-200/60"
+        :title="loggedIn ? displayName : t('app.sidebar.login_register')"
+        :aria-label="loggedIn ? displayName : t('app.sidebar.login_register')"
+        @click.stop="loggedIn ? emit('account') : emit('login')"
+      >
+        <span class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-xs font-bold text-white">
+          <img v-if="loggedIn && avatarUrl" :src="avatarUrl" alt="" class="h-full w-full object-cover" @error="emit('avatar-error', $event)" />
+          <span v-else>{{ loggedIn ? avatarText : '?' }}</span>
+        </span>
+      </button>
       <div
-        v-if="!desktop && mobile && loggedIn"
+        v-else-if="!desktop && mobile && loggedIn"
         class="flex items-center gap-2.5 p-2 rounded-xl"
       >
         <div class="w-8 h-8 rounded-lg overflow-hidden bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-xs font-bold shadow-sm shrink-0">
@@ -126,6 +179,22 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
+.sidebar-navigation, .sidebar-resources { display: contents; }
+.web-rail .sidebar-resources {
+  display: block;
+  margin-top: auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.web-rail > [data-user-menu] { flex: none; display: flex; justify-content: center; padding: 10px 0; }
+.web-rail > [aria-label="MOVO"], .web-rail .sidebar-quick-actions { flex-shrink: 0; }
+.web-rail .sidebar-navigation { display: none; }
+.app-sidebar.web-rail { width: 52px; flex: 0 0 52px; }
+.web-rail > [aria-label="MOVO"] { height: auto; flex-direction: column; gap: 8px; padding: 12px 0 0; }
+.web-rail .sidebar-quick-actions { flex-direction: column; padding-inline: 0; }
+.web-rail .sidebar-new-chat-btn { flex: none; width: 36px; justify-content: center; padding: 0; }
+
 .sidebar-new-chat-btn {
   border: 1px solid rgba(203, 213, 225, 0.85);
   background: #ffffff;

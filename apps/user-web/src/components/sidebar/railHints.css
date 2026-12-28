@@ -1,0 +1,18 @@
+.web-rail-hint {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  max-width: min(240px, calc(100vw - 80px));
+  overflow-wrap: anywhere;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #172033;
+  color: #f8fafc;
+  font-size: 13px;
+  line-height: 18px;
+  box-shadow: 0 3px 12px #0f172a24;
+}
+html.theme-dark .web-rail-hint {
+  background: #e2e8f0;
+  color: #172033;
+}
