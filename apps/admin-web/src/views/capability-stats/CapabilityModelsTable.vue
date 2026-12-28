@@ -3,7 +3,10 @@
     <template #header>
       <div class="head-bar">
         <div class="head-left">
-          <span class="panel-title">{{ t('capStats.modelsTableTitle') }}</span>
+          <span class="panel-title">
+            <span class="sec-icon" aria-hidden="true"><n-icon :component="CubeOutline" /></span>
+            <span>{{ t('capStats.modelsTableTitle') }}</span>
+          </span>
           <div class="modality-chips">
             <span v-for="mod in modalities" :key="mod.modality" class="mod-chip">
               {{ modalityLabel(mod.modality) }}
@@ -65,6 +68,7 @@
 </template>
 
 <script setup lang="ts">
+import { CubeOutline } from '@vicons/ionicons5';
 import { t } from '@/composables/i18n';
 import { formatCurrencyCosts } from '@/views/analytics/turnCosts';
 import type { ModelAnalyticsItem } from '@/api/capability-analytics';
@@ -104,7 +108,8 @@ function modalityLabel(modality: string) {
 .panel-card :deep(.n-card__content) { padding: 0 18px 16px; }
 .head-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .head-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.panel-title { color: #0f172a; font-size: 15px; font-weight: 700; }
+.panel-title { color: #0f172a; font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; }
+.sec-icon { width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; background: #eef4ff; color: #2563eb; }
 .modality-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .mod-chip {
   display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;

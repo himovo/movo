@@ -2,7 +2,10 @@
   <n-card class="panel-card clients-card" :bordered="false">
     <template #header>
       <div class="panel-header">
-        <span class="panel-title">{{ t('capStats.clients.title') }}</span>
+        <span class="panel-title">
+          <span class="sec-icon" aria-hidden="true"><n-icon :component="LaptopOutline" /></span>
+          <span>{{ t('capStats.clients.title') }}</span>
+        </span>
       </div>
     </template>
 
@@ -90,6 +93,7 @@
 </template>
 
 <script setup lang="ts">
+import { LaptopOutline } from '@vicons/ionicons5';
 import { t } from '@/composables/i18n';
 import type { CommunityClientsSummary } from '@/api/capability-analytics';
 
@@ -132,7 +136,8 @@ function osLabel(key: string): string {
 }
 .panel-card :deep(.n-card-header) { padding: 12px 18px 8px; }
 .panel-card :deep(.n-card__content) { padding: 0 18px 14px; }
-.panel-title { color: #0f172a; font-size: 15px; font-weight: 700; }
+.panel-title { color: #0f172a; font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; }
+.sec-icon { width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; background: #eef4ff; color: #2563eb; }
 .client-sections { display: flex; flex-direction: column; gap: 12px; }
 .client-block {
   padding: 10px 12px; border-radius: 10px; border: 1px solid #e6edf7; background: #fafcff;

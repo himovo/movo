@@ -3,7 +3,10 @@
     <template #header>
       <div class="ts-header">
         <div class="ts-left">
-          <span class="panel-title">{{ t('capStats.ts.title') }}</span>
+          <span class="panel-title">
+            <span class="sec-icon tone-blue" aria-hidden="true"><n-icon :component="TrendingUpOutline" /></span>
+            <span>{{ t('capStats.ts.title') }}</span>
+          </span>
           <div class="mode-tabs" role="tablist">
             <button
               v-for="tab in tabs"
@@ -76,6 +79,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { TrendingUpOutline } from '@vicons/ionicons5';
 import { t, useLocale } from '@/composables/i18n';
 import { compactNumberUnits } from '@/locales/compactNumberUnits';
 import { formatBucketHoverRange, pickAxisTicks } from '@/utils/timeSeriesLabels';
@@ -221,7 +225,8 @@ const bucketPeakText = computed(() => {
 .panel-card :deep(.n-card__content) { padding: 0 18px 14px; display: flex; flex-direction: column; gap: 10px; }
 .ts-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .ts-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.panel-title { color: #0f172a; font-size: 15px; font-weight: 700; }
+.panel-title { color: #0f172a; font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; }
+.sec-icon { width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; background: #eef4ff; color: #2563eb; }
 .mode-tabs { display: inline-flex; padding: 2px; border-radius: 8px; background: #f1f5f9; gap: 2px; }
 .mode-tab {
   border: 0; border-radius: 6px; background: transparent; color: #64748b;

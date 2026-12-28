@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { VideocamOutline } from '@vicons/ionicons5';
 import type { MediaUsageItem } from '@/api/capability-analytics';
 import { t } from '@/composables/i18n';
 
@@ -13,7 +14,10 @@ function quantity(row: MediaUsageItem, value: number | null) {
 <template>
   <n-card class="panel-card" :bordered="false">
     <template #header>
-      <span class="panel-title">{{ t('capStats.mediaUsage') }}</span>
+      <span class="panel-title">
+        <span class="sec-icon" aria-hidden="true"><n-icon :component="VideocamOutline" /></span>
+        <span>{{ t('capStats.mediaUsage') }}</span>
+      </span>
       <span class="note">{{ t('capStats.includesTests') }}</span>
     </template>
     <div v-if="rows === null" class="empty-box">{{ t('capStats.mediaUnavailable') }}</div>
@@ -62,7 +66,8 @@ function quantity(row: MediaUsageItem, value: number | null) {
 }
 .panel-card :deep(.n-card-header) { padding: 14px 18px 10px; }
 .panel-card :deep(.n-card__content) { padding: 0 18px 16px; }
-.panel-title { color: #0f172a; font-size: 15px; font-weight: 700; }
+.panel-title { color: #0f172a; font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; vertical-align: middle; }
+.sec-icon { width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; background: #f5f3ff; color: #7c3aed; }
 .table-scroll { width: 100%; overflow: auto; max-height: 420px; }
 .clean-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .clean-table th {

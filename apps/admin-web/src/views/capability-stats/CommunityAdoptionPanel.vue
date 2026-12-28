@@ -3,7 +3,10 @@
     <template #header>
       <div class="panel-header">
         <div class="header-left">
-          <span class="panel-title">{{ t('capStats.adopt.title') }}</span>
+          <span class="panel-title">
+            <span class="sec-icon" aria-hidden="true"><n-icon :component="PeopleOutline" /></span>
+            <span>{{ t('capStats.adopt.title') }}</span>
+          </span>
           <div class="tab-pills" role="tablist">
             <button
               type="button"
@@ -143,6 +146,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import { PeopleOutline } from '@vicons/ionicons5';
 import { t, useLocale } from '@/composables/i18n';
 import { compactNumberUnits } from '@/locales/compactNumberUnits';
 import type { CommunityAdoptionSummary } from '@/api/capability-analytics';
@@ -190,7 +194,8 @@ function formatCompact(value: number) {
 }
 .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .header-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.panel-title { color: #0f172a; font-size: 15px; font-weight: 700; }
+.panel-title { color: #0f172a; font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; }
+.sec-icon { width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; background: #ecfeff; color: #0891b2; }
 .tab-pills { display: inline-flex; padding: 2px; border-radius: 8px; background: #f1f5f9; gap: 2px; }
 .tab-pill {
   border: 0; border-radius: 6px; background: transparent; color: #64748b;

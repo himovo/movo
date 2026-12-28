@@ -2,7 +2,10 @@
   <n-card class="panel-card engines-card" :bordered="false">
     <template #header>
       <div class="panel-header">
-        <span class="panel-title">{{ t('capStats.enginesPanelTitle') }}</span>
+        <span class="panel-title">
+          <span class="sec-icon" aria-hidden="true"><n-icon :component="ServerOutline" /></span>
+          <span>{{ t('capStats.enginesPanelTitle') }}</span>
+        </span>
         <n-button quaternary size="tiny" @click="$emit('navigate', '/settings/sandbox')">
           {{ t('legacy.settings') }} →
         </n-button>
@@ -12,7 +15,7 @@
     <div class="engine-blocks">
       <section class="engine-block">
         <div class="engine-head">
-          <span class="engine-name">{{ t('capStats.sandboxSection') }}</span>
+          <span class="engine-name"><n-icon :component="CubeOutline" class="eng-ico" />{{ t('capStats.sandboxSection') }}</span>
           <n-tag size="small" round :bordered="false" :type="sandbox.enabled && sandbox.healthy ? 'success' : 'default'">
             {{ !sandbox.enabled ? t('capStats.sandboxUnhealthy') : sandbox.healthy ? t('capStats.sandboxHealthy') : t('dash.sandboxDown') }}
           </n-tag>
@@ -44,7 +47,7 @@
 
       <section class="engine-block">
         <div class="engine-head">
-          <span class="engine-name">{{ t('capStats.knowledgeSection') }}</span>
+          <span class="engine-name"><n-icon :component="BookOutline" class="eng-ico" />{{ t('capStats.knowledgeSection') }}</span>
           <n-button text type="primary" size="tiny" @click="$emit('navigate', '/knowledge/documents')">
             {{ t('legacy.view_all') }}
           </n-button>
@@ -79,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import { BookOutline, CubeOutline, ServerOutline } from '@vicons/ionicons5';
 import { t } from '@/composables/i18n';
 import type { KnowledgeAnalyticsSummary, SandboxAnalyticsSummary } from '@/api/capability-analytics';
 
@@ -112,6 +116,25 @@ defineEmits<{ navigate: [route: string] }>();
   color: #0f172a;
   font-size: 15px;
   font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.sec-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  background: #ecfdf5;
+  color: #059669;
+}
+.eng-ico {
+  vertical-align: -2px;
+  margin-right: 5px;
+  color: #2563eb;
 }
 .engine-blocks {
   display: flex;

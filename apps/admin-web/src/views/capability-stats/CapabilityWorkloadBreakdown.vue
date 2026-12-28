@@ -2,7 +2,10 @@
   <n-card class="panel-card workload-card" :bordered="false">
     <template #header>
       <div class="panel-header">
-        <span class="panel-title">{{ t('capStats.workloadTitle') }}</span>
+        <span class="panel-title">
+          <span class="sec-icon" aria-hidden="true"><n-icon :component="PieChartOutline" /></span>
+          <span>{{ t('capStats.workloadTitle') }}</span>
+        </span>
       </div>
     </template>
 
@@ -67,6 +70,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { PieChartOutline } from '@vicons/ionicons5';
 import { t, useLocale } from '@/composables/i18n';
 import { compactNumberUnits } from '@/locales/compactNumberUnits';
 import type { UsageBreakdownItem, UsageWindowSummary } from '@/api/capability-analytics';
@@ -157,7 +161,8 @@ const modalityItems = computed(() => {
 }
 .panel-card :deep(.n-card-header) { padding: 13px 18px 9px; }
 .panel-card :deep(.n-card__content) { padding: 0 18px 15px; }
-.panel-title { color: #0f172a; font-size: 15px; font-weight: 700; }
+.panel-title { color: #0f172a; font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; }
+.sec-icon { width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; background: #eef2ff; color: #4f46e5; }
 .workload-grid {
   display: grid;
   grid-template-columns: 1.15fr 1fr;

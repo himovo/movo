@@ -4,15 +4,18 @@
       <div class="head-bar">
         <div class="tab-group" role="tablist">
           <button type="button" class="tab-btn" :class="{ active: tab === 'tools' }" @click="tab = 'tools'">
-            {{ t('capStats.tabTools') }}
+            <n-icon :component="ConstructOutline" class="tab-ico" />
+            <span>{{ t('capStats.tabTools') }}</span>
             <span class="badge">{{ tools.invocations }}</span>
           </button>
           <button type="button" class="tab-btn" :class="{ active: tab === 'skills' }" @click="tab = 'skills'">
-            {{ t('capStats.tabSkills') }}
+            <n-icon :component="SparklesOutline" class="tab-ico" />
+            <span>{{ t('capStats.tabSkills') }}</span>
             <span class="badge">{{ skills.invocations }}</span>
           </button>
           <button type="button" class="tab-btn" :class="{ active: tab === 'plugins' }" @click="tab = 'plugins'">
-            {{ t('capStats.tabPlugins') }}
+            <n-icon :component="ExtensionPuzzleOutline" class="tab-ico" />
+            <span>{{ t('capStats.tabPlugins') }}</span>
             <span class="badge">{{ plugins.invocations }}</span>
           </button>
         </div>
@@ -126,6 +129,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { ConstructOutline, ExtensionPuzzleOutline, SparklesOutline } from '@vicons/ionicons5';
 import { t } from '@/composables/i18n';
 import { actionLabel } from '@/views/analytics/usageCategory';
 import type { CapabilityAnalyticsResponse } from '@/api/capability-analytics';

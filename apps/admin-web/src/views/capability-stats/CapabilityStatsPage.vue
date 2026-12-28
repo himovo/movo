@@ -24,8 +24,12 @@
               }}
             </button>
           </div>
-          <n-button secondary size="small" :loading="loading" @click="loadData">{{ t('legacy.refresh') }}</n-button>
+          <n-button secondary size="small" :loading="loading" @click="loadData">
+            <template #icon><n-icon :component="RefreshOutline" /></template>
+            {{ t('legacy.refresh') }}
+          </n-button>
           <n-button type="primary" secondary size="small" @click="go('/token-stats')">
+            <template #icon><n-icon :component="ListOutline" /></template>
             {{ t('capStats.inspectLogs') }} →
           </n-button>
         </div>
@@ -34,7 +38,10 @@
       <section v-if="data" class="kpi-grid">
         <article class="kpi-card">
           <div class="kpi-top">
-            <span class="kpi-label">{{ t('dash.kpi.activeUsers') }}</span>
+            <span class="kpi-label-wrap">
+              <span class="kpi-icon tone-cyan" aria-hidden="true"><n-icon :component="PeopleOutline" /></span>
+              <span class="kpi-label">{{ t('dash.kpi.activeUsers') }}</span>
+            </span>
             <span v-if="data.summary.usersDeltaPct !== null" class="delta" :class="data.summary.usersDeltaPct >= 0 ? 'up' : 'down'">
               {{ data.summary.usersDeltaPct >= 0 ? '+' : '' }}{{ data.summary.usersDeltaPct }}%
             </span>
@@ -52,7 +59,10 @@
 
         <article class="kpi-card">
           <div class="kpi-top">
-            <span class="kpi-label">{{ t('capStats.kpi.deptCoverage') }}</span>
+            <span class="kpi-label-wrap">
+              <span class="kpi-icon tone-blue" aria-hidden="true"><n-icon :component="BusinessOutline" /></span>
+              <span class="kpi-label">{{ t('capStats.kpi.deptCoverage') }}</span>
+            </span>
           </div>
           <strong class="kpi-val">
             {{ data.adoption ? `${data.adoption.activeDepartments} / ${data.adoption.totalDepartments}` : formatNum(data.summary.activeDepartments) }}
@@ -69,7 +79,10 @@
 
         <article class="kpi-card">
           <div class="kpi-top">
-            <span class="kpi-label">{{ t('capStats.metricCalls') }}</span>
+            <span class="kpi-label-wrap">
+              <span class="kpi-icon tone-indigo" aria-hidden="true"><n-icon :component="PulseOutline" /></span>
+              <span class="kpi-label">{{ t('capStats.metricCalls') }}</span>
+            </span>
             <span v-if="data.summary.callsDeltaPct !== null" class="delta" :class="data.summary.callsDeltaPct >= 0 ? 'up' : 'down'">
               {{ data.summary.callsDeltaPct >= 0 ? '+' : '' }}{{ data.summary.callsDeltaPct }}%
             </span>
@@ -87,7 +100,10 @@
 
         <article class="kpi-card">
           <div class="kpi-top">
-            <span class="kpi-label">{{ t('legacy.total_tokens') }}</span>
+            <span class="kpi-label-wrap">
+              <span class="kpi-icon tone-amber" aria-hidden="true"><n-icon :component="LayersOutline" /></span>
+              <span class="kpi-label">{{ t('legacy.total_tokens') }}</span>
+            </span>
             <span v-if="data.summary.tokensDeltaPct !== null" class="delta" :class="data.summary.tokensDeltaPct >= 0 ? 'up' : 'down'">
               {{ data.summary.tokensDeltaPct >= 0 ? '+' : '' }}{{ data.summary.tokensDeltaPct }}%
             </span>
@@ -100,7 +116,10 @@
 
         <article class="kpi-card">
           <div class="kpi-top">
-            <span class="kpi-label">{{ t((data.summary.cacheCoverage ?? 0) < 50 && data.summary.cacheHitRate != null ? 'stats.sampleRate' : 'capStats.cacheHitRate') }}</span>
+            <span class="kpi-label-wrap">
+              <span class="kpi-icon tone-emerald" aria-hidden="true"><n-icon :component="FlashOutline" /></span>
+              <span class="kpi-label">{{ t((data.summary.cacheCoverage ?? 0) < 50 && data.summary.cacheHitRate != null ? 'stats.sampleRate' : 'capStats.cacheHitRate') }}</span>
+            </span>
           </div>
           <strong class="kpi-val">{{ data.summary.cacheHitRate == null ? '—' : `${data.summary.cacheHitRate.toFixed(1)}%` }}</strong>
           <span class="kpi-sub">
@@ -115,7 +134,10 @@
 
         <article class="kpi-card">
           <div class="kpi-top">
-            <span class="kpi-label">{{ t('capStats.capabilityInvocations') }}</span>
+            <span class="kpi-label-wrap">
+              <span class="kpi-icon tone-violet" aria-hidden="true"><n-icon :component="ExtensionPuzzleOutline" /></span>
+              <span class="kpi-label">{{ t('capStats.capabilityInvocations') }}</span>
+            </span>
           </div>
           <strong class="kpi-val">{{ formatNum(totalCapInvocations) }}</strong>
           <span class="kpi-sub">
@@ -182,6 +204,16 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useMessage } from 'naive-ui';
+import {
+  BusinessOutline,
+  ExtensionPuzzleOutline,
+  FlashOutline,
+  LayersOutline,
+  ListOutline,
+  PeopleOutline,
+  PulseOutline,
+  RefreshOutline,
+} from '@vicons/ionicons5';
 import { t, useLocale } from '@/composables/i18n';
 import { compactNumberUnits } from '@/locales/compactNumberUnits';
 import { fetchCapabilityAnalytics, type CapabilityAnalyticsResponse } from '@/api/capability-analytics';
@@ -288,7 +320,19 @@ onMounted(loadData);
   border: 1px solid #dfe7f3; border-radius: 12px; background: #ffffff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 .kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.kpi-label { color: #64748b; font-size: 12.5px; font-weight: 600; }
+.kpi-label-wrap { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.kpi-icon {
+  width: 26px; height: 26px; border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 14px; flex: 0 0 auto;
+}
+.tone-cyan { background: #ecfeff; color: #0891b2; }
+.tone-blue { background: #eef4ff; color: #2563eb; }
+.tone-indigo { background: #eef2ff; color: #4f46e5; }
+.tone-amber { background: #fff4e5; color: #d97706; }
+.tone-emerald { background: #ecfdf5; color: #059669; }
+.tone-violet { background: #f5f3ff; color: #7c3aed; }
+.kpi-label { color: #64748b; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .delta {
   padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums;
 }
