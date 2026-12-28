@@ -347,16 +347,20 @@ onMounted(() => {
 
 <style scoped>
 .profile-page {
-  min-height: 100%;
-  padding: 24px;
+  height: calc(100vh - 65px);
+  height: calc(100dvh - 65px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px 36px;
+  box-sizing: border-box;
 }
 
 .profile-summary {
   display: flex;
   align-items: center;
   gap: 18px;
-  margin-bottom: 18px;
-  padding: 22px 24px;
+  margin-bottom: 16px;
+  padding: 16px 22px;
   border: 1px solid rgba(87, 112, 160, 0.14);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.78);
@@ -381,15 +385,15 @@ html.dark .profile-summary {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  min-width: 86px;
-  min-height: 104px;
+  gap: 6px;
+  min-width: 80px;
+  min-height: 92px;
   padding: 0;
   border: 0;
   background: transparent;
   color: #366aff;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
 }
 
@@ -407,13 +411,13 @@ html.dark .profile-summary {
 .profile-avatar-large {
   display: inline-grid;
   place-items: center;
-  width: 78px;
-  height: 78px;
+  width: 68px;
+  height: 68px;
   overflow: hidden;
   border-radius: 50%;
   background: #366aff;
   color: #fff;
-  font-size: 28px;
+  font-size: 25px;
   font-weight: 700;
   line-height: 1;
 }
@@ -470,8 +474,22 @@ html.dark .summary-meta {
 }
 
 .profile-card {
+  display: flex;
+  flex-direction: column;
   border-radius: 12px;
   box-shadow: 0 10px 28px rgba(30, 57, 100, 0.08);
+}
+
+.profile-card :deep(.n-card__content) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.profile-card :deep(.n-form) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
 }
 
 html.dark .profile-card {
@@ -550,6 +568,8 @@ html.dark .security-note strong {
 }
 
 .form-actions {
+  margin-top: auto;
+  padding-top: 4px;
   justify-content: flex-end;
 }
 
