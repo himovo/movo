@@ -14,6 +14,7 @@ export interface ArtifactIdentity {
 }
 
 const SUPPORTED_KINDS = new Set([
+  'mp4', 'mov', 'webm', 'm4v', 'video',
   'png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'image', 'svg',
   'pdf', 'doc', 'docx', 'xls', 'xlsx', 'xlsm', 'ppt', 'pptx', 'md', 'html',
   'presentation_preview_bundle', 'email_draft', 'code_diff',
@@ -27,6 +28,7 @@ const SEMANTIC_KINDS = new Set([
 ])
 
 const MIME_KINDS: Record<string, string> = {
+  'video/mp4':'mp4', 'video/quicktime':'mov', 'video/webm':'webm',
   'image/svg+xml': 'svg', 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp',
   'image/gif': 'gif', 'image/avif': 'avif',
   'application/pdf': 'pdf',

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {can} from '@/access/session'
 import { t } from '@/composables/i18n';
 import { computed, h, onMounted, ref, watch } from 'vue';
 import { NButton, NTag, type DataTableColumns } from 'naive-ui';
@@ -111,7 +112,7 @@ onMounted(load);
               <n-select v-if="category === 'management'" v-model:value="module" clearable :options="moduleOptions" :placeholder="t('legacy.all_modules')" style="width: 170px" @update:value="applyFilters" />
               <n-button @click="applyFilters">{{ t('legacy.query') }}</n-button>
             </n-space>
-            <n-button class="export-action" :loading="exporting" :title="t('audit.exportHint')" @click="exportExcel">{{ t('audit.exportExcel') }}</n-button>
+            <n-button v-if="can('system-audit','export')" class="export-action" :loading="exporting" :title="t('audit.exportHint')" @click="exportExcel">{{ t('audit.exportExcel') }}</n-button>
           </div>
           <n-data-table class="audit-records" flex-height :columns="columns" :data="rows" :loading="loading" :bordered="false" :pagination="false" :scroll-x="1120" />
           <div class="pager-row"><span>{{ t('legacy.total_items', { count: total }) }}</span><n-pagination v-model:page="page" :page-size="pageSize" :item-count="total" /></div>

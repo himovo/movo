@@ -1,5 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { fetchSelectablePluginCommands, fetchSelectablePluginSkills, fetchSelectableSkills, type SelectableSkillItem } from '../../api/skills'
+import { fetchSelectablePluginCommands, fetchSelectablePluginSkills, fetchSelectableSkills, type SelectableSkillItem, type SkillTag } from '../../api/skills'
 import { COMPACTION_COMMAND_ID, SKILL_MENU_ID } from './compactionCommand'
 import { composerMenuEntries } from './composerMenuEntries'
 
@@ -22,6 +22,12 @@ export function useComposerSkillPicker(options: Options) {
   const open = ref(false)
   const loading = ref(false)
   const loadingMore = ref(false)
+  const tagId = ref<string[]>([])
+  const businessTags = ref<SkillTag[]>([])
+  function setTag(id: string[]) {
+    tagId.value = id
+    void load(true)
+  }
   const scope = ref<Scope>('all')
   const view = ref<'commands' | 'skills'>('commands')
   const keyword = ref('')
@@ -45,6 +51,8 @@ export function useComposerSkillPicker(options: Options) {
   let searchTimer: ReturnType<typeof setTimeout> | null = null
 
   function close() {
+    tagId.value = []
+    businessTags.value = []
     open.value = false
     activeIndex.value = -1
     triggerRange.value = null
@@ -85,10 +93,10 @@ export function useComposerSkillPicker(options: Options) {
     try {
       const [native, plugin, commands] = await Promise.allSettled([
         view.value === 'skills' && options.allowSkills() !== false && (reset || hasMore.value) ? fetchSelectableSkills({
-          userId, mainId: options.mainId() || 'default', scope: scope.value,
+          userId, mainId: options.mainId() || 'default', scope: scope.value, tagId: tagId.value.join(','),
           keyword: keyword.value, cursor: reset ? '' : cursor.value, limit: 20,
         }) : Promise.resolve(null),
-        view.value === 'skills' && options.allowPluginEntries() && (reset || pluginHasMore.value) ? fetchSelectablePluginSkills({
+        view.value === 'skills' && !tagId.value.length && options.allowPluginEntries() && (reset || pluginHasMore.value) ? fetchSelectablePluginSkills({
           scope: scope.value, keyword: keyword.value,
           cursor: reset ? '' : pluginCursor.value, limit: 20,
         }) : Promise.resolve(null),
@@ -99,6 +107,14 @@ export function useComposerSkillPicker(options: Options) {
       ])
       if (requestId !== requestSequence) return
       const nativePage = native.status === 'fulfilled' ? native.value : null
+      if (reset && nativePage) {
+        businessTags.value = nativePage.businessTags || []
+        const valid = tagId.value.filter(id => businessTags.value.some(tag => tag.id === id))
+        if (valid.length !== tagId.value.length) {
+          setTag(valid)
+          return
+        }
+      }
       const pluginPage = plugin.status === 'fulfilled' ? plugin.value : null
       const commandPage = commands.status === 'fulfilled' ? commands.value : null
       const incoming = [...(nativePage?.items || []), ...(pluginPage?.items || []), ...(commandPage?.items || [])]
@@ -145,6 +161,7 @@ export function useComposerSkillPicker(options: Options) {
   }
   function setScope(nextScope: Scope) {
     if (scope.value === nextScope) return
+    tagId.value = []
     scope.value = nextScope
     void load(true)
   }
@@ -176,6 +193,7 @@ export function useComposerSkillPicker(options: Options) {
   }
 
   function backToCommands() {
+    tagId.value = []
     requestSequence++
     if (searchTimer) clearTimeout(searchTimer)
     loading.value = false
@@ -222,7 +240,7 @@ export function useComposerSkillPicker(options: Options) {
     return true
   }
 
-  watch(options.userId, () => {
+  watch([options.userId, options.mainId], () => {
     requestSequence += 1
     if (searchTimer) clearTimeout(searchTimer)
     close()
@@ -243,7 +261,7 @@ export function useComposerSkillPicker(options: Options) {
   })
 
   return {
-    open, loading, loadingMore, scope, view, backToCommands, hasMore: combinedHasMore, items, activeIndex,
+    businessTags, tagId, setTag, open, loading, loadingMore, scope, view, backToCommands, hasMore: combinedHasMore, items, activeIndex,
     selectedSkill, close, openPicker, handleInput, load, setScope, select,
     moveActive, selectActive, onScroll, selectShortcutSkill,
   }

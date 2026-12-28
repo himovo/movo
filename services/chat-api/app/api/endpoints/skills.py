@@ -8,6 +8,7 @@ import os
 import re
 import tempfile
 import uuid
+from itertools import islice
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -16,6 +17,8 @@ from pydantic import AliasChoices, BaseModel, Field
 
 from app.api.time_utils import utc_iso
 from app.services.skills import user_skill_service
+from app.services.skill_business_tags import visible_tags
+from app.api.endpoints.skill_support.catalog import matching_skills
 from app.services.skill_packages.readiness import attach_environment_status, environment_status
 from app.services.org_skill_adapter import _workflow_markdown, _workflow_nodes, organization_skill_adapter
 from app.services.personal_knowledge.document_selection import validate_personal_workflow_documents
@@ -61,7 +64,6 @@ from .skill_support.workflow import (
     _extract_json_object,
     _extract_workflow_nodes_from_text,
     _extract_workflow_steps_from_text,
-    _matches_skill_keyword,
     _normalize_bool,
     _normalize_workflow_check_result,
     _normalize_workflow_node,
@@ -71,9 +73,6 @@ from .skill_support.workflow import (
     _resolved_workflow_step_count,
     _safe_bool,
     _safe_dict,
-    _selectable_skill_item,
-    _selectable_skill_type,
-    _skill_source_scope,
     _time_text,
     _workflow_text_steps,
 )
@@ -576,23 +575,29 @@ async def list_selectable_skills(
     keyword: str = Query(""),
     cursor: Optional[str] = Query(None),
     limit: int = Query(20, ge=1, le=50),
+    tagId: str = "",
+    skillType: str = "",
 ) -> ApiResponse:
     resolved_main_id = main_id_snake or main_id
     source_scope = str(scope or "all").strip().lower()
     if source_scope not in {"all", "user", "organization"}:
         source_scope = "all"
     try:
-        user_skills = await user_skill_service.list_skills(user_id, main_id=resolved_main_id)
+        user_skills = []
+        if source_scope != "organization" and not tagId:
+            user_skills = await user_skill_service.list_skills(user_id, main_id=resolved_main_id)
     except Exception:
         user_skills = []
     try:
-        org_skills = await organization_skill_adapter.list_runtime_skills(main_id=resolved_main_id)
+        org_skills = []
+        if source_scope != "user":
+            org_skills = await organization_skill_adapter.list_runtime_skills(main_id=resolved_main_id)
     except Exception:
         org_skills = []
     organization_ids = [
         str(skill.get("id") or skill.get("_id") or "").strip()
         for skill in org_skills or []
-        if isinstance(skill, dict)
+        if isinstance(skill, dict) and _safe_bool(skill.get("enabled"), _safe_bool(skill.get("is_active"), True))
     ]
     allowed_organization_ids = await filter_allowed_resource_ids(
         "skill",
@@ -603,33 +608,27 @@ async def list_selectable_skills(
 
     from app.dsh_runtime.profile.skills.execution_access import skill_execution_is_allowed
 
-    items: List[Dict[str, Any]] = []
-    await attach_environment_status(list(user_skills or []) + list(org_skills or []))
-    seen: set[str] = set()
-    for skill in list(user_skills or []) + list(org_skills or []):
-        if not isinstance(skill, dict):
-            continue
-        if not _safe_bool(skill.get("enabled"), _safe_bool(skill.get("is_active"), True)):
-            continue
-        skill_id = str(skill.get("id") or skill.get("_id") or "").strip()
-        if _skill_source_scope(skill) == "organization" and skill_id not in allowed_organization_ids:
-            continue
-        if not skill_id or skill_id in seen:
-            continue
-        current_scope = _skill_source_scope(skill)
-        if source_scope != "all" and current_scope != source_scope:
-            continue
-        if not _matches_skill_keyword(skill, keyword):
-            continue
-        seen.add(skill_id)
+    options, by_skill = await visible_tags(resolved_main_id, set(organization_ids).intersection(allowed_organization_ids))
+    matches = matching_skills(
+        list(user_skills or []) + list(org_skills or []), allowed_organization_ids, by_skill,
+        source_scope=source_scope, keyword=keyword, skill_type=skillType, tag_ids=set(filter(None, tagId.split(","))),
+    )
+    offset = min(_cursor_offset(cursor), len(user_skills or []) + len(org_skills or []))
+    window = list(islice(matches, offset, offset + limit + 1))
+    has_more = len(window) > limit
+    window = window[:limit]
+    await attach_environment_status([skill for skill, _ in window])
+    page = []
+    decisions = {}
+    for skill, item in window:
         execution_allowed = await skill_execution_is_allowed(
-            row=skill, tenant_id=resolved_main_id, user_id=user_id,
+            row=skill, tenant_id=resolved_main_id, user_id=user_id, decisions=decisions,
         )
         environment_status_value = str(skill.get("environment_status") or "")
         environment_ready = environment_status_value in {"", "ready"} or bool(skill.get("pending_package"))
         available = execution_allowed and environment_ready
-        items.append({
-            **_selectable_skill_item(skill),
+        page.append({
+            **item,
             "available": available,
             "unavailableReason": (
                 "execution_access" if not execution_allowed else
@@ -637,15 +636,13 @@ async def list_selectable_skills(
             ),
         })
 
-    offset = _cursor_offset(cursor)
-    page = items[offset:offset + limit]
     next_offset = offset + len(page)
-    has_more = next_offset < len(items)
     return ApiResponse(
         code=0,
         message="success",
         data={
             "items": page,
+            "businessTags": options,
             "nextCursor": str(next_offset) if has_more else "",
             "hasMore": has_more,
         },

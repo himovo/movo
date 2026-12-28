@@ -1,3 +1,4 @@
+import { skillTagMessages } from './skillTags'
 import { tokenTurnMessages } from './modules/tokenTurns';
 import {previewMessages} from './modules/preview';
 import { presentationAvailabilityMessages } from './modules/presentationAvailability';
@@ -41,6 +42,7 @@ export const messages = {
   ...deploymentStatusMessages,
   ...skillDependencyMessages,
   ...offlinePackageMessages,
+  ...skillTagMessages,
   ...capabilityAnalyticsMessages,
   ...dashboardWorkbenchMessages,
   'directoryScope.scope': { 'zh-CN': '范围', 'en-US': 'Scope' },

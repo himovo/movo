@@ -57,6 +57,7 @@ export type UserProfile = {
 
 export type AgentCapabilityKey =
   | 'content_generation'
+  | 'video_generation'
   | 'image_generation'
   | 'code_generation'
   | 'browser_automation'

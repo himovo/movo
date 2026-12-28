@@ -166,7 +166,9 @@ from app.api.endpoints import (
     personal_knowledge,
     sso_connectors,
     token_usage,
+    videos,
 )
+from app.services.videos import worker as video_worker
 from app.scheduled_tasks import scheduled_task_scheduler
 from app.governance.suspensions import suspension_service
 
@@ -185,6 +187,7 @@ app.include_router(conversation_groups.router, prefix="/api")
 app.include_router(knowledge_sources.router, prefix="/api")
 app.include_router(knowledge_source_config.router, prefix="/api")
 app.include_router(external_tools.router, prefix="/api")
+app.include_router(videos.router, prefix="/api")
 app.include_router(models.router, prefix="/api")
 app.include_router(projects.router, prefix="/api")
 app.include_router(product.router, prefix="/api")
@@ -399,6 +402,7 @@ async def startup_event() -> None:
         if asyncio.iscoroutine(result):
             await result
     await memory_jobs.start(db)
+    app.state.video_workers = await video_worker.start(db)
     async def _receipt_gc_loop() -> None:
         while True:
             try:
@@ -430,6 +434,10 @@ async def startup_event() -> None:
 @app.on_event("shutdown")
 async def shutdown_event() -> None:
     from app.services.mcp_session_pool import close_mcp_pool
+    workers = getattr(app.state, "video_workers", [])
+    for worker in workers:
+        worker.cancel()
+    await asyncio.gather(*workers, return_exceptions=True)
     await memory_jobs.stop()
     await close_mcp_pool()
     global _receipt_gc_task, _skill_environment_task, _plugin_compatibility_task, _task_cleanup_task

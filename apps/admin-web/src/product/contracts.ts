@@ -60,6 +60,19 @@ export interface UserLoginAccessPolicyUiExtension {
 }
 
 export interface AdminProductUiExtension {
+  accountFields?: () => {
+    load: () => Promise<void>
+    planTitle: () => string
+    planLabel: (id:string) => string
+    validate: () => string
+    label: (id:string) => string
+    open: (id:string) => void
+    editor: (id:string) => import('vue').VNode
+    payload: (id:string) => Record<string,unknown>
+  }
+  managementDrawer?: Component
+  restrictedDashboard?: Component
+  trafficDepartmentQuotaPanel?: Component
   extensionId: string
   messages?: Record<string, { 'zh-CN': string; 'en-US': string }>
   productEditionLabel?: string

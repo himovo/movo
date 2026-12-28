@@ -11,6 +11,7 @@ from typing import Any
 from app.dsh_runtime.profile.tools import ToolProfileDefinition
 from app.enterprise_capabilities.content.styles import is_writing_style
 
+from .selection import MissingInstructions, SelectedSkillError
 from .catalog import SkillCatalog
 from .models import CompiledSkillProfile, DshSkillDefinition, WritingStyleDefinition
 from .workflow import compile_workflow_body, workflow_nodes
@@ -25,7 +26,8 @@ class SkillProfileCompiler:
         self._catalog = catalog
 
     async def compile(
-        self, *, tenant_id: str, user_id: str, tools: tuple[ToolProfileDefinition, ...]
+        self, *, tenant_id: str, user_id: str, tools: tuple[ToolProfileDefinition, ...],
+        required_skill_id: str = "",
     ) -> CompiledSkillProfile:
         rows = await self._catalog.list_enabled(tenant_id, user_id)
         styles = tuple(self._compile_style(row) for row in rows if is_writing_style(row))
@@ -50,6 +52,8 @@ class SkillProfileCompiler:
                     str(row.get("name") or ""),
                     str(exc),
                 )
+                if required_skill_id and row.get("id") == required_skill_id:
+                    raise SelectedSkillError(exc) from exc
         names = [item.name for item in skills]
         if len(names) != len(set(names)):
             raise ValueError("compiled Skill Profile contains duplicate names")
@@ -102,10 +106,11 @@ class SkillProfileCompiler:
         else:
             content = str(row.get("skill_markdown") or "").strip()
             if not content:
-                raise ValueError(f"Skill has no native instructions: {row.get('name')}")
+                raise MissingInstructions(f"Skill has no native instructions: {row.get('name')}")
             capability_refs = ()
             kind = "ordinary"
-        description = str(row.get("description") or row.get("summary") or row.get("name") or "Skill").strip()[:2000]
+        description = next((str(row[key]).strip() for key in ("description", "summary", "name")
+                            if row.get(key) and str(row[key]).strip()), "Skill")[:2000]
         when_to_use = str(row.get("notes") or row.get("applicable_scenarios") or description)[:4000]
         source_scope = self._scope(row)
         native_name = self._native_name(str(row.get("package_slug") or row.get("name") or "skill"), source_id)

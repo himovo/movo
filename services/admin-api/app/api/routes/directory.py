@@ -12,6 +12,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 from app.core.report_capacity import report_slot
+from app.product.authorization import scoped, visible
 from app.api.deps import get_current_admin_user
 from app.api.time_utils import utc_iso
 from app.core.config import settings
@@ -308,9 +309,14 @@ class InviteAcceptPayload(BaseModel):
 async def get_department_tree(current_user: dict = Depends(get_current_admin_user)) -> list[dict[str, Any]]:
     main_id = _main_id(current_user)
     db = get_db()
-    departments = await _all_departments(main_id)
+    departments = visible(current_user, "departments", await _all_departments(main_id))
     rel_rows = await db[USER_ORG_REL_COLLECTION].find({"main_id": main_id}, {"org_id": 1, "user_id": 1}).to_list(length=None)
     user_count_map = member_counts(departments, rel_rows)
+    allowed = current_user.get("_limits", {}).get("users")
+    if allowed is not None:
+        leader_scope = {str(i) for i in allowed}
+        for dept in departments:
+            dept["leader_user_ids"] = [i for i in _extract_leader_ids(dept) if i in leader_scope]
     all_leader_ids = {uid for dept in departments for uid in _extract_leader_ids(dept)}
     leader_name_map = await _resolve_leader_names(db, main_id, all_leader_ids)
     return _dept_tree(departments, user_count_map, leader_name_map)
@@ -330,7 +336,7 @@ async def list_leader_candidates(
         selector["$or"] = [{field: pattern} for field in ("name", "display_name", "username", "login_name", "mobile", "email")]
     options: dict[str, dict[str, str]] = {}
     for collection in (USER_COLLECTION, "admin_accounts"):
-        cursor = db[collection].find(selector, {"_id": 1, "name": 1, "display_name": 1, "username": 1, "login_name": 1}).limit(80)
+        cursor = db[collection].find(scoped(current_user, "users", selector), {"_id": 1, "name": 1, "display_name": 1, "username": 1, "login_name": 1}).limit(80)
         async for row in cursor:
             uid = str(row["_id"])
             label = str(row.get("name") or row.get("display_name") or row.get("username") or row.get("login_name") or uid)
@@ -542,8 +548,9 @@ async def list_users(
         rel_rows = await db[USER_ORG_REL_COLLECTION].find({"main_id": main_id, "org_id": {"$in": dept_filter_ids}}).to_list(length=None)
         user_ids = [row.get("user_id") for row in rel_rows]
         query["_id"] = {"$in": [ObjectId(uid) for uid in user_ids if ObjectId.is_valid(uid)]} if user_ids else {"$in": []}
+    query = scoped(current_user, "users", query)
     users, total = await members(db[USER_COLLECTION], query, page, pageSize)
-    deps = await db[DEPARTMENT_COLLECTION].find({"main_id": main_id}).to_list(length=None)
+    deps = await db[DEPARTMENT_COLLECTION].find(scoped(current_user, "departments", {"main_id": main_id})).to_list(length=None)
     dep_map = {str(item["_id"]): item.get("name", "") for item in deps}
     rel_rows = await db[USER_ORG_REL_COLLECTION].find({"main_id": main_id, "user_id": {"$in": [str(u["_id"]) for u in users]}}).to_list(length=None)
     primary_map: dict[str, str] = {}

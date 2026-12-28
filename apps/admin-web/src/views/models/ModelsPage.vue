@@ -62,9 +62,9 @@
               </template>
               {{ t('legacy.refresh') }}
             </n-button>
-            <DefaultChatModel :models="instances" :groups="groups" @saved="reload" />
-            <n-button secondary @click="openGroupCreate">{{ t('modelGroup.create') }}</n-button>
-            <n-button type="primary" strong @click="openCreate()">
+            <DefaultChatModel v-if="can('models','edit')" :models="instances" :groups="groups" @saved="reload" />
+            <n-button v-if="can('models','create')" secondary @click="openGroupCreate">{{ t('modelGroup.create') }}</n-button>
+            <n-button v-if="can('models','create')" type="primary" strong @click="openCreate()">
               <template #icon>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M5 12h14" />
@@ -88,6 +88,7 @@
               :providers="providers"
               @edit="openGroupEdit(group)"
               @add="openGroupEdit(group)"
+              @access="openGroupAccess(group)"
               @edit-model="openGroupModelEdit"
             />
             <button
@@ -95,7 +96,7 @@
               :key="model.id"
               class="model-config-card"
               type="button"
-              @click="openEdit(model)"
+              @click="can('instances','edit',model.id) && openEdit(model)"
             >
               <div class="card-head">
                 <span class="provider-badge">{{ providerLabel({ code: model.providerCode, name: model.providerName, providerType: model.providerType }) }}</span>
@@ -129,13 +130,19 @@
 
               <div class="card-bottom">
                 <div class="card-actions">
-                  <n-button size="small" tertiary @click.stop="runTest(model)">{{ t('legacy.test') }}</n-button>
-                  <n-button size="small" tertiary type="error" @click.stop="confirmDelete(model)">{{ t('legacy.delete') }}</n-button>
+                  <UsageAccessButton
+                    v-if="modelAccessExtension && can('instances','grant',model.id) && isModelUserSelectable(model)"
+                    :title="t('legacy.access')"
+                    @click="openModelAccess(model)"
+                  />
+                  <component v-if="accessLink('instances',model.id)" :is="manageLink('instances',model.id)"/>
+                  <n-button v-if="can('instances','test',model.id)" size="small" tertiary @click.stop="runTest(model)">{{ t('legacy.test') }}</n-button>
+                  <n-button v-if="can('instances','delete',model.id)" size="small" tertiary type="error" @click.stop="confirmDelete(model)">{{ t('legacy.delete') }}</n-button>
                 </div>
               </div>
             </button>
 
-            <button class="model-config-card add-model-card" type="button" @click="openCreate()">
+            <button v-if="can('models','create')" class="model-config-card add-model-card"  type="button" @click="openCreate()">
               <div class="add-symbol">+</div>
               <div class="add-title">{{ t('legacy.new_model') }}</div>
               <div class="add-copy">{{ t('legacy.configure_openai_azure_openai_qwen_deepseek_or_custom_compatible') }}</div>
@@ -144,7 +151,7 @@
 
           <n-empty v-else-if="!loading" :description="t('legacy.no_model_configurations')">
             <template #extra>
-              <n-button type="primary" @click="openCreate()">{{ t('legacy.add_first_model') }}</n-button>
+              <n-button v-if="can('models','create')" type="primary" @click="openCreate()">{{ t('legacy.add_first_model') }}</n-button>
             </template>
           </n-empty>
         </n-spin>
@@ -218,13 +225,16 @@
           <n-grid-item v-if="form.groupId" :span="2">
             <n-alert type="info" :bordered="false">{{ t('modelGroup.sharedConnection', { name: groups.find((item) => item.id === form.groupId)?.name || '' }) }}</n-alert>
           </n-grid-item>
-          <n-grid-item>
+          <n-grid-item v-if="hasContext(form.capabilities)">
             <ModelContextCapacityField v-model="form.maxContextTokens" />
           </n-grid-item>
           <n-grid-item v-if="canReason" :span="2">
             <ModelReasoningField :key="form.id" :recommend="!form.id" v-model="form.reasoning" :model-name="form.modelName" />
           </n-grid-item>
-          <n-grid-item :span="2"><ModelPricingFields v-model="form.pricing" /></n-grid-item>
+          <n-grid-item v-if="tokenPricing(form.capabilities)" :span="2"><ModelPricingFields v-model="form.pricing" /></n-grid-item>
+          <n-grid-item v-if="form.capabilities.some(c => c.endsWith('_generation'))" :span="2">
+            <MediaFields v-model="form.media" :caps="form.capabilities" :provider="currentProvider?.code"/>
+          </n-grid-item>
           <n-grid-item v-if="hasImageCapability" :span="2">
             <ImageModelRuntimeFields
               v-model:runtimeKind="form.runtimeKind"
@@ -233,13 +243,6 @@
             />
           </n-grid-item>
         </n-grid>
-        <ModelAccessExtensionPanel
-          v-if="modelAccess.enabled && isUserSelectableModel"
-          v-model="modelAccessValue"
-          :loading="modelAccessLoading"
-          :grouped="Boolean(form.groupId)"
-          class="model-access-panel"
-        />
       </n-form>
 
       <aside v-if="editorMode === 'edit'" class="test-panel">
@@ -267,6 +270,8 @@
           </div>
         </div>
 
+        <VideoTest v-if="modelTestKind==='video' && can('instances','test',form.id)" :id="form.id" :key="form.id"/>
+        <template v-if="modelTestKind!=='video'">
         <n-input
           v-if="modelTestKind === 'chat' || modelTestKind === 'image'"
           v-model:value="testPrompt"
@@ -278,7 +283,7 @@
           {{ modelTestKind === 'embedding' ? t('legacy.the_embedding_endpoint_will_be_called_and_its_vector') : t('legacy.the_rerank_endpoint_will_be_called_and_its_ranking') }}
         </n-alert>
         <small v-if="canReason && modelTestKind === 'chat'">{{ t('models.preview') }}</small>
-        <n-button block type="primary" secondary :loading="testing" :disabled="!form.id" @click="runEditorTest">
+        <n-button v-if="can('instances','test',form.id)" block type="primary" secondary :loading="testing" :disabled="!form.id" @click="runEditorTest">
           {{ t('legacy.test_configuration') }}
         </n-button>
         <div class="test-result" :class="{ success: testResultType === 'success', failed: testResultType === 'failed' }">
@@ -290,12 +295,13 @@
           :src="testImageUrl"
           :alt="t('additional.image_model_test_result')"
         />
+        </template>
       </aside>
     </div>
 
     <template #footer>
       <n-space justify="space-between" align="center">
-        <n-button v-if="editorMode === 'edit'" tertiary type="error" @click="confirmDeleteFromEditor">{{ t('legacy.delete_model') }}</n-button>
+        <n-button v-if="can('instances','delete',form.id) && editorMode === 'edit'" tertiary type="error" @click="confirmDeleteFromEditor">{{ t('legacy.delete_model') }}</n-button>
         <span v-else />
         <n-space>
           <n-button @click="editorVisible = false">{{ t('legacy.cancel') }}</n-button>
@@ -304,9 +310,26 @@
       </n-space>
     </template>
   </n-modal>
+
+  <n-modal
+    v-if="accessTarget"
+    v-model:show="accessVisible"
+    preset="card"
+    :title="t('legacy.access_44b8122', { name: accessTarget.name })"
+    style="width: min(760px, calc(100vw - 32px))"
+  >
+    <ResourceAccessExtensionPanel
+      v-if="accessVisible && accessTarget"
+      :resource-id="accessTarget.id"
+      :extension="accessTarget.extension"
+    />
+  </n-modal>
 </template>
 
 <script setup lang="ts">
+import {manageLink} from '@/access/links'
+import {accessLink} from '@/access/session'
+import { can } from '@/access/session'
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import ModelReasoningField from '@/components/models/ModelReasoningField.vue';
 import ModelContextCapacityField from '@/components/models/ModelContextCapacityField.vue';
@@ -318,6 +341,9 @@ import { t } from '@/composables/i18n';
 import { localizedServerText } from '@/utils/serverText';
 import { formatAdminDateTime } from '@/composables/adminTimezone';
 import ImageModelRuntimeFields from '@/components/models/ImageModelRuntimeFields.vue';
+import {hasContext, tokenPricing, type Media} from '@/components/models/media'
+import MediaFields from '@/components/models/MediaFields.vue'
+import VideoTest from '@/components/models/VideoTest.vue'
 import ModelPricingFields from '@/components/models/ModelPricingFields.vue';
 import DefaultChatModel from '@/components/models/DefaultChatModel.vue';
 import ModelGroupCard from '@/components/models/ModelGroupCard.vue';
@@ -345,8 +371,10 @@ import { fetchTrafficAllocationOverview } from '@/api/traffic-allocations';
 import { capabilityLabel } from '@/components/models/capabilityLabels';
 import { providerLabel } from '@/components/models/providerLabels';
 import { resolveModelTestKind } from '@/components/models/modelTestKind';
-import ModelAccessExtensionPanel from '@/components/models/ModelAccessExtensionPanel.vue';
-import { useModelAccessExtension } from '@/composables/useModelAccessExtension';
+import adminProductUiExtension from '@movo-admin-product-extension';
+import ResourceAccessExtensionPanel from '@/components/resources/ResourceAccessExtensionPanel.vue';
+import UsageAccessButton from '@/components/resources/UsageAccessButton.vue';
+import type { ResourceAccessUiExtension } from '@/product/contracts';
 import { useVisionCapabilitySuggestion } from '@/composables/useVisionCapabilitySuggestion';
 
 
@@ -355,6 +383,7 @@ interface ModelForm extends ModelInstancePayload {
   apiKeyMasked: string;
   runtimeKind: ImageRuntimeKind | '';
   imageSettings: ImageModelSettings;
+  media: Media;
   pricing: ModelPricing | null;
 }
 
@@ -378,9 +407,26 @@ const testPrompt = ref(t('legacy.reply_in_one_sentence_to_test_the_current_model
 const testResultText = ref(t('legacy.save_the_model_configuration_before_testing'));
 const testResultType = ref<'idle' | 'success' | 'failed'>('idle');
 const testImageUrl = ref('');
-const modelAccess = useModelAccessExtension();
-const modelAccessValue = modelAccess.value;
-const modelAccessLoading = modelAccess.loading;
+const modelAccessExtension = adminProductUiExtension.modelAccess;
+const modelGroupAccessExtension = adminProductUiExtension.modelGroupAccess;
+const accessVisible = ref(false);
+const accessTarget = ref<{ id: string; name: string; extension: ResourceAccessUiExtension } | null>(null);
+
+function isModelUserSelectable(model: ModelInstanceItem) {
+  return model.capabilities.some((item) => ['chat', 'text', 'image_generation','video_generation'].includes(item));
+}
+
+function openModelAccess(model: ModelInstanceItem) {
+  if (!modelAccessExtension) return;
+  accessTarget.value = { id: model.id, name: model.displayName || model.modelName, extension: modelAccessExtension };
+  accessVisible.value = true;
+}
+
+function openGroupAccess(group: ModelGroupItem) {
+  if (!modelGroupAccessExtension) return;
+  accessTarget.value = { id: group.id, name: group.name, extension: modelGroupAccessExtension };
+  accessVisible.value = true;
+}
 
 const filters = ref({
   keyword: '',
@@ -402,6 +448,7 @@ const defaultForm = (): ModelForm => ({
   apiKeyMasked: '',
   capabilities: ['chat'],
   runtimeKind: '',
+  media: {},
   imageSettings: {},
   pricing: null,
   status: 'active',
@@ -422,6 +469,7 @@ const capabilityOptions = computed(() => [
   { label: capabilityLabel('vision'), value: 'vision' },
   { label: capabilityLabel('embedding'), value: 'embedding' },
   { label: capabilityLabel('rerank'), value: 'rerank' },
+  { label: capabilityLabel('video_generation'), value: 'video_generation' },
   { label: capabilityLabel('image_generation'), value: 'image_generation' },
 ]);
 
@@ -440,14 +488,14 @@ const isAzureProvider = computed(() => currentProvider.value?.providerType === '
 const canReason = computed(() => !isAzureProvider.value && form.value.capabilities.some(c => c === 'chat' || c === 'text'));
 const hasImageCapability = computed(() => form.value.capabilities.includes('image_generation'));
 const modelTestKind = computed(() => resolveModelTestKind(form.value.capabilities));
-const isUserSelectableModel = computed(() => form.value.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item)));
+const isUserSelectableModel = computed(() => form.value.capabilities.some((item) => ['chat', 'text', 'image_generation','video_generation'].includes(item)));
 const editorTitle = computed(() => (editorMode.value === 'create' ? t('legacy.add_model') : t('legacy.model_configuration_details')));
 const apiKeyPlaceholder = computed(() =>
   editorMode.value === 'create' ? t('legacy.please_enter_api_key') : t('legacy.leave_blank_to_retain_current_key'),
 );
 const modelFieldLabel = computed(() => (isAzureProvider.value ? t('legacy.deployment_name') : t('legacy.model_id')));
 const modelFieldPlaceholder = computed(() =>
-  hasImageCapability.value
+  form.value.capabilities.includes('video_generation') ? t('media.model') : hasImageCapability.value
     ? (isAzureProvider.value ? t('additional.e_g_gpt_image_2_prod_azure_deployment_name') : t('additional.e_g_qwen_image_plus_gpt_image_1'))
     : (isAzureProvider.value ? t('legacy.example_gpt_4o_mini_prod_azure_deploy_name') : t('legacy.example_gpt_4_1_qwen_plus_deepseek_chat_8435735')),
 );
@@ -489,7 +537,7 @@ const filteredInstances = computed(() => {
     return hitKeyword && hitProvider && hitStatus;
   });
 });
-const filteredStandaloneInstances = computed(() => filteredInstances.value.filter((item) => !item.groupId));
+const filteredStandaloneInstances = computed(() => filteredInstances.value.filter((item) => !item.groupId || !groups.value.some(group=>group.id===item.groupId)));
 const filteredGroups = computed(() => {
   const keyword = filters.value.keyword.trim().toLowerCase();
   return groups.value.filter((group) => {
@@ -588,7 +636,6 @@ function openCreate(group?: ModelGroupItem) {
     form.value.displayName = group ? '' : defaultProviderDisplayName(firstProvider);
   }
   resetTestState(t('legacy.available_to_test_after_saving_new_configuration'));
-  modelAccess.reset(Boolean(group));
   editorVisible.value = true;
 }
 
@@ -610,6 +657,7 @@ function openEdit(row: ModelInstanceItem) {
     apiKeyMasked: row.apiKeyMasked,
     capabilities: [...row.capabilities],
     runtimeKind: row.runtimeKind || recommendedImageRuntime(providerMap.value.get(row.providerId)),
+    media: JSON.parse(JSON.stringify(row.media || {})),
     imageSettings: { ...(row.imageSettings || {}) },
     pricing: row.pricing ? { ...row.pricing } : null,
     status: row.status,
@@ -617,20 +665,10 @@ function openEdit(row: ModelInstanceItem) {
     isDefault: row.isDefault,
   };
   resetTestState(t('legacy.you_can_test_the_saved_configuration_on_the_right'));
-  if (row.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item))) {
-    void modelAccess.load(row.id).catch((error) => {
-      message.error(readError(error, t('additional.failed_to_load')));
-    });
-  }
   editorVisible.value = true;
 }
 
 async function saveModel() {
-  const accessValidation = isUserSelectableModel.value ? modelAccess.validate() : null;
-  if (accessValidation) {
-    message.warning(t(accessValidation));
-    return;
-  }
   if (!form.value.providerId || (!form.value.groupId && !form.value.displayName.trim()) || !form.value.modelName.trim()) {
     message.warning(t('legacy.please_complete_provider_display_name_and_model_id'));
     return;
@@ -667,7 +705,7 @@ async function saveModel() {
       capabilities: form.value.capabilities.length ? form.value.capabilities : ['chat'],
       runtimeKind: hasImageCapability.value ? form.value.runtimeKind || recommendedImageRuntime(currentProvider.value) : '',
       imageSettings: hasImageCapability.value ? { ...form.value.imageSettings } : {},
-      pricing: form.value.pricing,
+      pricing: form.value.pricing, media: form.value.media,
       reasoning: canReason.value ? form.value.reasoning || null : null,
       maxContextTokens: form.value.maxContextTokens || 0,
       status: form.value.status,
@@ -677,19 +715,6 @@ async function saveModel() {
     const saved = editorMode.value === 'create'
       ? await createModelInstance(payload)
       : await updateModelInstance(form.value.id, payload);
-    try {
-      if (isUserSelectableModel.value) {
-        await modelAccess.save(saved.id);
-      }
-    } catch (error) {
-      editorMode.value = 'edit';
-      form.value.id = saved.id;
-      form.value.apiKey = '';
-      form.value.apiKeyMasked = saved.apiKeyMasked;
-      await reload();
-      message.error(`${t('legacy.the_model_was_saved_but_its_access_policy_could')}：${readError(error, t('legacy.failed_to_save'))}`);
-      return;
-    }
     await reload();
     openEdit(saved);
     testResultText.value = t('legacy.configuration_saved_you_can_continue_testing');
@@ -720,6 +745,7 @@ function showFirstModelTrafficAllocationPrompt() {
 
 async function runTest(row: ModelInstanceItem) {
   openEdit(row);
+  if (row.capabilities.includes("video_generation")) return;
   window.setTimeout(() => {
     void runEditorTest();
   }, 100);
@@ -829,7 +855,7 @@ async function reload() {
       fetchModelProviders(),
       fetchModelInstances(),
       fetchModelGroups(),
-      fetchTrafficAllocationOverview().catch(() => null),
+      can('organizations/traffic') ? fetchTrafficAllocationOverview().catch(() => null) : null,
     ]);
     providers.value = providerRows;
     instances.value = instanceRows;
@@ -1256,6 +1282,16 @@ onMounted(reload);
 .test-result.failed {
   color: #b42318;
   background: #fff1f2;
+}
+
+.icon-only-btn :deep(svg) {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 </style>

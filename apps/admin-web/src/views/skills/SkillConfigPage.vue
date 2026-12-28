@@ -1,6 +1,7 @@
 <template src="./SkillConfigPageTemplate.html"></template>
 
 <script setup lang="ts">
+import { can } from '@/access/session'
 import { useSkillWritingStyle } from './useSkillWritingStyle';
 import { useSkillScriptPlugin, type WorkflowStep } from './useSkillScriptPlugin';
 

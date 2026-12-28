@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import {can} from '@/access/session'
 import { computed, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import { t } from '@/composables/i18n';
 import { createModelGroup, deleteModelGroup, updateModelGroup, type ModelGroupItem, type ModelGroupPayload, type ModelInstanceItem, type ModelProviderItem } from '@/api/models';
-import adminProductUiExtension from '@movo-admin-product-extension';
 import { providerLabel } from './providerLabels';
 import { modelApiErrorText } from './modelApiError';
 import ModelGroupMemberRow from './ModelGroupMemberRow.vue';
@@ -17,10 +17,7 @@ import TrashOutline from '@vicons/ionicons5/es/TrashOutline';
 const props = defineProps<{ show: boolean; group: ModelGroupItem | null; providers: ModelProviderItem[]; models: ModelInstanceItem[]; selectedModelId?: string }>();
 const emit = defineEmits<{ (event: 'update:show', value: boolean): void; (event: 'saved', group: ModelGroupItem): void; (event: 'deleted'): void; (event: 'member-changed'): void }>();
 const message = useMessage();
-const extension = adminProductUiExtension.modelGroupAccess;
 const saving = ref(false);
-const accessLoading = ref(false);
-const access = ref<unknown>(extension?.createValue());
 const form = ref<ModelGroupPayload>({ name: '', providerId: '', baseUrl: '', apiVersion: '', apiKey: '', status: 'active' });
 const providerOptions = computed(() => props.providers.filter((item) => item.status === 'active').map((item) => ({ label: providerLabel(item), value: item.id })));
 const provider = computed(() => props.providers.find((item) => item.id === form.value.providerId));
@@ -30,20 +27,13 @@ const draftId = ref(0);
 const showDraft = ref(false);
 const testModelId = ref('');
 
-watch(() => props.show, async (show) => {
+watch(() => props.show, (show) => {
   if (!show) return;
   showDraft.value = false;
   testModelId.value = props.selectedModelId || '';
   form.value = props.group
     ? { name: props.group.name, providerId: props.group.providerId, baseUrl: props.group.baseUrl, apiVersion: props.group.apiVersion, apiKey: '', status: props.group.status }
     : { name: '', providerId: props.providers[0]?.id || '', baseUrl: props.providers[0]?.defaultBaseUrl || '', apiVersion: '', apiKey: '', status: 'active' };
-  access.value = extension?.createValue();
-  if (props.group && extension) {
-    accessLoading.value = true;
-    try { access.value = await extension.load(props.group.id); }
-    catch (error) { message.error(modelApiErrorText(error)); }
-    finally { accessLoading.value = false; }
-  }
 });
 
 function selectProvider(id: string) {
@@ -52,8 +42,6 @@ function selectProvider(id: string) {
 }
 
 async function save() {
-  const warning = extension?.validate?.(access.value);
-  if (warning) { message.warning(t(warning)); return; }
   if (!form.value.name.trim() || !form.value.providerId || !form.value.baseUrl.trim() || (!props.group && !form.value.apiKey.trim())) {
     message.warning(t('modelGroup.required')); return;
   }
@@ -61,16 +49,12 @@ async function save() {
     message.warning(t('modelGroup.azureVersionRequired')); return;
   }
   saving.value = true;
-  let newlyCreated: ModelGroupItem | null = null;
   try {
     const payload = { ...form.value, name: form.value.name.trim(), baseUrl: form.value.baseUrl.trim(), apiKey: form.value.apiKey.trim() };
     const saved = props.group ? await updateModelGroup(props.group.id, payload) : await createModelGroup(payload);
-    if (!props.group) newlyCreated = saved;
-    if (extension) await extension.save(saved.id, access.value);
     emit('saved', saved);
     message.success(t('modelGroup.saved'));
   } catch (error) {
-    if (newlyCreated) await deleteModelGroup(newlyCreated.id).catch(() => undefined);
     message.error(modelApiErrorText(error));
   }
   finally { saving.value = false; }
@@ -111,15 +95,14 @@ function memberDeleted() {
               <n-form-item label="API Key"><n-input v-model:value="form.apiKey" type="password" show-password-on="click" :placeholder="group?.apiKeyMasked || t('modelGroup.keyPlaceholder')" /></n-form-item>
               <n-form-item :label="t('modelGroup.status')"><n-select v-model:value="form.status" :options="[{ label: t('modelGroup.active'), value: 'active' }, { label: t('modelGroup.disabled'), value: 'disabled' }]" /></n-form-item>
             </div>
-            <n-spin v-if="extension" :show="accessLoading"><component :is="extension.component" v-model="access" /></n-spin>
           </n-form>
           <div class="settings-actions">
-            <n-button v-if="group" type="error" tertiary :disabled="memberModels.length > 0" @click="remove"><template #icon><n-icon><TrashOutline /></n-icon></template>{{ t('modelGroup.delete') }}</n-button>
-            <n-button type="primary" :loading="saving" @click="save"><template #icon><n-icon><SaveOutline /></n-icon></template>{{ t('modelGroup.saveConnection') }}</n-button>
+            <n-button v-if="group && can('models','delete',group.id)" type="error" tertiary :disabled="memberModels.length > 0" @click="remove"><template #icon><n-icon><TrashOutline /></n-icon></template>{{ t('modelGroup.delete') }}</n-button>
+            <n-button v-if="!group || can('models','edit',group.id)" type="primary" :loading="saving" @click="save"><template #icon><n-icon><SaveOutline /></n-icon></template>{{ t('modelGroup.saveConnection') }}</n-button>
           </div>
         </section>
         <section class="members-section">
-          <div class="section-head"><div><h3 class="section-title"><n-icon size="20"><AlbumsOutline /></n-icon>{{ t('modelGroup.members') }}</h3><p>{{ t('modelGroup.membersHelp') }}</p></div><n-button type="primary" secondary :disabled="!group || showDraft" @click="draftId++; showDraft = true"><template #icon><n-icon><AddOutline /></n-icon></template>{{ t('modelGroup.addModel') }}</n-button></div>
+          <div class="section-head"><div><h3 class="section-title"><n-icon size="20"><AlbumsOutline /></n-icon>{{ t('modelGroup.members') }}</h3><p>{{ t('modelGroup.membersHelp') }}</p></div><n-button v-if="can('models','create',group?.id)" type="primary" secondary :disabled="!group || showDraft" @click="draftId++; showDraft = true"><template #icon><n-icon><AddOutline /></n-icon></template>{{ t('modelGroup.addModel') }}</n-button></div>
           <n-alert v-if="!group" type="info" :bordered="false">{{ t('modelGroup.saveFirst') }}</n-alert>
           <div v-else class="member-list">
             <ModelGroupMemberRow v-for="model in memberModels" :key="model.id" :group="group" :provider="savedProvider" :model="model" :expanded="selectedModelId === model.id" @saved="memberSaved" @deleted="memberDeleted" @select="testModelId = $event" />

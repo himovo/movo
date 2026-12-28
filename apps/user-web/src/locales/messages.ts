@@ -1,3 +1,4 @@
+import { skillTagMessages } from './skillTags'
 import { codeHistoryMessages } from './codeHistoryMessages'
 import { approvalPromptMessages } from './approvalPromptMessages'
 import { scriptAttemptMessages } from './scriptAttemptMessages'
@@ -109,6 +110,7 @@ export const messages = {
   ...reviewWorkflowMessages,
   ...skillWorkflowEditorMessages,
   ...workflowNodeUsageMessages,
+  ...skillTagMessages,
   ...imagePreviewMessages,
   // Existing execution / generic labels
   'phase.thinking': { zh: '思考中', en: 'Thinking' },

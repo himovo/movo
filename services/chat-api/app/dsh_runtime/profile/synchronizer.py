@@ -63,7 +63,7 @@ class ConversationProfileSynchronizer:
         try:
             desired = await compile_profile(model_instance_id or previous_model_id)
         except (UnavailableModel, PermissionError):
-            if model_instance_id or scope:
+            if model_instance_id or scope.get("selected_plugin_id"):
                 raise
             desired = await compile_profile(None)
         if desired.profile_version == previous_version:

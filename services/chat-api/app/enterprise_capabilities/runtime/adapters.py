@@ -319,6 +319,8 @@ def build_default_registry() -> CapabilityHandlerRegistry:
     registry.register("presentation.create@v1", presentation_create)
     registry.register("artifact.export@v1", artifact_export)
     registry.register("content.produce@v1", content_production)
+    from app.services.videos.jobs import generate_video
+    registry.register("video.generate@v1", generate_video)
     registry.register("image.generate@v1", generate_images)
     registry.register("document.transform@v1", document_transform)
     registry.register("document.fill_form@v1", document_fill)

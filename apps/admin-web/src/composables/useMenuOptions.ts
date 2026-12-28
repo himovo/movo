@@ -1,3 +1,4 @@
+import { allowed } from '@/access/session';
 import type { MenuOption } from 'naive-ui';
 import { NIcon } from 'naive-ui';
 import type { RouteRecordRaw } from 'vue-router';
@@ -54,13 +55,13 @@ function resolveActiveMenuPath(path: string): string {
 }
 
 function buildMenuState(): BuiltMenuState {
-  const canOperate = useAuthStore().profile?.groupCode === 'system_admin';
+  const canOperate = useAuthStore().profile?.isSystemOperator === true;
   const root = appRoutes.find((route) => route.path === '/');
   const children = (root?.children ?? []) as RouteRecordRaw[];
   const overrides = adminProductUiExtension.menuRouteOverrides ?? {};
 
   const visibleRoutes: ResolvedRouteEntry[] = children
-    .filter((route) => !route.meta?.hideInMenu && route.path && (!route.meta?.systemOperatorOnly || canOperate))
+    .filter((route) => !route.meta?.hideInMenu && allowed(route.path) && route.path && (!route.meta?.systemOperatorOnly || canOperate))
     .map((route, idx) => {
       const path = route.path as string;
       const ov = overrides[path];

@@ -11,6 +11,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
+from app.product.authorization import scoped
 from app.api.deps import get_current_admin_user
 from app.api.time_utils import utc_iso
 from app.api.tool_limits import validate_mcp_activation
@@ -210,7 +211,7 @@ class ToolDescriptionGeneratePayload(BaseModel):
 async def list_tools(current_user: dict = Depends(get_current_admin_user)) -> list[dict[str, Any]]:
     main_id = str(current_user.get("main_id") or "default")
     db = get_db()
-    cursor = db.external_tools.find(organization_tool_query(main_id)).sort("updated_at", -1)
+    cursor = db.external_tools.find(scoped(current_user, "tools", organization_tool_query(main_id))).sort("updated_at", -1)
     return [_serialize(doc) async for doc in cursor]
 
 
@@ -232,6 +233,7 @@ async def create_tool(payload: ToolPayload, current_user: dict = Depends(get_cur
         "created_at": now,
         "updated_at": now,
     }
+    doc["admin_owner_id"] = str(current_user.get("_id", ""))
     await db.external_tools.insert_one(doc)
     try:
         await notify_resource_created("tool", main_id, str(doc["_id"]))

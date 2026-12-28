@@ -10,6 +10,7 @@ interface FieldError {
 export function modelApiErrorText(error: unknown): string {
   if (!axios.isAxiosError(error)) return localizedServerText(String(error), t('legacy.request_failed'));
   const detail: unknown = error.response?.data?.detail;
+  if (detail === 'invalid_media_configuration') return t('media.invalid');
   if (typeof detail === 'string' && detail) return localizedServerText(detail, t('legacy.request_failed'));
   if (Array.isArray(detail)) {
     const messages = detail.map((item: FieldError) => {

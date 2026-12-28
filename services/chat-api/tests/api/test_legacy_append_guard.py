@@ -53,6 +53,7 @@ from app.dsh_runtime import chat_service as chat_service_module
 from app.dsh_runtime.application import dsh_runtime_application
 from app.dsh_runtime.bindings import KernelBindingRepository
 from app.dsh_runtime.chat_service import DshChatService
+from app.governance.topic_admission import TopicAdmissionService
 from app.dsh_runtime.conversation.participants_repository import SessionParticipantsRepository
 from app.dsh_runtime.conversation.repository import (
     ConversationRepository,
@@ -493,6 +494,7 @@ def admission_env(real_mongo_db, monkeypatch):
     }))
 
     chat = DshChatService(
+        topic_admission=TopicAdmissionService(harness.db),
         gateway=SimpleNamespace(),
         coordinator=RuntimeCoordinator(SimpleNamespace(), KernelBindingRepository(harness.db)),
         conversations=ConversationRepository(harness.db),
@@ -507,7 +509,7 @@ def admission_env(real_mongo_db, monkeypatch):
             self.release = asyncio.Event()
 
         async def __call__(self, *, binding, message_id, request_id, text,
-                           temporal_context, turn_context, live_stream):
+                           temporal_context, turn_context, image_owner_user_id, live_stream):
             await self.release.wait()
             await chat._finalizer.finalize(
                 binding=binding, message_id=message_id, status="completed"
@@ -707,8 +709,14 @@ def test_concurrent_turns_with_distinct_client_ids_claim_exactly_one(
     claims: list[str] = []
     real_claim = env.chat._bindings.claim_turn_authorized
 
+    # Race at the atomic claim, not at the earlier busy-session check.
+    both_ready = asyncio.Event()
+
     async def counting_claim(binding_id, **kwargs):
         claims.append(kwargs["message_id"])
+        if len(claims) == 2:
+            both_ready.set()
+        await asyncio.wait_for(both_ready.wait(), timeout=5)
         return await real_claim(binding_id, **kwargs)
 
     monkeypatch.setattr(env.chat._bindings, "claim_turn_authorized", counting_claim)

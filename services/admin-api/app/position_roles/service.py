@@ -55,7 +55,7 @@ class PositionRoleService:
     async def create_role(self, main_id: str, payload: dict[str, Any], actor: str) -> dict[str, Any]:
         doc = self._document(main_id, payload)
         await self._ensure_unique_name(main_id, doc["name"])
-        doc.update({"_id": uuid.uuid4().hex, "protected": False, "created_at": utcnow(), "updated_at": utcnow()})
+        doc.update({"_id": uuid.uuid4().hex, "admin_owner_id": payload.get("admin_owner_id", ""), "protected": False, "created_at": utcnow(), "updated_at": utcnow()})
         await self.db[POSITION_ROLE_COLLECTION].insert_one(doc)
         await self.repository.audit(main_id, actor, "create", "position_role", doc["_id"], serialize_role(doc))
         return serialize_role(doc)

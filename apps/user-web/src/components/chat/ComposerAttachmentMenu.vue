@@ -6,6 +6,7 @@ defineProps<{
   open: boolean
   running: boolean
   blocked?: boolean
+  videoLabel?: string
   allowKnowledge?: boolean
   knowledgeQaEnabled: boolean
   knowledgeLabel: string
@@ -14,6 +15,7 @@ const emit = defineEmits<{
   (e: 'toggle'): void
   (e: 'file'): void
   (e: 'folder'): void
+  (e: 'video'): void
   (e: 'knowledge'): void
 }>()
 const supportsFolder = typeof document !== 'undefined' && 'webkitdirectory' in document.createElement('input')
@@ -66,6 +68,10 @@ defineExpose({ root })
                 <span>{{ t('composer.uploadFolder') }}</span>
                 <span class="text-xs text-slate-500">{{ t('composer.folderHint') }}</span>
               </span>
+            </button>
+            <button v-if="videoLabel" class="flex w-full items-center gap-3 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50" @click="emit('video')">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4z"/></svg>
+              {{ videoLabel }}
             </button>
             <button
               v-if="allowKnowledge !== false"

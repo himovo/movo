@@ -552,3 +552,67 @@ staleTest('STALE unsafe fallback: an image presentation that keeps an unsafe src
     'an unsafe avatar_url never becomes an image source',
   )
 })
+
+test('continuing a session sends only current input, never historical deliveries', async () => {
+  const runtime = await loadRuntimeWithQuota()
+  runtime.reset()
+  const pane = runtime.startLocalSession()
+  pane.sessionId = 'existing'
+  pane.messages.push(
+    { role: 'user', content: 'old' },
+    { role: 'assistant', content: 'done', documents: [
+      { type: 'svg', filename: 'chart.svg', relative_path: 'chart.svg', url: 'private' },
+    ] },
+  )
+  const ref = { scope: 'personal', kind: 'document', source_id: 'source' } as const
+  let body: any
+  await withFetch(async (_, init) => {
+    body = JSON.parse(String(init?.body))
+    pane.liveAuth = null // Skip unrelated post-stream reconciliation in this transport test.
+    return jsonResponse(400, { detail: 'stop after capture' })
+  }, async () => {
+    await runtime.sendMessage(pane.key, {
+      text: 'continue', images: [], documents: [], knowledgeReferences: [ref],
+      knowledgeQaEnabled: false, authToken: 'token', userId: 'user', mainId: 'main',
+      locale: 'en', timezone: 'UTC',
+    })
+  })
+  assert.equal(body.output_spec.task_id, 'existing')
+  assert.deepEqual(body.messages, [{
+    role: 'user', content: 'continue', documents: [], images: [], knowledge_references: [ref],
+  }])
+  assert.equal(pane.messages[1].documents?.[0].filename, 'chart.svg')
+  runtime.reset()
+})
+
+test('a rejected Skill restores the draft once and shows a localized actionable notice', async () => {
+  const runtime = await loadRuntimeWithQuota()
+  const host = globalThis as { window?: unknown }
+  const previous = host.window
+  try {
+    for (const locale of ['zh', 'en'] as const) {
+      runtime.reset()
+      let dismiss: () => void
+      host.window = { setTimeout: (fn: () => void) => { dismiss = fn } }
+      const pane = runtime.startLocalSession()
+      const script = scriptedFetch([jsonResponse(400, { detail: { code: 'skill_no_steps', message: 'raw' } })])
+      let rejected = 0
+      await withFetch(script.impl, () => runtime.sendMessage(pane.key, {
+        text: 'continue', selectedSkillId: 'broken', images: [], documents: [], knowledgeQaEnabled: false,
+        authToken: 'token', userId: 'user', mainId: 'main', locale, timezone: 'UTC',
+        onRejected: () => { rejected++ },
+      }))
+      assert.equal(script.calls.length, 1)
+      assert.equal(rejected, 1)
+      assert.equal(pane.running, false)
+      assert.equal(pane.messages.length, 0)
+      assert.match(pane.busyNotice || '', locale === 'en' ? /executable steps/ : /\u6b65\u9aa4/)
+      dismiss!()
+      assert.equal(pane.busyNotice, null)
+    }
+  } finally {
+    if (previous === undefined) delete host.window
+    else host.window = previous
+    runtime.reset()
+  }
+})

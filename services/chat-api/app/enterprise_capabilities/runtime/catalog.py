@@ -99,6 +99,7 @@ class InternalCapabilityCatalog:
     """Product capability inventory. It contains no legacy agent or graph objects."""
 
     def __init__(self) -> None:
+        from app.services.videos.jobs import definition as video_definition
         artifact = _object({
             "object_path": {"type": "string"}, "url": {"type": "string"},
             "signed_url": {"type": "string"}, "filename": {"type": "string"},
@@ -324,6 +325,7 @@ class InternalCapabilityCatalog:
                 delivery_mode="authoritative_markdown",
                 consumes_execution_evidence=True,
             ),
+            _definition(**video_definition()),
             _definition(
                 capability_ref="image.generate@v1", tool_name="generate_images", domain="image",
                 display_name="生成图片",

@@ -22,6 +22,7 @@ class RuntimeProfilePublisher:
         conversation: bool = False,
         local_workspace: bool = False,
         selected_plugin_id: str = "",
+        required_skill_id: str = "",
         activate: bool = True,
     ) -> RuntimeProfileSnapshot:
         snapshot = await self._compiler.compile(
@@ -30,6 +31,7 @@ class RuntimeProfilePublisher:
             model_instance_id=model_instance_id,
             conversation=conversation,
             **({"local_workspace": True} if local_workspace else {}),
+            **({"required_skill_id": required_skill_id} if required_skill_id else {}),
             **({"selected_plugin_id": selected_plugin_id} if selected_plugin_id else {}),
         )
         from app.product.operations import validate_profile
@@ -46,6 +48,7 @@ class RuntimeProfilePublisher:
         conversation: bool = False,
         local_workspace: bool = False,
         selected_plugin_id: str = "",
+        required_skill_id: str = "",
     ) -> RuntimeProfileSnapshot:
         """Compile the desired immutable snapshot without producing an audit row."""
         snapshot = await self._compiler.compile(
@@ -54,6 +57,7 @@ class RuntimeProfilePublisher:
             model_instance_id=model_instance_id,
             conversation=conversation,
             **({"local_workspace": True} if local_workspace else {}),
+            **({"required_skill_id": required_skill_id} if required_skill_id else {}),
             **({"selected_plugin_id": selected_plugin_id} if selected_plugin_id else {}),
         )
         from app.product.operations import validate_profile

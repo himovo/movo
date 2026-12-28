@@ -1,0 +1,14 @@
+{
+  "en-US": {
+    "manage": "Manage access",
+    "viewer": "Viewer",
+    "admin": "Admin",
+    "conflict": "Access changed. Refresh and try again."
+  },
+  "zh-CN": {
+    "manage": "管理权限",
+    "viewer": "只读管理员",
+    "admin": "管理员",
+    "conflict": "权限配置已更新，请刷新后重试"
+  }
+}

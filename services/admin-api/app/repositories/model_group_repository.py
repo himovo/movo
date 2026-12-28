@@ -36,6 +36,7 @@ async def create_group(main_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     doc = {
         "main_id": main_id,
         "name": payload["name"],
+        "admin_owner_id": payload.get("admin_owner_id", ""),
         "provider_id": ObjectId(payload["provider_id"]),
         "base_url": payload["base_url"],
         "api_version": payload.get("api_version", ""),

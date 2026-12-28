@@ -134,7 +134,7 @@ import { useAuthStore } from '@/stores/auth'
 
 const message = useMessage()
 const status = ref<DeploymentStatus | null>(null)
-const canTransferImages = computed(() => useAuthStore().profile?.groupCode === 'system_admin')
+const canTransferImages = computed(() => useAuthStore().profile?.isSystemOperator === true)
 const imageInput = ref<HTMLInputElement | null>(null)
 const imageTransfer = ref(false)
 const selected = ref<DeploymentService | null>(null)

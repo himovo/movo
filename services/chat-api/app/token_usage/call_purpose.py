@@ -5,7 +5,7 @@ _KNOWN = frozenset("""
 skillhub_install knowledge_search knowledge_browse knowledge_read_document document_review_source
 document_annotate document_parse document_extract_resources pdf_retain_pages image_extract_facts
 web_collect external_search progressive_research compute_metrics table_generate presentation_create
-artifact_export content_production generate_images document_transform table_fill browser_task run_script
+artifact_export content_production generate_images generate_video document_transform table_fill browser_task run_script
 run_code cua apply_patch present bash pwsh read_file write_file
 """.split())
 

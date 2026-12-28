@@ -25,6 +25,7 @@ import ComposerSelections from './ComposerSelections.vue'
 import { useComposerAutofocus } from '../../composables/useComposerAutofocus'
 
 const props = defineProps<{
+  videoLabel?: string
   sessionId?: string
   running: boolean
   codeAttachments?: boolean
@@ -46,6 +47,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  (e: 'video'): void
   (e: 'send', payload: { text: string; images: File[]; documents: PendingDocument[]; knowledgeQaEnabled: boolean; knowledgeReferences?: KnowledgeReference[]; selectedSkillId?: string; modelId?: string; onReasoningSession?: (id: string) => void; reasoningLevel?: string; onRejected?: () => void }): void
   (e: 'stop'): void
   (e: 'select-model', modelId: string): void
@@ -91,6 +93,7 @@ const skillPickerRef = ref<InstanceType<typeof ComposerSkillPicker> | null>(null
 const isComposingText = ref(false)
 const {
   open: skillPickerOpen, loading: skillPickerLoading, loadingMore: skillPickerLoadingMore,
+  businessTags, tagId, setTag,
   scope: skillPickerScope, hasMore: skillPickerHasMore, items: skillPickerItems,
   view: skillPickerView, backToCommands: backToComposerCommands,
   activeIndex: activeSkillIndex, selectedSkill, close: closeSkillPicker,
@@ -204,6 +207,7 @@ function onGlobalPointerDown(event: Event) {
     skillPickerOpen.value &&
     pickerRoot &&
     !pickerRoot.contains(target) &&
+    !(target instanceof Element && target.closest('.skill-tag-options')) &&
     inputRoot &&
     !inputRoot.contains(target)
   ) {
@@ -416,7 +420,7 @@ watch(() => props.allowKnowledge, (allowed) => {
           ref="skillPickerRef"
           :items="skillPickerItems"
           :view="skillPickerView"
-          :scope="skillPickerScope"
+          :scope="skillPickerScope" :business-tags="businessTags" :tag-id="tagId" @tag="setTag"
           :loading="skillPickerView === 'skills' && skillPickerLoading"
           :loading-more="skillPickerLoadingMore"
           :has-more="skillPickerHasMore"
@@ -453,6 +457,8 @@ watch(() => props.allowKnowledge, (allowed) => {
         <ComposerAttachmentMenu
           ref="attachmentMenuRef"
           :open="attachmentMenuOpen"
+          :video-label="videoLabel"
+          @video="attachmentMenuOpen = false; emit('video')"
           :running="running"
           :blocked="blocked || importing"
           :allow-knowledge="allowKnowledge"

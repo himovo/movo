@@ -1,6 +1,8 @@
 <template src="./KnowledgeDocumentsPageTemplate.html"></template>
 
 <script setup lang="ts">
+import { can, accessLink } from '@/access/session'
+import { openManagement, wording } from '@/access/links'
 import { useKnowledgeListState } from './useKnowledgeListState';
 import { useKnowledgeUploadQueue } from './useKnowledgeUploadQueue';
 import { toTreeOptions, flattenDirectoryOptions, collectDirectoryIds, findDirectoryById, collectDirIds } from './knowledgeDirectoryHelpers';
@@ -264,7 +266,7 @@ const columns = computed<DataTableColumns<KnowledgeDocumentItem>>(() => [
           h(NButton, { size: 'small', tertiary: true, onClick: () => openDetail(row) }, {
             default: () => actionContent('preview', t('legacy.preview')),
           }),
-          h(NButton, { size: 'small', tertiary: true, type: 'error', onClick: () => confirmDelete(row) }, {
+          can('knowledge/documents','delete',row.id) && h(NButton, { size: 'small', tertiary: true, type: 'error', onClick: () => confirmDelete(row) }, {
             default: () => actionContent('delete', t('legacy.delete')),
           }),
         ],
@@ -782,9 +784,11 @@ function renderTreeLabel(info: { option: TreeOption & { rawName?: string; totalD
     { label: t('legacy.new_subdirectory'), key: 'create' },
     ...(!isRoot ? [{ label: t('legacy.edit_directory'), key: 'edit' }] : []),
     ...(ProductKnowledgeDirectoryPermissions ? [{ label: t('additional.permission_settings'), key: 'permissions' }] : []),
-  ];
+    ...(!isRoot && accessLink('directory',nodeId) ? [{ label: wording('manage'), key:'admin' }] : []),
+  ].filter(item => item.key==='admin' || can('directory',item.key==='permissions'?'grant':item.key,isRoot?undefined:nodeId));
   const handleMenu = (key: string) => {
     selectedDirKeys.value = [nodeId];
+    if (key === 'admin') openManagement('directory',nodeId);
     if (key === 'create') openCreateDir(nodeId);
     if (key === 'edit') openEditDir(nodeId);
     if (key === 'permissions') openDirectoryPermissions(nodeId, name);

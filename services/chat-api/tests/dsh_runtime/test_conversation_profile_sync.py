@@ -210,6 +210,11 @@ def test_model_change_cannot_silently_reuse_previous_session() -> None:
 
 
 def test_selected_new_skill_cannot_silently_use_old_profile() -> None:
+    class Profiles(_Profiles):
+        async def compile_model_profile(self, **scope):
+            assert scope.pop("required_skill_id") == "new-skill"
+            return await super().compile_model_profile(**scope)
+
     class FailingCoordinator(_Coordinator):
         async def rotate_binding(self, binding, *, profile_version, model_instance_id):
             raise FileNotFoundError("predecessor seed is unavailable")
@@ -217,7 +222,7 @@ def test_selected_new_skill_cannot_silently_use_old_profile() -> None:
     async def run() -> None:
         with pytest.raises(FileNotFoundError):
             await ConversationProfileSynchronizer(
-                _Profiles(_profile("rp-new")), FailingCoordinator(),
+                Profiles(_profile("rp-new")), FailingCoordinator(),
             ).synchronize(
                 _binding(), tenant_id="tenant-a", user_id="user-a",
                 selected_skill_id="new-skill",

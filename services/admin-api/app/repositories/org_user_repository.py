@@ -105,6 +105,14 @@ async def create_account_group(payload: dict) -> dict:
     return doc
 
 
+def _update_filter(identity, payload, fields):
+    query = {"_id": ObjectId(identity), "main_id": payload["main_id"]}
+    if "access_revision" in fields:
+        revision = fields["access_revision"] - 1
+        query["access_revision"] = revision if revision else {"$in": [None, 0]}
+    return query
+
+
 async def update_account_group(group_id: str, payload: dict) -> bool:
     db = get_db()
     result = await db[GROUP_COLLECTION].update_one(
@@ -140,7 +148,9 @@ async def count_accounts_by_group_code(group_code: str, main_id: str) -> int:
 
 async def list_accounts(main_id: str) -> list[dict]:
     db = get_db()
-    cursor = db[ACCOUNT_COLLECTION].find({"main_id": main_id}).sort("updated_at", -1)
+    cursor = db[ACCOUNT_COLLECTION].find({"main_id": main_id}).sort(
+        [("is_protected", -1), ("created_at", -1), ("updated_at", -1)]
+    )
     return await cursor.to_list(length=1000)
 
 
@@ -173,6 +183,7 @@ async def create_account(payload: dict) -> dict:
     now = utcnow()
     password_hash, password_salt = hash_password(payload.get("password") or "")
     doc = {
+        **payload.get("_product_fields", {}),
         "main_id": payload["main_id"],
         "username": payload["username"],
         "display_name": payload["display_name"],
@@ -195,10 +206,12 @@ async def create_account(payload: dict) -> dict:
 
 async def update_account(account_id: str, payload: dict) -> bool:
     db = get_db()
+    fields = payload.get("_product_fields", {})
     result = await db[ACCOUNT_COLLECTION].update_one(
-        {"_id": ObjectId(account_id), "main_id": payload["main_id"]},
+        _update_filter(account_id, payload, fields),
         {
             "$set": {
+                **fields,
                 "display_name": payload["display_name"],
                 "email": payload.get("email") or "",
                 "phone": payload.get("phone") or "",
@@ -329,6 +342,7 @@ async def ensure_bootstrap_account(
                 "org_name": org_name,
                 "status": "active",
                 "is_protected": True,
+                "is_system_operator": True,
                 "password_hash": password_hash,
                 "password_salt": password_salt,
                 "last_login_at": None,
@@ -344,6 +358,7 @@ async def ensure_bootstrap_account(
         "org_name": org_name,
         "status": "active",
         "is_protected": True,
+        "is_system_operator": True,
         "updated_at": now,
     }
     if not existing.get("password_hash") or not existing.get("password_salt"):

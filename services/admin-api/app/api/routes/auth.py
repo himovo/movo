@@ -49,6 +49,13 @@ class PasswordChangeRequest(BaseModel):
 
 
 router = APIRouter()
+
+
+@router.get("/permissions")
+async def permissions(user: dict = Depends(get_current_admin_user)):
+    from app.product.authorization import profile
+    return profile(user)
+
 LOGIN_CHALLENGE_COLLECTION = "admin_login_challenges"
 AVATAR_CONTENT_TYPES = {
     "image/jpeg": "jpg",
@@ -133,6 +140,7 @@ def _profile_from_user(user: dict[str, Any], main_id: str) -> dict[str, object]:
         "avatarUpdatedAt": utc_iso(user.get("avatar_updated_at")),
         "lastLoginAt": utc_iso(user.get("last_login_at")),
         "mainId": main_id,
+        "isSystemOperator": bool(user.get("is_protected") and user.get("is_system_operator")),
         "groupCode": user.get("group_code") or "",
     }
 

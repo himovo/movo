@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from app.product.authorization import scoped
 from app.api.deps import get_current_admin_user
 from app.core.db import get_db
 from app.position_roles.constants import AGENT_CAPABILITY_KEYS, MIGRATION_COLLECTION, POSITION_ROLE_COLLECTION, USER_OVERRIDE_COLLECTION, USER_ROLE_COLLECTION
@@ -67,12 +68,18 @@ def _actor(user: dict[str, Any]) -> str:
 
 @router.get("")
 async def list_roles(current_user: dict = Depends(get_current_admin_user)) -> list[dict[str, Any]]:
-    return await PositionRoleService().list_roles(_main_id(current_user))
+    rows = await PositionRoleService().list_roles(_main_id(current_user))
+    ids = current_user.get("_limits", {}).get("organizations/position-roles")
+    if ids is not None:
+        rows = [row for row in rows if row["id"] in ids]
+    if current_user.get("_role_options"):
+        return [{k: r[k] for k in ("id", "name", "status") if k in r} for r in rows]
+    return rows
 
 
 @router.post("", status_code=201)
 async def create_role(payload: PositionRolePayload, current_user: dict = Depends(get_current_admin_user)) -> dict[str, Any]:
-    return await PositionRoleService().create_role(_main_id(current_user), payload.model_dump(), _actor(current_user))
+    return await PositionRoleService().create_role(_main_id(current_user), {**payload.model_dump(), "admin_owner_id": str(current_user.get("_id", ""))}, _actor(current_user))
 
 
 @router.put("/{role_id}")
@@ -106,7 +113,7 @@ async def pending_assignments(current_user: dict = Depends(get_current_admin_use
     if assigned:
         from bson import ObjectId
         query["_id"] = {"$nin": [ObjectId(item) for item in assigned if ObjectId.is_valid(item)]}
-    rows = await db.end_users.find(query).sort("updated_at", -1).to_list(length=5000)
+    rows = await db.end_users.find(scoped(current_user, "users", query)).sort("updated_at", -1).to_list(length=5000)
     migration = await db[MIGRATION_COLLECTION].find_one({"main_id": main_id})
     return {
         "count": len(rows),

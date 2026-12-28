@@ -5,6 +5,7 @@ const capabilityMessageKeys: Record<string, string> = {
   vision: 'model.capability.vision',
   embedding: 'model.capability.embedding',
   rerank: 'model.capability.rerank',
+  video_generation: 'media.video',
   image_generation: 'model.capability.image_generation',
 };
 

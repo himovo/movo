@@ -20,6 +20,19 @@ USER_QUOTA_LOG_COLLECTION = "user_token_allocation_logs"
 VALID_PERIODS = {"monthly", "daily", "hourly"}
 DEFAULT_TIMEZONE = "Asia/Shanghai"
 
+_quota_adjuster = None
+_allocation_validator = None
+
+
+def register_quota_adjuster(fn) -> None:
+    global _quota_adjuster
+    _quota_adjuster = fn
+
+
+def register_allocation_validator(fn) -> None:
+    global _allocation_validator
+    _allocation_validator = fn
+
 
 class QuotaExceededError(ValueError):
     pass
@@ -181,7 +194,10 @@ async def get_quota_summary(main_id: str, user: dict[str, Any]) -> dict[str, Any
     org_used = await sum_usage(main_id, start_at=org_start, end_at=org_end)
     user_used = await sum_usage(main_id, user_id=user_id, start_at=user_start, end_at=user_end)
     extra = await sum_active_overrides(main_id, user_id)
-    return enterprise_summary(main_id, org, user, org_policy, user_policy, org_used, user_used, extra, user_end)
+    summary = enterprise_summary(main_id, org, user, org_policy, user_policy, org_used, user_used, extra, user_end)
+    if _quota_adjuster is not None:
+        summary = await _quota_adjuster(db, main_id, user_id, summary, org_policy, user_policy, org_start, org_end)
+    return summary
 
 
 def is_enterprise(user):

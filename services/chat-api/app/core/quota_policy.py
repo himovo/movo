@@ -21,6 +21,13 @@ USER_QUOTA_LOG_COLLECTION = "user_token_allocation_logs"
 VALID_PERIODS = {"monthly", "daily", "hourly"}
 DEFAULT_TIMEZONE = "Asia/Shanghai"
 
+_quota_adjuster = None
+
+
+def register_quota_adjuster(fn) -> None:
+    global _quota_adjuster
+    _quota_adjuster = fn
+
 
 class QuotaExceededError(ValueError):
     pass
@@ -207,7 +214,7 @@ async def get_quota_summary(main_id: str, user: dict[str, Any]) -> dict[str, Any
     extra = await sum_active_overrides(main_id, user_id)
     user_total = max(0, base_user_total + extra)
     remaining = max(0, min(user_total - user_used, org_total - org_used))
-    return {
+    summary = {
         **product_edition_fields(org),
         "mainId": main_id,
         "orgName": org.get("org_name") or user.get("org_name") or "组织空间",
@@ -223,6 +230,9 @@ async def get_quota_summary(main_id: str, user: dict[str, Any]) -> dict[str, Any
         "orgUsedPoints": org_used,
         "orgRemainingPoints": max(0, org_total - org_used),
     }
+    if _quota_adjuster is not None:
+        summary = await _quota_adjuster(db, main_id, user_id, summary, org_policy, user_policy, org_start, org_end)
+    return summary
 
 
 async def assert_quota_available(main_id: str, user: dict[str, Any]) -> dict[str, Any]:

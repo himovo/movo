@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VideoTest from './VideoTest.vue'
 import { computed, ref, watch } from 'vue';
 import axios from 'axios';
 import { t } from '@/composables/i18n';
@@ -84,11 +85,14 @@ async function run() {
     <template v-if="model">
       <div class="model-summary"><span>{{ t('legacy.model_id') }}</span><strong>{{ model.modelName }}</strong></div>
       <div class="model-summary"><span>{{ t('legacy.capabilities') }}</span><strong>{{ model.capabilities.join(' · ') }}</strong></div>
+      <VideoTest v-if="kind==='video'" :id="model.id" :key="model.id"/>
+      <template v-else>
       <n-input v-if="kind === 'chat' || kind === 'image'" v-model:value="prompt" type="textarea" :rows="4" :placeholder="t('modelGroup.testPrompt')" />
       <n-alert v-else type="info" :bordered="false">{{ kind === 'embedding' ? t('legacy.the_embedding_endpoint_will_be_called_and_its_vector') : t('legacy.the_rerank_endpoint_will_be_called_and_its_ranking') }}</n-alert>
       <n-button type="primary" block :loading="testing" @click="run"><template #icon><n-icon><PlayOutline /></n-icon></template>{{ t('modelGroup.runTest') }}</n-button>
       <div v-if="result" class="test-result" :class="resultType">{{ result }}</div>
       <img v-if="imageUrl" class="test-image" :src="imageUrl" :alt="t('additional.image_model_test_result')" />
+      </template>
     </template>
     <n-empty v-else :description="t('modelGroup.noTestModel')" />
   </aside>

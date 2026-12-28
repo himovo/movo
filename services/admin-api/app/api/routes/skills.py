@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field
 
+from app.product.authorization import scoped
 from app.api.deps import get_current_admin_user
 from app.api.error_locale import localize_detail
 from app.api.time_utils import utc_iso
@@ -250,7 +251,7 @@ class WritingStyleEnrichPayload(BaseModel):
 async def list_skills(current_user: dict = Depends(get_current_admin_user)) -> list[dict[str, Any]]:
     main_id = str(current_user.get("main_id") or "default")
     db = get_db()
-    cursor = db.skills.find({"main_id": main_id}).sort("updated_at", -1)
+    cursor = db.skills.find(scoped(current_user, "skills", {"main_id": main_id})).sort("updated_at", -1)
     rows = [doc async for doc in cursor]
     await attach_environment_status(rows, main_id)
     return [_serialize(doc) for doc in rows]
@@ -277,6 +278,7 @@ async def create_skill(payload: SkillPayload, current_user: dict = Depends(get_c
         "created_at": now,
         "updated_at": now,
     }
+    doc["admin_owner_id"] = str(current_user.get("_id", ""))
     await db.skills.insert_one(doc)
     if str(doc.get("type") or "") in {"writing_style", "workflow"}:
         await OrganizationSkillLifecycle().initialize(main_id=main_id, skill_id=doc["_id"], draft=doc)
@@ -443,6 +445,9 @@ async def install_skill_zip(
         raise HTTPException(status_code=413, detail={
             "code": "archive_too_large", "message": localize_detail("Skill ZIP 不能超过 100 MiB", 413, request.headers.get("accept-language")),
         })
+    if confirm_replace and "_limits" in current_user:
+        from app.product.authorization import deny
+        deny()
     result = install_organization_skill_zip(
         main_id=str(current_user.get("main_id") or "default"),
         filename=filename,
@@ -451,6 +456,9 @@ async def install_skill_zip(
     )
     skill_id = str(result.get("id") or "")
     if skill_id:
+        await get_db().skills.update_one(
+            {"main_id": current_user["main_id"], "_id": skill_id, "admin_owner_id": {"$exists": False}},
+            {"$set": {"admin_owner_id": str(current_user.get("_id", ""))}})
         await notify_resource_created(
             "skill", str(current_user.get("main_id") or "default"), skill_id,
         )

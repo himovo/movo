@@ -86,6 +86,7 @@ test('DesktopNativeRuntime creates workspace-free native sessions, binds sandbox
           gatewayUrl: 'http://127.0.0.1:8000/model',
           accessToken: 'tok-m',
           toolProfile: { accessToken: 'tok-t' },
+          skillProfile: { skills: [{ source_id: 'personal' }] },
         },
       },
     }),
@@ -136,7 +137,10 @@ test('DesktopNativeRuntime creates workspace-free native sessions, binds sandbox
     const stopReplay = runtime.subscribe('dsh-native-draft123', -1, (evt) => projectedEvents.push(evt))
     stopReplay()
     assert.equal(openedPanes.length, 0, 'replayed history must not open a browser pane')
-    await runtime.send('dsh-native-draft123', 'Open the page', 'ask')
+    await assert.rejects(runtime.send('dsh-native-draft123', 'Test', 'ask', 'missing'), /skill_unavailable/)
+    assert.equal(requests.some(r => r.path.endsWith('/send')), false)
+    await runtime.send('dsh-native-draft123', 'Open the page', 'ask', 'personal')
+    assert.equal(requests.find(r => r.path.endsWith('/send'))?.body.turnContext.selected_skill_id, 'personal')
     const stop = runtime.subscribe('dsh-native-draft123', 2, (evt) => projectedEvents.push(evt))
     stop()
 

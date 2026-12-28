@@ -15,6 +15,7 @@ from app.services.capability_engines import (
     collect_tools_and_mcp_metrics,
 )
 from app.services.community_operations import collect_community_operations
+from app.services.media_analytics import collect_media_usage, visible_media_usage
 from app.services.token_audit import visible_summary
 from app.services.usage_rollup_query import query_usage_window
 
@@ -40,7 +41,8 @@ async def _compute_capabilities(db: Any, main_id: str, days: int) -> dict[str, A
     since = usage["end"] - timedelta(days=safe_days)
     stages_map = {item["key"]: item for item in usage["usageBreakdown"]}
 
-    skills, tools, plugins, (knowledge, sandbox), (adoption, clients) = await asyncio.gather(
+    media, skills, tools, plugins, (knowledge, sandbox), (adoption, clients) = await asyncio.gather(
+        collect_media_usage(db, main_id, since, usage["end"]),
         collect_skills_metrics(db, main_id, usage["activity"]["skills"]),
         collect_tools_and_mcp_metrics(db, main_id, usage["activity"]["tools"]),
         collect_plugins_metrics(db, main_id, usage["activity"]["plugins"]),
@@ -65,6 +67,7 @@ async def _compute_capabilities(db: Any, main_id: str, days: int) -> dict[str, A
         "timeSeries": usage["timeSeries"],
         "usageBreakdown": usage["usageBreakdown"],
         "modalities": usage.get("modalities", []),
+        "mediaUsage": media,
         "models": usage["models"],
         "skills": skills,
         "tools": tools,
@@ -120,5 +123,6 @@ async def load_capability_analytics(
         **payload,
         "permissions": {"cost": show_cost},
         "summary": visible_summary(dict(payload["summary"]), {"cost": show_cost}),
+        "mediaUsage": visible_media_usage(payload.get("mediaUsage", []), show_cost),
         "models": _strip_model_costs(list(payload["models"]), show_cost),
     }

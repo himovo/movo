@@ -51,6 +51,7 @@ export function fetchReasoningPresets() {
 }
 
 export interface ModelInstanceItem {
+  media?: import('@/components/models/media').Media;
   id: string;
   groupId: string;
   mainId: string;
@@ -80,6 +81,7 @@ export interface ModelInstanceItem {
 }
 
 export interface ModelInstancePayload {
+  media?: import('@/components/models/media').Media;
   providerId: string;
   groupId?: string;
   orgId: string;

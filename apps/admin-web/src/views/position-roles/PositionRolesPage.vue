@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {manageLink} from '@/access/links'
+import {can} from '@/access/session'
 import { t } from '@/composables/i18n';
 import { computed, h, onMounted, ref } from 'vue';
 import { NSpace, NTag, useDialog, useMessage, type DataTableColumns } from 'naive-ui';
@@ -21,7 +23,7 @@ const editing = ref<PositionRole | null>(null);
 
 const emptyDraft = (): PositionRoleDraft => ({
   name: '', description: '', status: 'active',
-  capabilities: { content_generation: true, image_generation: false, code_generation: false, browser_automation: false, internal_knowledge: true },
+  capabilities: { content_generation: true, video_generation: false, image_generation: false, code_generation: false, browser_automation: false, internal_knowledge: true },
 });
 const draft = ref<PositionRoleDraft>(emptyDraft());
 
@@ -74,18 +76,19 @@ async function applyRoleStatus(role: PositionRole, enabled: boolean) {
   catch (error: any) { message.error(error?.response?.data?.detail || t('legacy.failed_to_update_status')); }
 }
 
-const labels: Record<string, string> = { content_generation: t('legacy.content'), image_generation: t('legacy.image'), code_generation: t('legacy.code_33246dd'), browser_automation: t('legacy.browser'), internal_knowledge: t('legacy.knowledge') };
+const labels: Record<string, string> = { content_generation: t('legacy.content'), video_generation: t('media.video'), image_generation: t('legacy.image'), code_generation: t('legacy.code_33246dd'), browser_automation: t('legacy.browser'), internal_knowledge: t('legacy.knowledge') };
 const columns: DataTableColumns<PositionRole> = [
   { title: t('legacy.position_role'), key: 'name', render: row => h('div', { class: 'role-name' }, [h('strong', row.name), row.protected ? h(NTag, { size: 'small', type: 'info', bordered: false }, { default: () => t('legacy.system_protected') }) : null, h('small', row.description || t('legacy.no_description_6dd28f4'))]) },
   { title: t('legacy.enabled_capabilities'), key: 'capabilities', render: row => h(NSpace, { size: 6 }, { default: () => Object.entries(row.capabilities).filter(([, enabled]) => enabled).map(([key]) => h(NTag, { size: 'small', bordered: false }, { default: () => labels[key] })) }) },
   { title: t('legacy.employees_9834f85'), key: 'memberCount', width: 80 },
   { title: t('legacy.status'), key: 'status', width: 100, render: row => h(NTag, { type: row.status === 'active' ? 'success' : 'default', bordered: false }, { default: () => row.status === 'active' ? t('legacy.active') : t('legacy.disabled') }) },
-  { title: t('legacy.actions'), key: "actions", width: adminProduct.positionRoleAction ? 390 : 300, render: row => h('div', { class: 'action-row' }, [
-    h('button', { class: 'action-link', disabled: row.protected, onClick: () => openEdit(row) }, t('legacy.edit')),
+  { title: t('legacy.actions'), key: "actions", width: adminProduct.positionRoleAction ? 465 : 300, render: row => h('div', { class: 'action-row' }, [
+    can('organizations/position-roles','edit',row.id) && h('button', { class: 'action-link', disabled: row.protected, onClick: () => openEdit(row) }, t('legacy.edit')),
+    manageLink('organizations/position-roles',row.id),
     adminProduct.positionRoleAction ? h(adminProduct.positionRoleAction, { key: row.id, role: row }) : null,
-    h('button', { class: 'action-link', onClick: () => copyRole(row) }, t('legacy.copy')),
-    h('button', { class: row.status === 'active' ? 'action-link danger' : 'action-link', disabled: row.protected, onClick: () => toggle(row, row.status !== 'active') }, row.status === 'active' ? t('legacy.disabled') : t('legacy.active')),
-    h('button', { class: 'action-link danger', disabled: row.protected, onClick: () => removeRole(row) }, t('legacy.delete')),
+    can('organizations/position-roles','edit',row.id) && h('button', { class: 'action-link', onClick: () => copyRole(row) }, t('legacy.copy')),
+    can('organizations/position-roles','edit',row.id) && h('button', { class: row.status === 'active' ? 'action-link danger' : 'action-link', disabled: row.protected, onClick: () => toggle(row, row.status !== 'active') }, row.status === 'active' ? t('legacy.disabled') : t('legacy.active')),
+    can('organizations/position-roles','delete',row.id) && h('button', { class: 'action-link danger', disabled: row.protected, onClick: () => removeRole(row) }, t('legacy.delete')),
   ]) },
 ];
 
@@ -96,7 +99,7 @@ onMounted(load);
   <div class="page-stack position-role-page">
     <n-card class="position-role-card" :bordered="false" size="large">
       <div class="position-role-content">
-        <div class="page-head"><PageIntro :title="t('legacy.position_roles')" :description="t('legacy.configure_visible_and_executable_agent_capabilities_by_employee_responsibili')" /><n-button type="primary" @click="openCreate">{{ t('legacy.create_position_role') }}</n-button></div>
+        <div class="page-head"><PageIntro :title="t('legacy.position_roles')" :description="t('legacy.configure_visible_and_executable_agent_capabilities_by_employee_responsibili')" /><n-button v-if="can('organizations/position-roles','create')" type="primary" @click="openCreate">{{ t('legacy.create_position_role') }}</n-button></div>
         <div class="role-table-card"><n-data-table flex-height :columns="columns" :data="roles" :loading="loading" :bordered="false" /></div>
       </div>
     </n-card>
@@ -113,15 +116,4 @@ onMounted(load);
   </div>
 </template>
 
-<style scoped>
-.position-role-page { height: calc(100vh - 98px); min-height: 0; }
-.position-role-card { flex: 1; min-height: 0; min-width: 0; border-radius: 8px; }
-.position-role-card :deep(.n-card__content) { min-height: 0; display: flex; }
-.position-role-content { flex: 1; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 16px; min-width: 0; }
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
-.role-table-card { display: flex; overflow: hidden; border: 1px solid #edf0f5; border-radius: 10px; }
-.role-name { display: grid; grid-template-columns: max-content max-content; align-items: center; gap: 4px 8px; }
-.role-name small { grid-column: 1 / -1; color: #667085; font-weight: 400; }
-.drawer-footer { min-width: 670px; display: flex; align-items: center; justify-content: space-between; color: #667085; }
-@media (max-width: 860px) { .page-head { align-items: flex-start; flex-direction: column; } }
-</style>
+<style scoped src="../../components/role-page.css"></style>

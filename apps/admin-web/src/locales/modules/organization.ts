@@ -2,6 +2,8 @@ import type { LabelMap } from '../messages';
 
 /** Organization-management confirmations and capability editor labels. */
 export const organizationMessages: Record<string, LabelMap> = {
+  'deptQuota.tabMembers': { 'zh-CN': '\u6210\u5458\u6d41\u91cf\u5206\u914d', 'en-US': 'Member Quotas' },
+  'deptQuota.tabDepartments': { 'zh-CN': '\u90e8\u95e8\u6d41\u91cf\u914d\u989d', 'en-US': 'Department Quotas' },
   'legacy.delete_position_role': { 'zh-CN': '删除用户岗位角色', 'en-US': 'Delete Position Role' },
   'legacy.delete_the_position_role': { 'zh-CN': '确认删除用户岗位角色“{name}”吗？', 'en-US': 'Delete the position role “{name}”?' },
   'legacy.disable_anyway': { 'zh-CN': '仍然停用', 'en-US': 'Disable anyway' },

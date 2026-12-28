@@ -15,4 +15,4 @@ async def selected_plugin_scope(tenant_id, user_id, skill_id=None, command_id=No
             tenant_id=tenant_id, user_id=user_id, selected_id=skill_id,
         )
         return {"selected_plugin_id": plugin["installation_id"]}
-    return {}
+    return {"required_skill_id": skill_id} if skill_id else {}

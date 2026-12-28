@@ -15,6 +15,7 @@ from pymongo.errors import DuplicateKeyError
 from starlette.responses import StreamingResponse
 from starlette.requests import Request
 
+from app.product.authorization import visible
 from app.api.deps import get_current_admin_user
 from app.api.error_locale import localize_detail
 from app.api.time_utils import utc_iso
@@ -47,7 +48,11 @@ from app.api.routes import model_groups
 from app.repositories.model_group_repository import find_group, list_groups
 from app.product.extensions import get_admin_product_extension
 
+from app.services.media_configuration import media_settings
+from .media_models import router as media_router
+
 router = APIRouter()
+router.include_router(media_router)
 router.include_router(model_knowledge_tests.router)
 router.include_router(model_groups.router)
 
@@ -113,6 +118,7 @@ def _format_instance(doc: dict[str, Any], provider_map: dict[str, dict[str, Any]
         "apiKeyMasked": group.get("api_key_masked") or doc.get("api_key_masked", ""),
         "apiSecretMasked": doc.get("api_secret_masked", ""),
         "capabilities": capabilities,
+        "media": doc.get("media") or {},
         "runtimeKind": runtime_kind,
         "imageSettings": serialize_image_settings(image_settings),
         "reasoning": ({**{key: doc["reasoning"][key] for key in ("preset", "level", "rows") if key in doc["reasoning"]},
@@ -144,6 +150,7 @@ class ModelInstancePayload(BaseModel):
     apiSecret: str = Field(default="", max_length=600)
     capabilities: list[str] = Field(default_factory=lambda: ["chat"])
     runtimeKind: str = Field(default="", max_length=40)
+    media: dict[str, Any] = Field(default_factory=dict)
     imageSettings: dict[str, Any] = Field(default_factory=dict)
     reasoning: ReasoningChoice | None = None
     maxContextTokens: int = Field(default=0, ge=0, le=5000000)
@@ -182,7 +189,7 @@ async def get_model_instances(current_user: dict = Depends(get_current_admin_use
     main_id = str(current_user.get("main_id", "default"))
     providers = await list_providers()
     provider_map = {str(item["_id"]): item for item in providers}
-    instances = await list_instances(main_id)
+    instances = visible(current_user, "instances", await list_instances(main_id))
     group_map = {str(group["_id"]): group for group in await list_groups(main_id)}
     return [_format_instance(item, provider_map, group_map) for item in instances]
 
@@ -195,7 +202,7 @@ async def get_available_chat_models(
     main_id = str(current_user.get("main_id") or main_id or "default")
     providers = await list_providers()
     provider_map = {str(item["_id"]): item for item in providers}
-    instances = await list_instances(str(main_id or "default"))
+    instances = visible(current_user, "instances", await list_instances(str(main_id or "default")))
     group_map = {str(group["_id"]): group for group in await list_groups(main_id)}
     result: list[dict[str, object]] = []
     for item in instances:
@@ -256,6 +263,7 @@ async def post_model_instance(
         instance_id = await create_instance(
             {
                 **payload.model_dump(),
+                "admin_owner_id": str(current_user.get("_id", "")),
                 "provider_id": payload.providerId,
                 "group_id": payload.groupId,
                 "org_id": payload.orgId,
@@ -266,6 +274,7 @@ async def post_model_instance(
                 "api_key": "" if group else payload.apiKey,
                 "api_secret": payload.apiSecret,
                 "capabilities": capabilities,
+                "media": media_settings(payload.media, capabilities),
                 "runtime_kind": runtime_kind,
                 "settings": image_settings if runtime_kind else None,
                 "max_context_tokens": payload.maxContextTokens,
@@ -328,6 +337,8 @@ async def put_model_instance(
         raw=payload.imageSettings,
     )
 
+    if "media" not in payload.model_fields_set:
+        payload.media = existing.get("media") or {}
     try:
         ok = await update_instance(
             instance_id,
@@ -343,6 +354,7 @@ async def put_model_instance(
                 "api_key": "" if group else payload.apiKey,
                 "api_secret": payload.apiSecret,
                 "capabilities": capabilities,
+                "media": media_settings(payload.media, capabilities),
                 "runtime_kind": runtime_kind,
                 "settings": image_settings if runtime_kind else None,
                 "max_context_tokens": payload.maxContextTokens,

@@ -23,7 +23,7 @@ _TRUSTED_CAPABILITIES = frozenset({
     "content.produce@v1", "data.compute_metrics@v1", "document.annotate@v1",
     "document.extract_resources@v1", "document.fill_form@v1", "document.parse@v1",
     "document.pdf_retain_pages@v1", "document.review_source@v1",
-    "document.transform@v1", "image.generate@v1", "knowledge.read_document@v1",
+    "document.transform@v1", "image.generate@v1", "video.generate@v1", "knowledge.read_document@v1",
     "knowledge.search@v1", "presentation.create@v1", "research.collect_url@v1",
     "research.progressive@v1", "research.search_web@v1",
     "skills.install_skillhub@v1", "vision.extract_facts@v1",

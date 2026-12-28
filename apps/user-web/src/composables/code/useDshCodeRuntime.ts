@@ -1,3 +1,4 @@
+import { desktopSkillError } from '../../locales/skillSelectionErrors'
 import { relativePath } from '../../components/chat/attachments/files'
 import { withCodeHistoryReference } from './historyContinuation'
 import { computed, onBeforeUnmount, reactive } from 'vue'
@@ -286,8 +287,11 @@ export function useDshCodeRuntime(chat: ChatRuntimeBoundary) {
       await refreshApprovals(state)
       return true
     } catch (error) {
-      state.error = codeRuntimeErrorMessage(error, getLocale())
-      turns.get(state.session?.kernel_session_id || '')?.finish()
+      const skillError = desktopSkillError(error, getLocale())
+      state.error = skillError || codeRuntimeErrorMessage(error, getLocale())
+      const pending = turns.get(state.session?.kernel_session_id || '')
+      if (skillError) pending?.discardPending()
+      else pending?.finish()
       turns.delete(state.session?.kernel_session_id || '')
       state.busy = false
       state.approvals = []

@@ -6,11 +6,11 @@
           <div class="panel-head">
             <span class="panel-title">{{ t('legacy.org_structure') }}</span>
             <n-space :size="6">
-              <n-button size="tiny" @click="departmentImportVisible = true">
+              <n-button v-if="canDepartment('create')" size="tiny" @click="departmentImportVisible = true">
                 <template #icon><n-icon><ImportOutlined /></n-icon></template>
                 {{ t('departmentImport.open') }}
               </n-button>
-              <n-button size="tiny" @click="() => openCreateDept()">
+              <n-button v-if="canDepartment('create',selectedDeptId)" size="tiny" @click="() => openCreateDept()">
                 <template #icon>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M5 12h14" />
@@ -19,7 +19,7 @@
                 </template>
                 {{ t('legacy.add') }}
               </n-button>
-              <n-button size="tiny" :disabled="!selectedDeptId" @click="() => openEditDept(selectedDeptId)">
+              <n-button v-if="canDepartment('edit',selectedDeptId)" size="tiny" :disabled="!selectedDeptId" @click="() => openEditDept(selectedDeptId)">
                 <template #icon>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M12 20h9" />
@@ -45,7 +45,7 @@
             />
           </div>
           <n-space :size="8">
-            <n-button size="small" :disabled="!selectedDeptId" @click="openMoveDept">
+            <n-button v-if="canDepartment('edit',selectedDeptId)" size="small" :disabled="!selectedDeptId" @click="openMoveDept">
               <template #icon>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="m5 9-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20" />
@@ -53,7 +53,7 @@
               </template>
               {{ t('legacy.move') }}
             </n-button>
-            <n-button size="small" type="error" ghost :disabled="!selectedDeptId" @click="deleteSelectedDept">
+            <n-button v-if="canDepartment('delete',selectedDeptId)" size="small" type="error" ghost :disabled="!selectedDeptId" @click="deleteSelectedDept">
               <template #icon>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="12" r="10" />
@@ -78,10 +78,10 @@
               </n-space>
             </div>
             <n-space :size="10">
-              <n-button :disabled="!selectedUserIds.length" @click="bulkRoleDialogVisible = true">
+              <n-button v-if="can('organizations/position-roles','grant')" :disabled="!selectedUserIds.length" @click="bulkRoleDialogVisible = true">
                 {{ t('legacy.bulk_assign_position_roles') }}<template v-if="selectedUserIds.length">（{{ selectedUserIds.length }}）</template>
               </n-button>
-              <n-button @click="fieldManagerVisible = true">
+              <n-button v-if="can('organizations/users','edit')" @click="fieldManagerVisible = true">
                 <template #icon>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" /><line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" /><line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" /><line x1="2" y1="14" x2="6" y2="14" /><line x1="10" y1="8" x2="14" y2="8" /><line x1="18" y1="16" x2="22" y2="16" />
@@ -89,7 +89,7 @@
                 </template>
                 {{ t('legacy.user_custom_fields') }}
               </n-button>
-              <n-button @click="openInviteUser">
+              <n-button v-if="can('organizations/users','invite')" @click="openInviteUser">
                 <template #icon>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
@@ -97,8 +97,8 @@
                 </template>
                 {{ t('legacy.invite_user') }}
               </n-button>
-              <n-button @click="inviteHistoryVisible = true"><template #icon><n-icon><TimeOutline /></n-icon></template>{{ t('inviteHistory.title') }}</n-button>
-              <n-button type="primary" @click="openCreateUser">
+              <n-button v-if="can('organizations/users','invite')" @click="inviteHistoryVisible = true"><template #icon><n-icon><TimeOutline /></n-icon></template>{{ t('inviteHistory.title') }}</n-button>
+              <n-button v-if="can('organizations/users','create')" type="primary" @click="openCreateUser">
                 <template #icon>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><line x1="19" y1="8" x2="19" y2="14" /><line x1="22" y1="11" x2="16" y2="11" />
@@ -147,7 +147,7 @@
         <n-select v-model:value="deptForm.status" :options="statusOptions" />
       </n-form-item>
       <n-form-item v-if="deptEditorMode === 'create'" :label="t('legacy.parent_department')">
-        <n-select v-model:value="deptForm.parentId" :options="departmentOptionsWithRoot" clearable :placeholder="t('legacy.root_department')" />
+        <DepartmentField v-model:value="deptForm.parentId" :options="departmentOptionsWithRoot" clearable :placeholder="t('legacy.root_department')" />
       </n-form-item>
       <n-form-item :label="t('directory.departmentLeaders')">
         <n-select
@@ -174,7 +174,7 @@
   <n-modal v-model:show="deptMoveVisible" preset="card" :title="t('legacy.move_department')" style="width: 520px">
     <n-form :model="moveForm" label-placement="left" label-width="90">
       <n-form-item :label="t('legacy.target_parent')">
-        <n-select v-model:value="moveForm.parentId" :options="moveDepartmentOptions" clearable :placeholder="t('legacy.root_department')" />
+        <DepartmentField v-model:value="moveForm.parentId" :options="moveDepartmentOptions" clearable :placeholder="t('legacy.root_department')" />
       </n-form-item>
     </n-form>
     <template #footer>
@@ -210,7 +210,7 @@
         </n-grid-item>
         <n-grid-item>
           <n-form-item :label="t('legacy.primary_department')" required>
-            <n-select v-model:value="userForm.primaryDepartmentId" :options="departmentOptions" />
+            <DepartmentField v-model:value="userForm.primaryDepartmentId" :options="departmentOptions" />
           </n-form-item>
         </n-grid-item>
         <n-grid-item>
@@ -228,7 +228,7 @@
         </n-grid-item>
         <n-grid-item :span="2">
           <n-form-item :label="t('legacy.belongs_to_departments')">
-            <n-select
+            <DepartmentField
               v-model:value="userForm.departmentIds"
               multiple
               max-tag-count="responsive"
@@ -342,7 +342,7 @@
       <n-grid :cols="2" :x-gap="12">
         <n-grid-item>
           <n-form-item :label="t('legacy.default_dept')" :required="inviteDepartmentRequired">
-            <n-select v-model:value="inviteForm.defaultDepartmentId" :options="inviteDepartmentOptions" :clearable="!inviteDepartmentRequired" :placeholder="inviteDepartmentRequired ? t('invite.select_department') : t('legacy.default_to_root')" />
+            <DepartmentField v-model:value="inviteForm.defaultDepartmentId" :options="inviteDepartmentOptions" :clearable="!inviteDepartmentRequired" :placeholder="inviteDepartmentRequired ? t('invite.select_department') : t('legacy.default_to_root')" />
           </n-form-item>
         </n-grid-item>
         <n-grid-item>
@@ -428,6 +428,8 @@
 </template>
 
 <script setup lang="ts">
+import DepartmentField from '@/components/directory/DepartmentField.vue'
+import { can, canDepartment } from '@/access/session'
 import ReportSkeleton from '../../components/ReportSkeleton.vue';
 import type { DataTableColumns, SelectOption, TreeOption } from 'naive-ui';
 import { NIcon, NTag, useDialog, useMessage } from 'naive-ui';
@@ -510,6 +512,7 @@ const inviteRoleNames = computed(() => Object.fromEntries(positionRoles.value.ma
 const roleOptions = computed<SelectOption[]>(() => positionRoles.value.filter(role => role.status === 'active').map(role => ({ label: role.name, value: role.id })));
 const capabilityNames: Record<string, string> = {
   content_generation: 'legacy.content_generation',
+  video_generation: 'media.video',
   image_generation: 'legacy.image_generation',
   code_generation: 'legacy.code_generation',
   browser_automation: 'legacy.browser_automation',
@@ -601,7 +604,7 @@ function renderTreeLabel(info: { option: TreeOption & { rawName?: string; source
   return h('div', { class: 'dept-node-label', title: leaders ? `${name} (${t('directory.departmentLeaders')}: ${leaders})` : name }, [
     h('span', { class: 'dept-node-title' }, suffix ? `${name} (${count}) · ${suffix}` : `${name} (${count})`),
     h('span', { class: 'dept-node-actions' }, [
-      h(
+      canDepartment('create',nodeId) && h(
         'button',
         {
           class: 'dept-node-action',
@@ -615,7 +618,7 @@ function renderTreeLabel(info: { option: TreeOption & { rawName?: string; source
         },
         '+',
       ),
-      h(
+      canDepartment('edit',nodeId) && h(
         'button',
         {
           class: 'dept-node-action',
@@ -710,7 +713,7 @@ const columns = computed<DataTableColumns<DirectoryUserItem>>(() => {
           'div',
           { class: 'role-tags' },
           unique.map((item) =>
-            h(
+            can('organizations/users','edit',row.id) && h(
               NTag,
               {
                 size: 'small',
@@ -751,7 +754,7 @@ const columns = computed<DataTableColumns<DirectoryUserItem>>(() => {
       fixed: 'right',
       render: (row) =>
         h('div', { class: 'action-row' }, [
-          h(
+          can('organizations/users','edit',row.id) && h(
             'button',
             {
               class: 'action-link',
@@ -767,7 +770,7 @@ const columns = computed<DataTableColumns<DirectoryUserItem>>(() => {
             },
             t('connectors.identities.manage'),
           ),
-          row.status === 'active'
+          !can('organizations/users','edit',row.id) ? null : row.status === 'active'
             ? h(
                 'button',
                 {
@@ -784,7 +787,7 @@ const columns = computed<DataTableColumns<DirectoryUserItem>>(() => {
                 },
                 t('legacy.active'),
               ),
-          h(
+          can('organizations/users','delete',row.id) && h(
             'button',
             {
               class: 'action-link danger',
@@ -1611,9 +1614,9 @@ async function loadDepartments() {
     expandedDeptKeys.value = Array.from(merged);
   }
   if (!selectedDeptKeys.value.length) {
-    selectedDeptKeys.value = [firstDepartmentId(departments.value)];
+    selectedDeptKeys.value = [];
   } else if (selectedDeptKeys.value[0] && !findDepartmentById(departments.value, selectedDeptKeys.value[0])) {
-    selectedDeptKeys.value = [firstDepartmentId(departments.value)];
+    selectedDeptKeys.value = [];
   }
 }
 

@@ -78,7 +78,7 @@ class AccountCreatePayload(BaseModel):
     displayName: str = Field(min_length=1, max_length=64)
     email: str = Field(default="", max_length=120)
     phone: str = Field(default="", max_length=32)
-    groupCode: str = Field(min_length=2, max_length=64)
+    groupCode: str = Field(min_length=1, max_length=64)
     roleName: str = Field(min_length=1, max_length=64)
     status: str = Field(default="active", pattern=r"^(active|disabled)$")
     initialPassword: str = Field(min_length=10, max_length=128)
@@ -88,7 +88,7 @@ class AccountUpdatePayload(BaseModel):
     displayName: str = Field(min_length=1, max_length=64)
     email: str = Field(default="", max_length=120)
     phone: str = Field(default="", max_length=32)
-    groupCode: str = Field(min_length=2, max_length=64)
+    groupCode: str = Field(min_length=1, max_length=64)
     roleName: str = Field(min_length=1, max_length=64)
     status: str = Field(default="active", pattern=r"^(active|disabled)$")
 
@@ -171,6 +171,8 @@ async def post_account(
     current_user: dict = Depends(get_current_admin_user),
 ) -> dict[str, object]:
     main_id = str(current_user.get("main_id", "default"))
+    if payload.groupCode == "system_admin":
+        raise HTTPException(403, "reserved_group")
     group = await find_group_by_code(payload.groupCode, main_id)
     if group is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="账号组不存在")
@@ -178,6 +180,7 @@ async def post_account(
     if exists is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="登录账号已存在")
     account_payload = {
+        "_product_fields": current_user.get("_product_fields", {}),
         "username": payload.username,
         "display_name": payload.displayName,
         "email": payload.email,
@@ -203,10 +206,16 @@ async def put_account(
     current_user: dict = Depends(get_current_admin_user),
 ) -> dict[str, object]:
     main_id = str(current_user.get("main_id", "default"))
+    if payload.groupCode == "system_admin":
+        raise HTTPException(403, "reserved_group")
     group = await find_group_by_code(payload.groupCode, main_id)
     if group is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="账号组不存在")
+    account = await find_account_by_id(account_id, main_id)
+    if account and account.get("is_protected"):
+        raise HTTPException(403, "protected_account")
     account_payload = {
+        "_product_fields": current_user.get("_product_fields", {}),
         "display_name": payload.displayName,
         "email": payload.email,
         "phone": payload.phone,
@@ -219,6 +228,8 @@ async def put_account(
         ok = await update_account(account_id, account_payload)
     except InvalidId as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="账号ID无效") from exc
+    if not ok and current_user.get("_product_fields"):
+        raise HTTPException(409, "admin_policy_changed")
     if not ok:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="账号不存在")
     updated = await find_account_by_id(account_id, main_id)

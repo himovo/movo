@@ -1,6 +1,7 @@
 AGENT_CAPABILITY_KEYS = (
     "content_generation",
     "image_generation",
+    "video_generation",
     "code_generation",
     "browser_automation",
     "internal_knowledge",

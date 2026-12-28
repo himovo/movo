@@ -3,6 +3,9 @@
     <button type="button" role="tab" :aria-selected="modelValue === 'mine'" :class="{ active: modelValue === 'mine' }" @click="emit('update:modelValue', 'mine')">
       {{ t('skills.share.my_skills_tab') }}
     </button>
+    <button type="button" role="tab" :aria-selected="modelValue === 'organization'" :class="{ active: modelValue === 'organization' }" @click="emit('update:modelValue', 'organization')">
+      {{ t('skillTags.org') }}
+    </button>
     <button type="button" role="tab" :aria-selected="modelValue === 'shared'" :class="{ active: modelValue === 'shared' }" @click="emit('update:modelValue', 'shared')">
       {{ t('skills.share.inbox_tab') }}
       <span v-if="pendingCount" class="pending-badge">{{ pendingCount > 99 ? '99+' : pendingCount }}</span>
@@ -13,8 +16,8 @@
 <script setup lang="ts">
 import { t } from '../../composables/i18n'
 
-defineProps<{ modelValue: 'mine' | 'shared'; pendingCount: number }>()
-const emit = defineEmits<{ 'update:modelValue': [value: 'mine' | 'shared'] }>()
+defineProps<{ modelValue: 'mine' | 'organization' | 'shared'; pendingCount: number }>()
+const emit = defineEmits<{ 'update:modelValue': [value: 'mine' | 'organization' | 'shared'] }>()
 </script>
 
 <style scoped>

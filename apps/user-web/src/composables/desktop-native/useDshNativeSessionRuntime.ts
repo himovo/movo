@@ -1,3 +1,4 @@
+import { desktopSkillError } from '../../locales/skillSelectionErrors'
 import { getLocale } from '../i18n'
 import { codeRuntimeErrorMessage } from '../code/codeRuntimeErrors'
 import { onScopeDispose, reactive } from 'vue'
@@ -195,11 +196,12 @@ export function useDshNativeSessionRuntime(
       turn.bindMessageId(sent.messageId)
       if (state.busy) void refreshApprovals(state)
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      state.error = message
+      const skillError = desktopSkillError(error, getLocale())
+      state.error = skillError || (error instanceof Error ? error.message : String(error))
       state.busy = false
       if (state.session) turns.delete(state.session.kernel_session_id)
-      turn?.finish()
+      if (skillError) turn?.discardPending()
+      else turn?.finish()
       throw error
     }
   }

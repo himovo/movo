@@ -137,6 +137,7 @@ async def create_instance(payload: dict[str, Any]) -> str:
     doc = {
         "main_id": payload["main_id"],
         "provider_id": ObjectId(payload["provider_id"]),
+        "admin_owner_id": payload.get("admin_owner_id", ""),
         "group_id": payload.get("group_id") or "",
         "org_id": payload.get("org_id") or "",
         "display_name": payload["display_name"],
@@ -155,6 +156,7 @@ async def create_instance(payload: dict[str, Any]) -> str:
         "last_error": "",
         "is_default": bool(payload.get("is_default", False)),
         "priority": int(payload.get("priority") or 100),
+        "media": payload.get("media") or {},
         "pricing": payload.get("pricing"),
         "created_at": now,
         "updated_at": now,
@@ -184,6 +186,7 @@ async def update_instance(instance_id: str, payload: dict[str, Any]) -> bool:
         "max_context_tokens": int(payload.get("max_context_tokens") or 0),
         "status": payload.get("status") or "active",
         "priority": int(payload.get("priority") or 100),
+        "media": payload.get("media") or {},
         "pricing": payload.get("pricing"),
         "updated_at": utcnow(),
     }

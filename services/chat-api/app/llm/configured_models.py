@@ -211,6 +211,9 @@ def _to_public_option(instance: dict[str, Any], provider: dict[str, Any]) -> dic
         "runtimeKind": str(instance.get("runtime_kind") or provider.get("runtime_kind") or "").strip(),
         "capabilities": _normalize_capabilities(instance.get("capabilities")),
         "isDefault": bool(instance.get("is_default")),
+        **({"video": {k: v for k, v in (instance["media"]["video"]).items()
+                       if k in ("resolution", "ratio", "duration", "maxDuration", "firstFrame", "operations")}}
+           if (instance.get("media") or {}).get("video") else {}),
         "healthStatus": instance.get("health_status") or "unknown",
     }
 
@@ -246,6 +249,7 @@ def _to_runtime_config(
         "is_default": bool(instance.get("is_default")),
         "runtime_kind": str(instance.get("runtime_kind") or provider.get("runtime_kind") or "").strip(),
         "settings": dict(settings or {}),
+        "media": dict(instance.get("media") or {}),
         "max_context_tokens": instance.get("max_context_tokens"),
         "reasoning": instance.get("reasoning"),
     }

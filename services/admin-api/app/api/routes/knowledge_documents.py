@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from starlette.responses import StreamingResponse
 
+from app.product.authorization import scoped, require_target
 from app.api.deps import get_current_admin_user
 from app.api.time_utils import utc_iso
 from app.api.knowledge_document_models import DocumentUpdatePayload
@@ -585,6 +586,7 @@ async def get_document_stats(current_user: dict = Depends(get_current_admin_user
         "main_id": main_id, "deleted_at": None,
         "$or": [{"scope": "organization"}, {"scope": {"$exists": False}}],
     }
+    base = scoped(current_user, "knowledge/documents", base)
     total = await db[COLLECTION].count_documents(base)
     indexed = await db[COLLECTION].count_documents({**base, "status": "indexed"})
     failed = await db[COLLECTION].count_documents({**base, "status": "failed"})
@@ -650,6 +652,7 @@ async def list_documents(
         query["knowledge_base_id"] = {"$in": [item for item in scope_ids if item]}
     from app.product.knowledge_projection import decorate_catalog_items, document_catalog_pipeline
 
+    query = scoped(current_user, "knowledge/documents", query)
     pipeline = document_catalog_pipeline(main_id)
     if pipeline:
         result = await db[COLLECTION].aggregate([
@@ -706,7 +709,10 @@ async def upload_document(
 
     actual_dir_id = (directoryId or knowledgeBaseId or "").strip()
     document_scope = "personal" if documentScope == "personal" else "organization"
+    if actual_dir_id:
+        require_target(current_user, "directory:write", actual_dir_id)
     if versionOf:
+        require_target(current_user, "knowledge/documents:write", versionOf)
         if document_scope != "organization" or not retains_versions():
             raise HTTPException(status_code=400, detail="knowledge_version_upload_unavailable")
         target = await get_db()[COLLECTION].find_one({
@@ -731,8 +737,14 @@ async def upload_document(
     else:
         duplicate_query["$or"] = [{"scope": "organization"}, {"scope": {"$exists": False}}]
     existing_documents = await get_db()[COLLECTION].find(duplicate_query).to_list(length=100)
+    if document_scope == "personal" and "_limits" in current_user:
+        from app.product.authorization import deny
+        deny()
     if versionOf:
         existing_documents = [target]
+    if replaceExisting:
+        for existing in existing_documents:
+            require_target(current_user, "replace", existing["_id"])
     if existing_documents and not replaceExisting:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -816,6 +828,7 @@ async def upload_document(
             "preview_error": "",
             "preview_updated_at": now,
             "tags": _normalize_tags(tags),
+            "admin_owner_id": str(current_user.get("_id", "")),
             "created_by": _user_login_name(current_user),
             "created_by_name": _user_display_name(current_user),
             "updated_by": _user_login_name(current_user),
