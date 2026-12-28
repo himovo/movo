@@ -156,6 +156,8 @@
           @navigate="go"
         />
 
+        <MediaUsage v-if="data.mediaUsage !== undefined" :rows="data.mediaUsage" :show-cost="data.permissions.cost" />
+
         <div class="grid-split">
           <CapabilityResourcesPanel
             class="span-8"
@@ -188,6 +190,7 @@ import PlatformTimeSeriesCard from './PlatformTimeSeriesCard.vue';
 import CommunityAdoptionPanel from './CommunityAdoptionPanel.vue';
 import CommunityClientsCard from './CommunityClientsCard.vue';
 import CapabilityWorkloadBreakdown from './CapabilityWorkloadBreakdown.vue';
+import MediaUsage from './MediaUsage.vue';
 import CapabilityModelsTable from './CapabilityModelsTable.vue';
 import CapabilityResourcesPanel from './CapabilityResourcesPanel.vue';
 

@@ -243,7 +243,22 @@ export interface CommunityClientsSummary {
   };
 }
 
+export interface MediaUsageItem {
+  modelId: string;
+  model: string;
+  kind: 'image' | 'video';
+  resolution?: string | null;
+  count: number;
+  inputs: number;
+  outputs: number | null;
+  unit?: string;
+  currency?: string | null;
+  cost?: number;
+  unpriced?: number;
+}
+
 export interface CapabilityAnalyticsResponse {
+  mediaUsage?: MediaUsageItem[] | null;
   periodDays: number;
   permissions: { cost: boolean };
   summary: UsageWindowSummary;

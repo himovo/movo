@@ -23,7 +23,7 @@ const editing = ref<PositionRole | null>(null);
 
 const emptyDraft = (): PositionRoleDraft => ({
   name: '', description: '', status: 'active',
-  capabilities: { content_generation: true, image_generation: false, code_generation: false, browser_automation: false, internal_knowledge: true },
+  capabilities: { content_generation: true, video_generation: false, image_generation: false, code_generation: false, browser_automation: false, internal_knowledge: true },
 });
 const draft = ref<PositionRoleDraft>(emptyDraft());
 
@@ -76,7 +76,7 @@ async function applyRoleStatus(role: PositionRole, enabled: boolean) {
   catch (error: any) { message.error(error?.response?.data?.detail || t('legacy.failed_to_update_status')); }
 }
 
-const labels: Record<string, string> = { content_generation: t('legacy.content'), image_generation: t('legacy.image'), code_generation: t('legacy.code_33246dd'), browser_automation: t('legacy.browser'), internal_knowledge: t('legacy.knowledge') };
+const labels: Record<string, string> = { content_generation: t('legacy.content'), video_generation: t('media.video'), image_generation: t('legacy.image'), code_generation: t('legacy.code_33246dd'), browser_automation: t('legacy.browser'), internal_knowledge: t('legacy.knowledge') };
 const columns: DataTableColumns<PositionRole> = [
   { title: t('legacy.position_role'), key: 'name', render: row => h('div', { class: 'role-name' }, [h('strong', row.name), row.protected ? h(NTag, { size: 'small', type: 'info', bordered: false }, { default: () => t('legacy.system_protected') }) : null, h('small', row.description || t('legacy.no_description_6dd28f4'))]) },
   { title: t('legacy.enabled_capabilities'), key: 'capabilities', render: row => h(NSpace, { size: 6 }, { default: () => Object.entries(row.capabilities).filter(([, enabled]) => enabled).map(([key]) => h(NTag, { size: 'small', bordered: false }, { default: () => labels[key] })) }) },

@@ -225,13 +225,16 @@
           <n-grid-item v-if="form.groupId" :span="2">
             <n-alert type="info" :bordered="false">{{ t('modelGroup.sharedConnection', { name: groups.find((item) => item.id === form.groupId)?.name || '' }) }}</n-alert>
           </n-grid-item>
-          <n-grid-item>
+          <n-grid-item v-if="hasContext(form.capabilities)">
             <ModelContextCapacityField v-model="form.maxContextTokens" />
           </n-grid-item>
           <n-grid-item v-if="canReason" :span="2">
             <ModelReasoningField :key="form.id" :recommend="!form.id" v-model="form.reasoning" :model-name="form.modelName" />
           </n-grid-item>
-          <n-grid-item :span="2"><ModelPricingFields v-model="form.pricing" /></n-grid-item>
+          <n-grid-item v-if="tokenPricing(form.capabilities)" :span="2"><ModelPricingFields v-model="form.pricing" /></n-grid-item>
+          <n-grid-item v-if="form.capabilities.some(c => c.endsWith('_generation'))" :span="2">
+            <MediaFields v-model="form.media" :caps="form.capabilities" :provider="currentProvider?.code"/>
+          </n-grid-item>
           <n-grid-item v-if="hasImageCapability" :span="2">
             <ImageModelRuntimeFields
               v-model:runtimeKind="form.runtimeKind"
@@ -267,6 +270,8 @@
           </div>
         </div>
 
+        <VideoTest v-if="modelTestKind==='video' && can('instances','test',form.id)" :id="form.id" :key="form.id"/>
+        <template v-if="modelTestKind!=='video'">
         <n-input
           v-if="modelTestKind === 'chat' || modelTestKind === 'image'"
           v-model:value="testPrompt"
@@ -290,6 +295,7 @@
           :src="testImageUrl"
           :alt="t('additional.image_model_test_result')"
         />
+        </template>
       </aside>
     </div>
 
@@ -335,6 +341,9 @@ import { t } from '@/composables/i18n';
 import { localizedServerText } from '@/utils/serverText';
 import { formatAdminDateTime } from '@/composables/adminTimezone';
 import ImageModelRuntimeFields from '@/components/models/ImageModelRuntimeFields.vue';
+import {hasContext, tokenPricing, type Media} from '@/components/models/media'
+import MediaFields from '@/components/models/MediaFields.vue'
+import VideoTest from '@/components/models/VideoTest.vue'
 import ModelPricingFields from '@/components/models/ModelPricingFields.vue';
 import DefaultChatModel from '@/components/models/DefaultChatModel.vue';
 import ModelGroupCard from '@/components/models/ModelGroupCard.vue';
@@ -374,6 +383,7 @@ interface ModelForm extends ModelInstancePayload {
   apiKeyMasked: string;
   runtimeKind: ImageRuntimeKind | '';
   imageSettings: ImageModelSettings;
+  media: Media;
   pricing: ModelPricing | null;
 }
 
@@ -403,7 +413,7 @@ const accessVisible = ref(false);
 const accessTarget = ref<{ id: string; name: string; extension: ResourceAccessUiExtension } | null>(null);
 
 function isModelUserSelectable(model: ModelInstanceItem) {
-  return model.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item));
+  return model.capabilities.some((item) => ['chat', 'text', 'image_generation','video_generation'].includes(item));
 }
 
 function openModelAccess(model: ModelInstanceItem) {
@@ -438,6 +448,7 @@ const defaultForm = (): ModelForm => ({
   apiKeyMasked: '',
   capabilities: ['chat'],
   runtimeKind: '',
+  media: {},
   imageSettings: {},
   pricing: null,
   status: 'active',
@@ -458,6 +469,7 @@ const capabilityOptions = computed(() => [
   { label: capabilityLabel('vision'), value: 'vision' },
   { label: capabilityLabel('embedding'), value: 'embedding' },
   { label: capabilityLabel('rerank'), value: 'rerank' },
+  { label: capabilityLabel('video_generation'), value: 'video_generation' },
   { label: capabilityLabel('image_generation'), value: 'image_generation' },
 ]);
 
@@ -476,14 +488,14 @@ const isAzureProvider = computed(() => currentProvider.value?.providerType === '
 const canReason = computed(() => !isAzureProvider.value && form.value.capabilities.some(c => c === 'chat' || c === 'text'));
 const hasImageCapability = computed(() => form.value.capabilities.includes('image_generation'));
 const modelTestKind = computed(() => resolveModelTestKind(form.value.capabilities));
-const isUserSelectableModel = computed(() => form.value.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item)));
+const isUserSelectableModel = computed(() => form.value.capabilities.some((item) => ['chat', 'text', 'image_generation','video_generation'].includes(item)));
 const editorTitle = computed(() => (editorMode.value === 'create' ? t('legacy.add_model') : t('legacy.model_configuration_details')));
 const apiKeyPlaceholder = computed(() =>
   editorMode.value === 'create' ? t('legacy.please_enter_api_key') : t('legacy.leave_blank_to_retain_current_key'),
 );
 const modelFieldLabel = computed(() => (isAzureProvider.value ? t('legacy.deployment_name') : t('legacy.model_id')));
 const modelFieldPlaceholder = computed(() =>
-  hasImageCapability.value
+  form.value.capabilities.includes('video_generation') ? t('media.model') : hasImageCapability.value
     ? (isAzureProvider.value ? t('additional.e_g_gpt_image_2_prod_azure_deployment_name') : t('additional.e_g_qwen_image_plus_gpt_image_1'))
     : (isAzureProvider.value ? t('legacy.example_gpt_4o_mini_prod_azure_deploy_name') : t('legacy.example_gpt_4_1_qwen_plus_deepseek_chat_8435735')),
 );
@@ -645,6 +657,7 @@ function openEdit(row: ModelInstanceItem) {
     apiKeyMasked: row.apiKeyMasked,
     capabilities: [...row.capabilities],
     runtimeKind: row.runtimeKind || recommendedImageRuntime(providerMap.value.get(row.providerId)),
+    media: JSON.parse(JSON.stringify(row.media || {})),
     imageSettings: { ...(row.imageSettings || {}) },
     pricing: row.pricing ? { ...row.pricing } : null,
     status: row.status,
@@ -692,7 +705,7 @@ async function saveModel() {
       capabilities: form.value.capabilities.length ? form.value.capabilities : ['chat'],
       runtimeKind: hasImageCapability.value ? form.value.runtimeKind || recommendedImageRuntime(currentProvider.value) : '',
       imageSettings: hasImageCapability.value ? { ...form.value.imageSettings } : {},
-      pricing: form.value.pricing,
+      pricing: form.value.pricing, media: form.value.media,
       reasoning: canReason.value ? form.value.reasoning || null : null,
       maxContextTokens: form.value.maxContextTokens || 0,
       status: form.value.status,
@@ -732,6 +745,7 @@ function showFirstModelTrafficAllocationPrompt() {
 
 async function runTest(row: ModelInstanceItem) {
   openEdit(row);
+  if (row.capabilities.includes("video_generation")) return;
   window.setTimeout(() => {
     void runEditorTest();
   }, 100);

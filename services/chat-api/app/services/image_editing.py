@@ -112,6 +112,8 @@ async def edit_image_asset(*, object_path: str, prompt: str, tenant_id: str, use
             base64_path=str(settings.get("response_base64_path") or "data.0.b64_json"), timeout_seconds=timeout)
     else:
         image_bytes = await _service._decode_image_response(data, timeout_seconds=timeout)
+    from .media_usage import record_image
+    await record_image(config, user_id, data, payload.get('size'), inputs=1)
     mime = _detect_content_type(image_bytes)
     result = await asyncio.to_thread(_service._upload_bytes,
         image_bytes=image_bytes, user_id=user_id, file_prefix="edited_image", content_type=mime)

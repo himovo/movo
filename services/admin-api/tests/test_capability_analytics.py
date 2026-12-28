@@ -67,6 +67,11 @@ def test_capability_analytics_uses_extension_reader_and_redacts_cost(monkeypatch
         "trend": [],
         "usageBreakdown": [],
         "modalities": [],
+        "mediaUsage": [
+            dict(modelId="v1", model="video", kind="video", resolution="720P", count=1,
+                 inputs=0, outputs=5, cost=1, unpriced=0, currency=currency, unit="second")
+            for currency in ("USD", "CNY")
+        ],
         "models": [
             {
                 "modelId": "m1",
@@ -96,11 +101,16 @@ def test_capability_analytics_uses_extension_reader_and_redacts_cost(monkeypatch
     )
 
     redacted = asyncio.run(capability_analytics.load_capability_analytics(None, "org-1", 7, show_cost=False))
+    assert redacted["mediaUsage"] == [
+        dict(modelId="v1", model="video", kind="video", resolution="720P", count=2, inputs=0, outputs=10)
+    ]
     assert redacted["permissions"]["cost"] is False
     assert "costsByCurrency" not in redacted["summary"]
     assert "costsByCurrency" not in redacted["models"][0]
 
     visible = asyncio.run(capability_analytics.load_capability_analytics(None, "org-1", 7, show_cost=True))
+    assert [row["currency"] for row in visible["mediaUsage"]] == ["USD", "CNY"]
+    assert visible["mediaUsage"][0]["cost"] == 1
     assert visible["permissions"]["cost"] is True
     assert visible["summary"]["costsByCurrency"]["CNY"] == 1.25
     assert visible["models"][0]["costsByCurrency"]["CNY"] == 1.25
@@ -290,3 +300,20 @@ def test_adaptive_time_series_preserves_daily_and_monthly_sums_and_deduplicates_
     assert sum(p["calls"] for p in monthly["points"]) == 120
     # Same users active multiple days inside one month must deduplicate to 2, not 6.
     assert all(p["activeUsers"] <= 2 for p in monthly["points"])
+
+
+def test_media_timeout_is_distinct_from_empty_usage():
+    from datetime import datetime, timedelta
+    from unittest.mock import Mock
+
+    from pymongo.errors import ExecutionTimeout
+
+    from app.services.media_analytics import collect_media_usage, visible_media_usage
+
+    collection = Mock()
+    collection.aggregate.side_effect = ExecutionTimeout("timeout")
+    end = datetime(2026, 1, 2)
+    rows = asyncio.run(collect_media_usage({"media_usage": collection}, "org", end - timedelta(days=1), end))
+    for show_cost in (False, True):
+        assert visible_media_usage(rows, show_cost) is None
+        assert visible_media_usage([], show_cost) == []

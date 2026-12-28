@@ -512,6 +512,7 @@ const inviteRoleNames = computed(() => Object.fromEntries(positionRoles.value.ma
 const roleOptions = computed<SelectOption[]>(() => positionRoles.value.filter(role => role.status === 'active').map(role => ({ label: role.name, value: role.id })));
 const capabilityNames: Record<string, string> = {
   content_generation: 'legacy.content_generation',
+  video_generation: 'media.video',
   image_generation: 'legacy.image_generation',
   code_generation: 'legacy.code_generation',
   browser_automation: 'legacy.browser_automation',

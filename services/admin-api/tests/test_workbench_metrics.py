@@ -183,7 +183,17 @@ async def exercise(db, monkeypatch):
                                            "created_at": at, "client_type": "mobile_web", "client_os": "iOS"})
     await db.agent_kernel_bindings.insert_one({"tenant_id": tenant, "updated_at": at,
                                                "conversation_id": "idle", "execution_location": "server"})
+    await db.media_usage.insert_many([
+        dict(main_id=org, created_at=end - timedelta(hours=hours), model_id="v1", model="video",
+             kind="video", resolution="720P", unit="second", currency="USD", inputs=0, outputs=5, cost=cost)
+        for org, hours, cost in [(tenant, 24, 1), (tenant, 1, None), (tenant, 0, 2),
+                                 (tenant, 25, 2), ("other", 1, 2)]
+    ])
     merged = await _compute_capabilities(db, tenant, 1)
+    assert merged["mediaUsage"] == [
+        dict(modelId="v1", model="video", kind="video", resolution="720P", unit="second",
+             currency="USD", inputs=0, outputs=10, cost=1, count=2, unpriced=1)
+    ]
     assert merged["summary"]["tasks"] == 4 and merged["summary"]["failedTasks"] == 2
     assert merged["tools"]["invocations"] == 3
     assert sum(p["tasks"] for p in merged["timeSeries"]["points"]) == 4

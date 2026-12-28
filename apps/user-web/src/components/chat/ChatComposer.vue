@@ -25,6 +25,7 @@ import ComposerSelections from './ComposerSelections.vue'
 import { useComposerAutofocus } from '../../composables/useComposerAutofocus'
 
 const props = defineProps<{
+  videoLabel?: string
   sessionId?: string
   running: boolean
   codeAttachments?: boolean
@@ -46,6 +47,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  (e: 'video'): void
   (e: 'send', payload: { text: string; images: File[]; documents: PendingDocument[]; knowledgeQaEnabled: boolean; knowledgeReferences?: KnowledgeReference[]; selectedSkillId?: string; modelId?: string; onReasoningSession?: (id: string) => void; reasoningLevel?: string; onRejected?: () => void }): void
   (e: 'stop'): void
   (e: 'select-model', modelId: string): void
@@ -453,6 +455,8 @@ watch(() => props.allowKnowledge, (allowed) => {
         <ComposerAttachmentMenu
           ref="attachmentMenuRef"
           :open="attachmentMenuOpen"
+          :video-label="videoLabel"
+          @video="attachmentMenuOpen = false; emit('video')"
           :running="running"
           :blocked="blocked || importing"
           :allow-knowledge="allowKnowledge"

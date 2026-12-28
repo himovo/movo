@@ -37,6 +37,11 @@ async def _authorized_file(session_id: str, object_path: str, authorization: str
     resolved = await _resolve_session_user(authorization)
     tenant_id = str(resolved.get("main_id") or "default")
     user_id = str(resolved["user"].get("_id") or "")
+    if object_path.lower().endswith(".mp4") and await get_db().video_tasks.find_one(
+        {"main_id": tenant_id, "user_id": user_id, "session": session_id,
+         "object_path": object_path, "status": "completed", "admin": {"$exists": False}}, {"_id": 1}
+    ):
+        return {"filename": Path(object_path).name}, tenant_id
     document = await require_session_file(session_id, object_path, tenant_id, user_id)
     return document, tenant_id
 
@@ -61,6 +66,8 @@ async def prepare_draft_preview(payload: DraftPreviewRequest, authorization: str
     )
     if result["status"] == "ready":
         result["url"] = f"/askai-api/api/chat/file-previews/drafts/content?object_path={quote(payload.object_path, safe='')}"
+        if result["kind"] == "video":
+            result["url"] = AliyunOSSUploader().sign_url(payload.object_path)
         if result["kind"] == "html":
             result["render_url"] = AliyunOSSUploader().sign_url(payload.object_path)
     result["filename"] = filename
@@ -83,6 +90,8 @@ async def prepare_preview(payload: PreviewRequest, authorization: str | None = H
     )
     if result["status"] == "ready":
         result["url"] = f"/askai-api/api/chat/file-previews/{payload.session_id}/content?object_path={quote(payload.object_path, safe='')}"
+        if result["kind"] == "video":
+            result["url"] = AliyunOSSUploader().sign_url(payload.object_path)
         if result["kind"] == "html":
             result["render_url"] = AliyunOSSUploader().sign_url(payload.object_path)
     result["filename"] = filename

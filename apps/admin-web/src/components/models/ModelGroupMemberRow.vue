@@ -8,6 +8,8 @@ import { t } from '@/composables/i18n';
 import { createModelInstance, deleteModelInstance, updateModelInstance, type ImageModelSettings, type ImageRuntimeKind, type ModelGroupItem, type ModelInstanceItem, type ModelInstancePayload, type ModelProviderItem, type ModelStatus, type ModelPricing } from '@/api/models';
 import adminProductUiExtension from '@movo-admin-product-extension';
 import ImageModelRuntimeFields from './ImageModelRuntimeFields.vue';
+import {hasContext, tokenPricing, type Media} from '@/components/models/media'
+import MediaFields from '@/components/models/MediaFields.vue'
 import ModelPricingFields from './ModelPricingFields.vue';
 import ModelReasoningField from './ModelReasoningField.vue';
 import ModelContextCapacityField from './ModelContextCapacityField.vue';
@@ -32,10 +34,10 @@ const open = ref(Boolean(props.expanded || !props.model));
 const saving = ref(false);
 const accessLoading = ref(false);
 const access = ref<unknown>(extension?.createValue(true));
-const form = ref({ displayName: '', modelName: '', capabilities: ['chat'] as string[], status: 'active' as ModelStatus, runtimeKind: '' as ImageRuntimeKind | '', imageSettings: {} as ImageModelSettings, pricing: null as ModelPricing | null });
+const form = ref({ displayName: '', modelName: '', capabilities: ['chat'] as string[], status: 'active' as ModelStatus, runtimeKind: '' as ImageRuntimeKind | '', imageSettings: {} as ImageModelSettings, media: {} as Media, pricing: null as ModelPricing | null });
 const imageModel = computed(() => form.value.capabilities.includes('image_generation'));
-const selectable = computed(() => form.value.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item)));
-const capabilityOptions = computed(() => ['chat', 'vision', 'embedding', 'rerank', 'image_generation'].map((value) => ({ label: capabilityLabel(value), value })));
+const selectable = computed(() => form.value.capabilities.some((item) => ['chat', 'text', 'image_generation','video_generation'].includes(item)));
+const capabilityOptions = computed(() => ['chat', 'vision', 'embedding', 'rerank', 'image_generation','video_generation'].map((value) => ({ label: capabilityLabel(value), value })));
 const runtimeDefault = computed<ImageRuntimeKind>(() => props.provider?.providerType === 'azure_openai' ? 'azure_openai_images' : 'openai_images');
 
 watch(() => props.model?.id, async () => {
@@ -43,10 +45,10 @@ watch(() => props.model?.id, async () => {
   reasoning.value = model?.reasoning || null;
   contextCapacity.value = model?.maxContextTokens || 0;
   form.value = model
-    ? { displayName: model.displayName, modelName: model.modelName, capabilities: [...model.capabilities], status: model.status, runtimeKind: model.runtimeKind || runtimeDefault.value, imageSettings: { ...model.imageSettings }, pricing: model.pricing ? { ...model.pricing } : null }
-    : { displayName: '', modelName: '', capabilities: ['chat'], status: 'active', runtimeKind: runtimeDefault.value, imageSettings: {}, pricing: null };
+    ? { displayName: model.displayName, modelName: model.modelName, capabilities: [...model.capabilities], status: model.status, runtimeKind: model.runtimeKind || runtimeDefault.value, imageSettings: { ...model.imageSettings }, media: JSON.parse(JSON.stringify(model.media || {})), pricing: model.pricing ? { ...model.pricing } : null }
+    : { displayName: '', modelName: '', capabilities: ['chat'], status: 'active', runtimeKind: runtimeDefault.value, imageSettings: {}, media: {}, pricing: null };
   access.value = extension?.createValue(true);
-  if (model && extension && model.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item))) {
+  if (model && extension && model.capabilities.some((item) => ['chat', 'text', 'image_generation','video_generation'].includes(item))) {
     accessLoading.value = true;
     try { access.value = await extension.load(model.id); }
     catch (error) { message.error(modelApiErrorText(error)); }
@@ -81,7 +83,7 @@ async function save() {
       reasoning: canReason.value ? reasoning.value : null,
       maxContextTokens: contextCapacity.value || 0, status: form.value.status,
       isDefault: props.model?.isDefault || false, priority: props.model?.priority || 100,
-      pricing: form.value.pricing,
+      pricing: form.value.pricing, media: form.value.media,
     };
     const saved = props.model ? await updateModelInstance(props.model.id, payload) : await createModelInstance(payload);
     if (selectable.value && extension) {
@@ -121,9 +123,10 @@ async function remove() {
           <n-form-item :label="t('legacy.capabilities')"><n-select v-model:value="form.capabilities" multiple :options="capabilityOptions" /></n-form-item>
           <n-form-item :label="t('legacy.status')"><n-select v-model:value="form.status" :options="[{ label: t('modelGroup.active'), value: 'active' }, { label: t('modelGroup.disabled'), value: 'disabled' }]" /></n-form-item>
         </div>
-        <ModelContextCapacityField v-model="contextCapacity" />
+        <ModelContextCapacityField v-if="hasContext(form.capabilities)" v-model="contextCapacity" />
         <ModelReasoningField v-if="canReason" :key="model?.id" :recommend="!model" v-model="reasoning" :model-name="form.modelName" />
-        <ModelPricingFields v-model="form.pricing" />
+        <ModelPricingFields v-if="tokenPricing(form.capabilities)" v-model="form.pricing" />
+        <MediaFields v-model="form.media" :caps="form.capabilities" :provider="provider?.code"/>
         <n-collapse v-if="imageModel"><n-collapse-item :title="t('modelGroup.imageSettings')" name="image"><ImageModelRuntimeFields v-model:runtimeKind="form.runtimeKind" v-model:imageSettings="form.imageSettings" :provider-type="provider?.providerType || ''" /></n-collapse-item></n-collapse>
         <n-collapse v-if="extension && selectable"><n-collapse-item :title="t('modelGroup.memberAccess')" name="access"><ModelAccessExtensionPanel v-model="access" :loading="accessLoading" grouped /></n-collapse-item></n-collapse>
       </n-form>

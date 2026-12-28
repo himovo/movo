@@ -9,6 +9,8 @@ import CodeDraftContextBar from './code/CodeDraftContextBar.vue'
 import CodePermissionPicker from './code/CodePermissionPicker.vue'
 import SessionInspector from './chat/SessionInspector.vue'
 import ChatFileDropZone from './chat/ChatFileDropZone.vue'
+import VideoCard from './chat/video/VideoCard.vue'
+import {useVideos, useVideoLabels} from './chat/video/videos'
 import ChatComposer from './chat/ChatComposer.vue'
 import QuotaNoticeCard from './chat/QuotaNoticeCard.vue'
 import { useQuotaNotice, type QuotaNotice } from '../composables/useQuotaNotice'
@@ -192,6 +194,10 @@ const defaultGreeting = props.initialMessage || 'Hello! I am your AI Agent. How 
 // caused new-session runs to remain on the welcome screen while the parent was
 // already streaming events into a different array.
 const messages = useAuthoritativeMessages<Message>(() => props.initialMessages)
+const VideoStudio = defineAsyncComponent(()=>import('./chat/video/VideoStudio.vue'))
+const videoLabel = useVideoLabels()
+const {models:videoModels,grouped:videoJobs,hasHistory:videoHistory,open:videoOpen,reload:reloadVideos} = useVideos(
+  ()=>props.active && !props.sideBranch, ()=>props.sessionId, ()=>[props.mainId,props.userId].join('/'), ()=>!!props.running,()=>displayMessages.value)
 const activeQuotaNotice = useQuotaNotice(messages, () => props.authToken, () => props.quotaNotice || null, () => Boolean(props.running))
 const displayMessages = useChatMessageProjection({
   messages, greeting: defaultGreeting, submittedAnswers: () => questionControl.submitted.value,
@@ -406,6 +412,7 @@ useChatWindowLifecycle({
     @open-tab="emit('open-desktop-tool', $event)"
   >
     <div style="container-type: inline-size" class="chat-file-workspace relative flex h-full w-full overflow-hidden">
+    <VideoStudio v-if="videoOpen" :models="videoModels" :session="props.sessionId" @close="videoOpen=false" @refresh="reloadVideos(true)"/>
     <!-- Main Chat Area -->
     <ChatFileDropZone
       :composer="composerRef"
@@ -520,7 +527,13 @@ useChatWindowLifecycle({
             />
           </div>
         </div>
+        <VideoCard v-for="job in videoJobs.get(idx)" :key="job.id" :job="job"
+          @refresh="reloadVideos(true)"/>
         </div>
+      </div>
+      <div v-if="videoJobs.has(-1)" class="mx-auto w-full max-w-3xl px-4 pb-6">
+        <VideoCard v-for="job in videoJobs.get(-1)" :key="job.id" :job="job"
+          @refresh="reloadVideos(true)"/>
       </div>
     </div>
     <ChatTurnNavigation :messages="displayMessages" :container="messagesContainer" :session-id="props.sessionId" :user-id="props.userId" :main-id="props.mainId" @jump="scrollToTurn" />
@@ -587,6 +600,8 @@ useChatWindowLifecycle({
       <ChatComposer
         v-else
         ref="composerRef"
+        :video-label="videoModels.length ? videoLabel('generate') : videoHistory ? videoLabel('library') : undefined"
+        @video="videoOpen=true"
         :code-attachments="codeAttachments"
         :session-id="props.sessionId"
         :active="props.active"

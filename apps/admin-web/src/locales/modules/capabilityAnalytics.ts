@@ -1,4 +1,7 @@
 export const capabilityAnalyticsMessages = {
+  'capStats.mediaUsage': {"zh-CN": "\u56fe\u7247\u4e0e\u89c6\u9891\u7528\u91cf", "en-US": "Image and video usage"},
+  'capStats.mediaUnavailable': {"zh-CN": "\u56fe\u7247\u4e0e\u89c6\u9891\u7528\u91cf\u6682\u65f6\u65e0\u6cd5\u52a0\u8f7d\uff0c\u8bf7\u7a0d\u540e\u5237\u65b0", "en-US": "Image and video usage is temporarily unavailable. Refresh later."},
+  'capStats.includesTests': {"zh-CN": "\u542b\u6a21\u578b\u6d4b\u8bd5", "en-US": "Includes model tests"},
   'stats.locations': { 'zh-CN': "\u6d3b\u8dc3\u4f1a\u8bdd\u6267\u884c\u4f4d\u7f6e\uff08\u542b\u673a\u5668\u4eba\u6e20\u9053\uff09", 'en-US': "Active sessions by execution location or bot channel" },
   'stats.unknown': { 'zh-CN': "\u672a\u8bc6\u522b", 'en-US': "Unknown" },
   'stats.server': { 'zh-CN': "\u670d\u52a1\u7aef", 'en-US': "Server" },

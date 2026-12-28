@@ -16,6 +16,7 @@ const draft = computed({
 
 const capabilityOptions: Array<{ key: AgentCapabilityKey; label: string; description: string }> = [
   { key: 'content_generation', label: t('legacy.content_generation'), description: t('legacy.create_professional_articles_reports_and_plans') },
+  { key: 'video_generation', label: t('media.video'), description: t('media.videoHelp') },
   { key: 'image_generation', label: t('legacy.image_generation'), description: t('legacy.generate_images_directly_or_for_content_tasks') },
   { key: 'code_generation', label: t('legacy.code_generation'), description: t('legacy.code_agent_project_file_terminal_and_git_operations') },
   { key: 'browser_automation', label: t('legacy.browser_automation'), description: t('legacy.allow_the_agent_to_use_the_local_browser_for') },

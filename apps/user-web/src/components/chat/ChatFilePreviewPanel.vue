@@ -85,6 +85,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           />
           <pre v-else-if="state?.status === 'ready' && state.kind === 'text'" class="whitespace-pre-wrap break-words p-5 text-sm text-slate-800">{{ text }}</pre>
           <img v-else-if="state?.status === 'ready' && state.kind === 'image'" :src="text" :alt="state.filename" class="mx-auto max-w-full" />
+          <video v-else-if="state?.kind === 'video' && state.status === 'ready'" :src="state.url" class="h-full w-full bg-black object-contain" controls playsinline preload="metadata" />
           <SvgFilePreview v-else-if="state?.status === 'ready' && state.kind === 'svg' && !source" :text="text" :filename="state.filename" :zoom="zoom" />
           <pre v-else-if="state?.status === 'ready' && state.kind === 'svg'" class="whitespace-pre-wrap break-words bg-white p-5 text-sm text-slate-800">{{ text }}</pre>
           <MarkdownFilePreview v-else-if="state?.status === 'ready' && state.kind === 'markdown' && !source" :text="text" />
