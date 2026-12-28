@@ -16,11 +16,14 @@
     <n-card class="list-card shell-card" :bordered="false" size="large">
       <div class="list-filter-row">
         <div class="filter-toolbar">
-          <n-space align="center" :size="10" class="filter-left">
+          <div class="filter-left">
             <n-input v-model:value="filters.keyword" clearable :placeholder="t('legacy.search_by_name_or_description')" class="keyword-input" />
-            <n-select v-model:value="filters.type" clearable :options="typeOptions" :placeholder="t('legacy.type')" style="width: 160px" />
-          </n-space>
-          <n-space :size="10" class="filter-right">
+            <n-select v-model:value="filters.type" clearable :options="typeOptions" :placeholder="t('legacy.type')" />
+            <n-select v-if="options.length" v-model:value="tagFilters" multiple :max-tag-count="1" clearable filterable :options="options" :placeholder="t('skillTags.filter')" />
+          </div>
+          <div class="filter-right">
+            <n-button v-if="catalog.editable && options.length && !batch" secondary @click="batch = true">{{ t('skillTags.batch') }}</n-button>
+            <n-button v-if="catalog.editable" secondary @click="managing = true">{{ t('skillTags.manage') }}</n-button>
             <n-button secondary @click="loadRows">
               <template #icon>
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -42,21 +45,24 @@
               </template>
               {{ t('legacy.create_skill') }}
             </n-button>
-          </n-space>
+          </div>
         </div>
       </div>
 
-      <div class="list-body">
+      <SkillTagBatch v-if="batch && catalog.editable" :rows="filteredRows" />
+      <div ref="listBody" class="list-body">
         <n-spin class="admin-state-spin" :show="loading">
           <div v-if="filteredRows.length" class="skill-grid">
-            <button
-              v-for="row in filteredRows"
+            <article
+              v-for="row in pageRows"
               :key="row.id"
               class="skill-card"
               :class="{ 'skill-card-disabled': !row.enabled }"
-              type="button"
-              @click="openSkill(row)"
+              tabindex="0"
+              @keydown.enter.self="batch ? toggle(row.id) : openSkill(row)"
+              @click="batch ? toggle(row.id) : openSkill(row)"
             >
+              <n-checkbox v-if="batch" :aria-label="row.name" :checked="selected.has(row.id)" @click.stop @update:checked="toggle(row.id)" />
               <div class="card-head">
                 <div class="card-tags">
                   <n-tag size="small" :bordered="false" :type="row.type === 'workflow' ? 'warning' : row.type === 'expert_package' ? 'success' : 'info'">
@@ -74,9 +80,10 @@
               <SkillEnvironmentBadge class="card-environment" :status="row.environmentStatus" :busy="retryingIds.has(row.id)" @retry="retryEnvironment(row)" @records="openPreparationRecords(row)" />
 
               <div class="card-title">{{ row.name }}</div>
+              <SkillTagControl v-if="!batch && (catalog.editable || index.has(row.id))" :skill="row.id" />
               <div class="card-desc">{{ row.description || t('legacy.no_description_filled') }}</div>
 
-              <div class="card-footrow">
+              <div v-if="!batch" class="card-footrow">
                 <div class="card-actions">
                   <div v-if="can('skills','edit',row.id)" class="card-switch" :class="{ 'card-switch-blocked': isEnvironmentBlocked(row) }" :tabindex="isEnvironmentBlocked(row) ? 0 : undefined" @click.stop="explainEnvironmentBlock(row)" @keydown.enter.prevent="explainEnvironmentBlock(row)" @keydown.space.prevent="explainEnvironmentBlock(row)">
                     <span class="card-switch-label">{{ row.enabled ? t('legacy.active_595aabc') : t('legacy.disabled_0fe5a98') }}</span>
@@ -112,9 +119,10 @@
                   </n-button>
                 </div>
               </div>
-            </button>
+            </article>
           </div>
 
+          <n-empty v-else-if="!loading && rows.length" :description="t('skillTags.none')" />
           <div v-else-if="!loading" class="empty-shell">
             <div class="empty-visual">
               <span>SKILL</span>
@@ -130,6 +138,7 @@
           </div>
         </n-spin>
       </div>
+      <n-pagination v-if="filteredRows.length > pageSize" v-model:page="page" :page-size="pageSize" :item-count="filteredRows.length" style="margin:12px auto 0" />
     </n-card>
   </div>
 
@@ -152,16 +161,18 @@
           </n-space>
         </n-radio-group>
       </n-form-item>
+      <n-form-item v-if="catalog.editable" :label="t('skillTags.tag')"><SkillTagControl /></n-form-item>
     </n-form>
 
     <template #footer>
       <n-space justify="end">
         <n-button @click="createVisible = false">{{ t('legacy.cancel') }}</n-button>
-        <n-button type="primary" :loading="creating" @click="submitCreate">{{ t('legacy.create') }}</n-button>
+        <n-button type="primary" :loading="creating" :disabled="busy" @click="submitCreate">{{ t('legacy.create') }}</n-button>
       </n-space>
     </template>
   </n-modal>
 
+  <SkillTagManager v-if="managing" :skills="rows" :types="typeOptions" />
   <SkillZipInstaller ref="zipInstallerRef" v-model:show="installVisible" @installed="loadRows" />
   <SkillPreparationDrawer v-model:show="preparationRecordsVisible" :skill-id="preparationSkillId" :skill-name="preparationSkillName" />
 
@@ -191,12 +202,13 @@
       <n-form-item :label="t('legacy.type')">
         <div class="edit-type-value">{{ typeText(editForm.type) }}（{{ t('legacy.cannot_be_changed_after_creation') }}）</div>
       </n-form-item>
+      <n-form-item v-if="catalog.editable" :label="t('skillTags.tag')"><SkillTagControl /></n-form-item>
     </n-form>
 
     <template #footer>
       <n-space justify="end">
         <n-button @click="editVisible = false">{{ t('legacy.cancel') }}</n-button>
-        <n-button type="primary" :loading="updating" @click="submitEdit">{{ t('legacy.save') }}</n-button>
+        <n-button type="primary" :loading="updating" :disabled="busy" @click="submitEdit">{{ t('legacy.save') }}</n-button>
       </n-space>
     </template>
   </n-modal>
@@ -235,9 +247,13 @@
 <script setup lang="ts">
 import { can, accessLink } from '@/access/session'
 import { manageLink, wording } from '@/access/links'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, watch, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useMessage, type FormInst, type FormRules } from 'naive-ui';
+import SkillTagControl from './SkillTagControl.vue'
+import SkillTagBatch from './SkillTagBatch.vue'
+import SkillTagManager from './SkillTagManager.vue'
+import { useSkillTags } from './useSkillTags'
 import { t } from '@/composables/i18n';
 import { formatAdminDateTime, parseAdminDate } from '@/composables/adminTimezone';
 import { createSkill, deleteSkill, fetchSkills, retrySkillDependency, setSkillEnabled, updateSkill, type SkillItem, type SkillPayload, type SkillType } from '@/api/skills';
@@ -258,6 +274,7 @@ const creating = ref(false);
 const updating = ref(false);
 const deleting = ref(false);
 const rows = ref<SkillItem[]>([]);
+const { catalog, managing, index, filters: tagFilters, options, loadTags, busy, batch, selected, toggle, begin, finish } = useSkillTags();
 const switchingIds = ref<Set<string>>(new Set());
 const installVisible = ref(false);
 const preparationRecordsVisible = ref(false);
@@ -347,9 +364,17 @@ const filteredRows = computed(() => {
       || row.description.toLowerCase().includes(keyword)
       || row.scenario.toLowerCase().includes(keyword);
     const typeHit = !filters.value.type || row.type === filters.value.type;
-    return keywordHit && typeHit;
+    return keywordHit && typeHit && (!tagFilters.value.length || index.value.get(row.id)?.some(tag => tagFilters.value.includes(tag.id)));
   });
 });
+
+const pageSize = 48
+const page = ref(1)
+const listBody = ref<HTMLElement>()
+const pageRows = computed(() => filteredRows.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+watch([filters, tagFilters], () => { page.value = 1 }, { deep: true })
+watch(page, () => listBody.value?.scrollTo(0, 0))
+watch(filteredRows, items => { page.value = Math.min(page.value, Math.max(1, Math.ceil(items.length / pageSize))) })
 
 const metricCards = computed(() => {
   const total = rows.value.length;
@@ -382,11 +407,13 @@ function resetCreateForm() {
 }
 
 function openCreateModal() {
+  begin();
   resetCreateForm();
   createVisible.value = true;
 }
 
 function openEditModal(row: SkillItem) {
+  begin(row.id);
   editForm.value = {
     id: row.id,
     name: row.name,
@@ -434,7 +461,7 @@ function askDelete(row: SkillItem) {
 async function loadRows() {
   loading.value = true;
   try {
-    const data = await fetchSkills();
+    const [data] = await Promise.all([fetchSkills(), loadTags()]);
     rows.value = data.sort((a, b) => {
       const timeA = parseAdminDate(a.createdAt || (a as any).created_at)?.getTime() || 0;
       const timeB = parseAdminDate(b.createdAt || (b as any).created_at)?.getTime() || 0;
@@ -480,7 +507,8 @@ async function submitCreate() {
   await createFormRef.value?.validate();
   creating.value = true;
   try {
-    await createSkill({ ...createForm.value, enabled: false });
+    const created = await createSkill({ ...createForm.value, enabled: false });
+    await finish(created.id);
     message.success(t('legacy.skill_created_successfully_and_disabled_by_default'));
     createVisible.value = false;
     await loadRows();
@@ -504,6 +532,7 @@ async function submitEdit() {
       config: editForm.value.config || {},
       enabled: editForm.value.enabled,
     });
+    await finish(editForm.value.id);
     message.success(t('legacy.skill_info_updated_successfully'));
     editVisible.value = false;
     await loadRows();
@@ -707,6 +736,7 @@ onBeforeUnmount(() => { if (environmentTimer) clearInterval(environmentTimer); }
 }
 
 .filter-toolbar {
+  flex-wrap: wrap;
   align-items: center;
   display: flex;
   justify-content: space-between;
@@ -714,15 +744,38 @@ onBeforeUnmount(() => { if (environmentTimer) clearInterval(environmentTimer); }
 }
 
 .filter-left {
-  flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 350px;
+  min-width: 0;
+  max-width: 530px;
 }
 
 .keyword-input {
-  width: 360px;
+  flex: 1.6;
+  min-width: 0;
+  max-width: 230px;
+  font-size: 13px;
+}
+
+.filter-left .n-select {
+  flex: 1;
+  min-width: 0;
+  max-width: 142px;
 }
 
 .filter-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
+}
+
+.list-filter-row { container-type: inline-size; }
+
+@container (max-width: 1040px) {
+  .filter-right .n-button { padding-inline: 9px; font-size: 13px; }
 }
 
 .list-filter-row {
@@ -937,8 +990,15 @@ onBeforeUnmount(() => { if (environmentTimer) clearInterval(environmentTimer); }
     align-items: stretch;
   }
 
+  .filter-left {
+    flex: none;
+    flex-wrap: wrap;
+    max-width: none;
+  }
+
   .keyword-input {
-    width: 100%;
+    flex: 0 0 100%;
+    max-width: none;
   }
 }
 </style>

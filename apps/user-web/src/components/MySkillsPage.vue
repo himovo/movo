@@ -138,6 +138,7 @@
             </n-space>
           </div>
         </n-spin>
+        <OrganizationSkills v-else-if="activeView === 'organization'" :user-id="userId" :main-id="mainId" :types="typeOptions" />
         <SharedWithMePanel
           v-else
           :active="activeView === 'shared'"
@@ -272,6 +273,7 @@ import SkillPackageDetails from './skills/SkillPackageDetails.vue';
 import SkillShareDialog from './skills/SkillShareDialog.vue';
 import SkillShareInstallDialog from './skills/SkillShareInstallDialog.vue';
 import SharedWithMePanel from './skills/SharedWithMePanel.vue';
+import OrganizationSkills from './skills/OrganizationSkills.vue'
 import SkillViewTabs from './skills/SkillViewTabs.vue';
 import SkillFeedbackDialog from './skills/SkillFeedbackDialog.vue';
 import { skillActionErrorMessage } from './skills/skillActionErrors';
@@ -308,7 +310,7 @@ const feedbackSkill = ref<SkillItem | null>(null);
 const incomingShareToken = ref(
   typeof window === 'undefined' ? '' : new URL(window.location.href).searchParams.get('share') || '',
 );
-const activeView = ref<'mine' | 'shared'>('mine');
+const activeView = ref<'mine' | 'organization' | 'shared'>('mine');
 
 function handlePendingShareCount(count: number) {
   emit('share-count-change', count);

@@ -1,0 +1,18 @@
+export const skillTagMessages = {
+  'skillTags.filter': {"zh": "\u5168\u90e8\u6807\u7b7e", "en": "All tags"},
+  'skillTags.org': {"zh": "\u7ec4\u7ec7\u6280\u80fd", "en": "Organization skills"},
+  'skillTags.search': {"zh": "\u641c\u7d22\u7ec4\u7ec7\u6280\u80fd", "en": "Search organization skills"},
+  'skillTags.types': {"zh": "\u5168\u90e8\u7c7b\u578b", "en": "All types"},
+  'skillTags.empty': {"zh": "\u6682\u65e0\u5339\u914d\u7684\u7ec4\u7ec7\u6280\u80fd", "en": "No matching organization skills"},
+  'skillTags.more': {"zh": "\u52a0\u8f7d\u66f4\u591a", "en": "Load more"},
+  'skillTags.retry': {"zh": "\u52a0\u8f7d\u5931\u8d25\uff0c\u70b9\u51fb\u91cd\u8bd5", "en": "Loading failed. Retry"},
+  'skillTags.unavailable': {"zh": "\u6682\u4e0d\u53ef\u7528", "en": "Unavailable"},
+  'skillTags.loading': {"zh": "\u52a0\u8f7d\u4e2d\u2026", "en": "Loading\u2026"},
+  'skillTags.any': {"zh": "\u4efb\u4e00\u6807\u7b7e", "en": "Any tag"},
+  'skillTags.blue': {"zh": "\u84dd\u8272", "en": "Blue"},
+  'skillTags.green': {"zh": "\u7eff\u8272", "en": "Green"},
+  'skillTags.violet': {"zh": "\u7d2b\u8272", "en": "Violet"},
+  'skillTags.amber': {"zh": "\u7425\u73c0\u8272", "en": "Amber"},
+  'skillTags.rose': {"zh": "\u73ab\u7ea2\u8272", "en": "Rose"},
+  'skillTags.cyan': {"zh": "\u9752\u8272", "en": "Cyan"},
+}

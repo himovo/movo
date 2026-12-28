@@ -126,7 +126,10 @@ export interface SkillPayload {
   enabled: boolean
 }
 
+export interface SkillTag { id: string; name: string; color?: string }
+
 export interface SelectableSkillItem {
+  businessTags?: SkillTag[]
   id: string
   mainId: string
   name: string
@@ -143,6 +146,7 @@ export interface SelectableSkillItem {
 }
 
 export interface SelectableSkillPage {
+  businessTags?: SkillTag[]
   items: SelectableSkillItem[]
   nextCursor: string
   hasMore: boolean
@@ -275,6 +279,8 @@ export async function listSkills(userId: string, mainId = 'default'): Promise<Sk
 }
 
 export async function fetchSelectableSkills(payload: {
+  tagId?: string
+  skillType?: string
   userId: string
   mainId?: string
   scope?: 'all' | 'user' | 'organization'
@@ -286,6 +292,8 @@ export async function fetchSelectableSkills(payload: {
     params: {
       ...params(payload.userId, payload.mainId),
       scope: payload.scope || 'all',
+      tagId: payload.tagId || undefined,
+      skillType: payload.skillType || undefined,
       keyword: payload.keyword || '',
       cursor: payload.cursor || '',
       limit: payload.limit || 20,
@@ -294,6 +302,7 @@ export async function fetchSelectableSkills(payload: {
   })
   const data = dataOf<SelectableSkillPage>(res) || { items: [], nextCursor: '', hasMore: false }
   return {
+    businessTags: Array.isArray(data.businessTags) ? data.businessTags : [],
     items: Array.isArray(data.items) ? data.items : [],
     nextCursor: String(data.nextCursor || ''),
     hasMore: Boolean(data.hasMore),

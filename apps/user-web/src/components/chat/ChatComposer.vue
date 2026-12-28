@@ -93,6 +93,7 @@ const skillPickerRef = ref<InstanceType<typeof ComposerSkillPicker> | null>(null
 const isComposingText = ref(false)
 const {
   open: skillPickerOpen, loading: skillPickerLoading, loadingMore: skillPickerLoadingMore,
+  businessTags, tagId, setTag,
   scope: skillPickerScope, hasMore: skillPickerHasMore, items: skillPickerItems,
   view: skillPickerView, backToCommands: backToComposerCommands,
   activeIndex: activeSkillIndex, selectedSkill, close: closeSkillPicker,
@@ -206,6 +207,7 @@ function onGlobalPointerDown(event: Event) {
     skillPickerOpen.value &&
     pickerRoot &&
     !pickerRoot.contains(target) &&
+    !(target instanceof Element && target.closest('.skill-tag-options')) &&
     inputRoot &&
     !inputRoot.contains(target)
   ) {
@@ -418,7 +420,7 @@ watch(() => props.allowKnowledge, (allowed) => {
           ref="skillPickerRef"
           :items="skillPickerItems"
           :view="skillPickerView"
-          :scope="skillPickerScope"
+          :scope="skillPickerScope" :business-tags="businessTags" :tag-id="tagId" @tag="setTag"
           :loading="skillPickerView === 'skills' && skillPickerLoading"
           :loading-more="skillPickerLoadingMore"
           :has-more="skillPickerHasMore"
