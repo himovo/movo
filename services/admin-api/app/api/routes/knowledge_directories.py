@@ -6,8 +6,10 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from pymongo.errors import DuplicateKeyError
 
 from app.product.authorization import scoped
+from app.product.knowledge_projection import document_catalog_pipeline
 from app.api.deps import get_current_admin_user
 from app.core.db import get_db
 
@@ -96,6 +98,7 @@ async def get_directory_tree(current_user: dict = Depends(get_current_admin_user
     # Count active documents directly attached to each directory.
     doc_counts: dict[str, int] = {}
     doc_cursor = db[KNOWLEDGE_DOC_COLLECTION].aggregate([
+        *document_catalog_pipeline(main_id),
         {"$match": scoped(current_user, "knowledge/documents", {})},
         {
             "$match": {
@@ -193,18 +196,21 @@ async def create_directory(
     now = _now()
     directory_id = uuid.uuid4().hex
     
-    await db[KNOWLEDGE_DIR_COLLECTION].insert_one({
-        "_id": directory_id,
-        "admin_owner_id": str(current_user.get("_id", "")),
-        "main_id": main_id,
-        "name": name,
-        "parent_id": parent_id,
-        "path_ids": path_ids,
-        "path_names": path_names,
-        "created_at": now,
-        "updated_at": now,
-        "deleted_at": None
-    })
+    try:
+        await db[KNOWLEDGE_DIR_COLLECTION].insert_one({
+            "_id": directory_id,
+            "admin_owner_id": str(current_user.get("_id", "")),
+            "main_id": main_id,
+            "name": name,
+            "parent_id": parent_id,
+            "path_ids": path_ids,
+            "path_names": path_names,
+            "created_at": now,
+            "updated_at": now,
+            "deleted_at": None
+        })
+    except DuplicateKeyError as exc:
+        raise HTTPException(status_code=409, detail="directory_already_exists") from exc
     
     return {
         "id": directory_id,

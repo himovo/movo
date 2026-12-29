@@ -19,6 +19,10 @@ export function useKnowledgeUploadQueue(context: UploadQueueContext) {
   const { uploadQueue, showFloatPanel, fileInputRef, uploadDirectoryId, selectedDirKeys, uploadVisible, uploadDragging, uploading, message } = context;
 
 function openUpload() {
+  if (uploading.value) {
+    showFloatPanel.value = true;
+    return;
+  }
   uploadQueue.value = [];
   showFloatPanel.value = false;
   if (fileInputRef.value) {

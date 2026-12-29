@@ -4,6 +4,7 @@
 import { can, accessLink } from '@/access/session'
 import { openManagement, wording } from '@/access/links'
 import { useKnowledgeListState } from './useKnowledgeListState';
+import { createUploadDestinationResolver } from './knowledgeUploadDirectories';
 import { useKnowledgeUploadQueue } from './useKnowledgeUploadQueue';
 import { toTreeOptions, flattenDirectoryOptions, collectDirectoryIds, findDirectoryById, collectDirIds } from './knowledgeDirectoryHelpers';
 import { acceptTypes, fileQueueKey, getFileRelativePath, isSupportedUploadFile, readDroppedUploadCandidates, type UploadFileCandidate, type UploadQueueItem, type UploadStatus } from './knowledgeUploadFiles';
@@ -61,6 +62,7 @@ const batchDeleteConfirmVisible = ref(false);
 const batchDeleteSubmitting = ref(false);
 const selectedDocumentKeys = ref<DataTableRowKey[]>([]);
 const rebuildSubmitting = ref(false);
+const folderInputRef = ref<HTMLInputElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const processingPollTimer = ref<number | null>(null);
 const processingPollInFlight = ref(false);
@@ -517,10 +519,9 @@ function confirmDuplicateReplace(filename: string) {
   );
 }
 
-async function uploadQueueItem(item: UploadQueueItem, replaceExisting = false) {
+async function uploadQueueItem(item: UploadQueueItem, targetDirId: string, replaceExisting = false) {
   const formData = new FormData();
   formData.append('file', item.file);
-  const targetDirId = uploadDirectoryId.value === 'root' ? '' : uploadDirectoryId.value;
   formData.append('directoryId', targetDirId);
   if (replaceExisting) {
     formData.append('replaceExisting', 'true');
@@ -539,21 +540,26 @@ async function submitUpload() {
   try {
     uploadVisible.value = false;
     showFloatPanel.value = true;
+    const resolveDestination = createUploadDestinationResolver(
+      uploadDirectoryId.value, fetchDirectoryTree, createDirectory, t('additional.invalid_upload_folder'),
+    );
     for (const item of uploadQueue.value) {
       item.status = 'uploading';
       item.progress = 1;
       item.error = '';
+      let destination: string | undefined;
       try {
-        await uploadQueueItem(item);
+        destination = await resolveDestination(item.relativePath);
+        await uploadQueueItem(item, destination);
         item.status = 'success';
         item.progress = 100;
       } catch (error) {
-        if (isDuplicateFilenameError(error)) {
-          const shouldReplace = await confirmDuplicateReplace(item.file.name);
+        if (destination !== undefined && isDuplicateFilenameError(error)) {
+          const shouldReplace = await confirmDuplicateReplace(item.relativePath || item.file.name);
           if (shouldReplace) {
             try {
               item.progress = 1;
-              await uploadQueueItem(item, true);
+              await uploadQueueItem(item, destination, true);
               item.status = 'success';
               item.progress = 100;
               continue;

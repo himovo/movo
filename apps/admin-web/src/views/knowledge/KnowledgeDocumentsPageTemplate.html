@@ -213,6 +213,8 @@
         <span class="upload-drop-title">{{ t('legacy.click_to_choose_or_drop_documents_folders') }}</span>
         <span class="upload-drop-copy">{{ t('additional.select_files_multiple_times_upload_in_batches_or_drag') }}</span>
       </button>
+      <input ref="folderInputRef" type="file" class="hidden-file-input" webkitdirectory multiple @change="handleFileChange" />
+      <n-button size="small" @click="folderInputRef?.click()">{{ t('legacy.select_folder') }}</n-button>
       <div v-if="uploadQueue.length" class="upload-queue-panel">
         <div class="upload-queue-head">
           <span class="upload-queue-title">{{ t('additional.files_to_upload') }}</span>
