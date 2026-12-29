@@ -28,7 +28,7 @@ from app.product.knowledge_lifecycle import document_created, document_indexed, 
 from app.api.routes.knowledge_settings import get_effective_knowledge_settings, get_effective_parse_settings
 from app.repositories.org_user_repository import find_account_by_username
 from app.services.knowledge_upload import duplicate_filename_query
-from app.services.knowledge_catalog import catalog_counts
+from app.services.knowledge_catalog import catalog_counts, catalog_status_filter
 from app.product.knowledge_projection import document_catalog_pipeline
 from app.services.knowledge_storage import get_storage_service
 from app.services.knowledge_preview_stream import preview_response
@@ -312,7 +312,7 @@ def _build_query(
         extensions = FILE_TYPE_GROUPS.get(normalized_type)
         query["file_ext"] = {"$in": extensions} if extensions else normalized_type
     if status_value.strip():
-        query["status"] = status_value.strip()
+        query.update(catalog_status_filter(status_value.strip()))
     if storage_type.strip():
         query["storage_type"] = storage_type.strip().lower()
     return query

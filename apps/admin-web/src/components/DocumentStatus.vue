@@ -59,8 +59,8 @@ const state = computed(() => {
   const row = props.row;
 
   // 1. Learning failed.
-  // Upload succeeded, but parsing or indexing failed later.
-  if (row.parseStatus === 'failed' || row.indexStatus === 'failed') {
+  // Upload succeeded, but parsing, chunking or indexing failed later.
+  if (row.parseStatus === 'failed' || row.chunkStatus === 'failed' || row.indexStatus === 'failed') {
     return {
       label: t('legacy.learning_failed'),
       color: '#D32F2F',
