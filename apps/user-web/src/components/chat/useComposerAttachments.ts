@@ -12,6 +12,7 @@ interface Options {
   disabled: () => boolean
   context: () => unknown[]
   code: () => boolean
+  pasteDocuments?: () => boolean
   warn: (key: string, params?: Record<string, string | number>) => void
   onAttach: () => void
   focusInput: () => void
@@ -106,7 +107,7 @@ export function useComposerAttachments(options: Options) {
   function onComposerPaste(event: ClipboardEvent) {
     if (options.disabled()) return
     const files = Array.from(event.clipboardData?.items || [])
-      .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+      .filter(item => item.kind === 'file' && (item.type.startsWith('image/') || options.pasteDocuments?.()))
       .map(item => item.getAsFile())
       .filter((file): file is File => Boolean(file))
     if (!files.length) return

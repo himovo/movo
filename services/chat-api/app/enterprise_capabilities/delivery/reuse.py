@@ -19,12 +19,14 @@ async def reuse_accepted_delivery(
     user_id: str,
     message_id: str,
     tool_name: str,
+    steering_version: str = "",
 ) -> dict[str, Any] | None:
     delivery = await repository.find_accepted(
         tenant_id=tenant_id,
         user_id=user_id,
         message_id=message_id,
         tool_name=tool_name,
+        **({"steering_version": steering_version} if steering_version else {}),
     )
     if delivery is None:
         return None
@@ -48,6 +50,7 @@ async def reuse_accepted_delivery(
         user_id=user_id,
         message_id=message_id,
         tool_name=tool_name,
+        **({"steering_version": steering_version} if steering_version else {}),
         markdown=result["markdown"],
         accepted=True,
         acceptance=result["acceptance"],
@@ -65,6 +68,7 @@ async def record_accepted_delivery(
     user_id: str,
     message_id: str,
     tool_name: str,
+    steering_version: str = "",
 ) -> None:
     if not bool(result.get("accepted", result.get("success", True))):
         return
@@ -74,6 +78,7 @@ async def record_accepted_delivery(
         user_id=user_id,
         message_id=message_id,
         tool_name=tool_name,
+        **({"steering_version": steering_version} if steering_version else {}),
         markdown=str(result.get("markdown") or ""),
         accepted=True,
         acceptance=dict(result.get("acceptance") or {}),

@@ -1,3 +1,4 @@
+import { registerSteering } from './steering/ipc'
 import type { ProjectCatalog } from './project_catalog'
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { presentedFileActions } from './presented_file_actions'
@@ -11,6 +12,7 @@ interface WorkspaceRequest { model_id?: string }
 interface WorkspaceMutation extends WorkspaceRequest { workspace_id: string }
 
 export function registerDshWorkspaceIpc(window: BrowserWindow, runtime: DesktopCodeRuntime, terminals: ProjectTerminalManager, catalog: ProjectCatalog): () => void {
+  const removeSteering = registerSteering(window, 'code', runtime.steering)
   const subscriptions = new Map<string, () => void>()
   const clearAccountState = () => {
     for (const dispose of subscriptions.values()) dispose()
@@ -132,6 +134,7 @@ export function registerDshWorkspaceIpc(window: BrowserWindow, runtime: DesktopC
     _event, input: { session_id: string; approval_id: string; decision: 'approved' | 'rejected'; grant_scope: 'once' | 'session' },
   ) => runtime.decideApproval(input.session_id, input.approval_id, input.decision, input.grant_scope))
   window.once('closed', () => {
+    removeSteering()
     clearAccountState()
     disposeTerminalEvents()
   })

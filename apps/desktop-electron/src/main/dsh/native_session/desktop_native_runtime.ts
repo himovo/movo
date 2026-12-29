@@ -1,3 +1,4 @@
+import { DesktopSteeringControl, steeringBinding } from '../steering/control'
 import { historicalPresentedFile } from '../presented_file_history'
 import type { RecoveryRequest } from '../desktop_turn_recovery'
 import { cancelTrackedTurn } from '../desktop_turn_control'
@@ -26,6 +27,7 @@ export class DesktopNativeRuntime {
   private readonly pendingAttachments = new SessionPreparations<DshNativeSession | null>()
   private readonly turns: NativeTurnCoordinator
   private identityEpoch = 0
+  readonly steering: DesktopSteeringControl
 
   constructor(
     private readonly pool: NativeRuntimePool,
@@ -40,6 +42,9 @@ export class DesktopNativeRuntime {
     onNativeEvent?: (kernelSessionId: string, native: import('../../../shared/contracts').DshNativeEvent, isLive: boolean) => void,
   ) {
     this.turns = new NativeTurnCoordinator(this.api, this.turnBindings, onBrowserActivity, onNativeEvent)
+    this.steering = new DesktopSteeringControl(this.api, this.turnBindings, session => ({
+      epoch: this.identityEpoch, bound: this.sessions.get(session), active: this.turns.active(session),
+    }))
   }
 
   private readonly pendingTurns = new PendingDesktopTurns()
@@ -169,6 +174,7 @@ export class DesktopNativeRuntime {
           method: 'POST',
           body: {
             mode: 'prompt',
+            ...(projection ? steeringBinding(messageId) : {}),
             content: [{ type: 'text', data: { text } }],
             ...(selectedSkillId ? { turnContext: { selected_skill_id: selectedSkillId } } : {}),
             temporalContext: captureTemporalContext(this.timezone()),

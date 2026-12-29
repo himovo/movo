@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from .output_replacements import is_replaced, replaced_actions
+
 
 async def update_projection(messages: Any, scope: dict[str, Any], values: dict[str, Any]):
     """Preserve edits with compare-and-swap, including on older MongoDB servers."""
@@ -26,9 +28,10 @@ async def update_projection(messages: Any, scope: dict[str, Any], values: dict[s
 
 
 def projected_documents(events: list[dict[str, Any]], workspace: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    replaced = replaced_actions(events)
     candidates = []
     for event in events:
-        if event.get("type") != "item.completed":
+        if event.get("type") != "item.completed" or (replaced and is_replaced(event, replaced)):
             continue
         payload = event.get("payload") or {}
         if event.get("item_kind") == "artifact":

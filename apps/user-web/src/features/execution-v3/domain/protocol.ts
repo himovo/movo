@@ -3,7 +3,7 @@ export type V3EventType =
   | 'item.started' | 'item.updated' | 'item.delta' | 'item.completed' | 'item.failed'
 
 export type V3ItemKind =
-  | 'commentary' | 'activity' | 'final_answer' | 'tool' | 'subagent' | 'approval'
+  | 'steering' | 'commentary' | 'activity' | 'final_answer' | 'tool' | 'subagent' | 'approval'
   | 'browser_handoff' | 'browser_preview' | 'artifact' | 'evidence' | 'error'
 
 export interface ExecutionEventV3 {

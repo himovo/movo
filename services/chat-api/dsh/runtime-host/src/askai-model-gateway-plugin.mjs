@@ -4,6 +4,14 @@ import { stableModelRequest } from './official-host/model-request-compat.mjs'
 import { compatibleModelToolCall } from './official-host/model-tool-call-compat.mjs'
 import { GatewayImages } from './gateway-images.mjs'
 
+function failureCode(error, partial = false) {
+  if (!partial && error?.retryable === true) {
+    if (error.code === 'model_transport') return 'TRANSPORT'
+    if (error.code === 'model_timeout') return 'TIMEOUT'
+  }
+  return String(error?.code ?? 'askai_model_gateway_error').toUpperCase()
+}
+
 async function *readNdjson(response) {
   if (response.body === null) throw new Error('MOVO Model Gateway returned an empty stream')
   const decoder = new TextDecoder()
@@ -83,9 +91,8 @@ export class AskaiModelGatewayAdapter extends LlmAdapter {
     }, options.signal)
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}))
-      const code = payload?.error?.code ?? 'askai_model_gateway_error'
       const message = payload?.error?.message ?? `MOVO Model Gateway returned ${response.status}`
-      throw new LlmError(message, String(code).toUpperCase(), { status: response.status })
+      throw new LlmError(message, failureCode(payload?.error), { status: response.status })
     }
     let text = ''
     let textStarted = false
@@ -121,9 +128,8 @@ export class AskaiModelGatewayAdapter extends LlmAdapter {
       } else if (event?.type === 'finish') {
         finishReason = event.reason ?? finishReason
       } else if (event?.type === 'error') {
-        const code = event.error?.code ?? 'askai_model_gateway_error'
         const message = event.error?.message ?? 'MOVO Model Gateway stream failed'
-        throw new LlmError(message, String(code).toUpperCase(), { retryable: Boolean(event.error?.retryable) })
+        throw new LlmError(message, failureCode(event.error, textStarted || nextBlockIndex > 0))
       }
     }
     if (!text && nextBlockIndex === 0) {

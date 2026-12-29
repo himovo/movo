@@ -1,3 +1,4 @@
+import { coldReplacements } from './steering/deliveries'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, readdir, realpath } from 'node:fs/promises'
@@ -20,7 +21,9 @@ async function journalPath(root: string, id: string) {
   return matches[0]
 }
 
-async function readPresentations(path: string, id: string, preset: string) {
+async function readPresentations(path: string, id: string, preset: string, root: string) {
+  const replacements = await coldReplacements(root, id)
+  let turn = 0
   const stream = createReadStream(path, { encoding: 'utf8' })
   const lines = createInterface({ input: stream, crlfDelay: Infinity })
   const events: DshNativeEvent[] = []
@@ -34,9 +37,17 @@ async function readPresentations(path: string, id: string, preset: string) {
             header.agentPreset !== preset || !isAbsolute(header.cwd)) throw new Error('ARTIFACT_DENIED')
         cwd = header.cwd
         inherited = header.isSeeded === true && !!header.parentSession
-      } else if (line.includes('deliverables/presented')) {
+      } else if (line.includes('deliverables/presented') ||
+          (replacements.size && (line.includes('turn/start') || line.includes('user/message')))) {
         const row = JSON.parse(line)
-        if (row.type === 'deliverables/presented' && Number.isSafeInteger(row.seq) && row.data) {
+        if (row.type === 'turn/start') {
+          turn = row.data.turn
+          events.push({ nativeType: row.type, cursor: -1, time: row.time, data: row.data })
+        } else if (row.type === 'user/message') {
+          const record = replacements.get(row.data.id)
+          if (record?.turn === turn) events.push({ nativeType: 'movo/steering', cursor: -1,
+            time: row.time, data: { phase: 'incorporated', replaces: record.replaces } })
+        } else if (row.type === 'deliverables/presented' && Number.isSafeInteger(row.seq) && row.data) {
           events.push({ nativeType: row.type, nativeSeq: row.seq, cursor: -1, time: row.time, data: row.data })
         }
       }
@@ -61,7 +72,7 @@ export async function historicalPresentedFile(
   if (binding.preset_id !== preset || !binding.profile_version) throw new Error('ARTIFACT_DENIED')
   const base = await realpath(storage)
   const root = join(base, createHash('sha256').update(isolation).digest('hex'))
-  const { cwd, events, inherited } = await readPresentations(await journalPath(root, id), id, preset)
+  const { cwd, events, inherited } = await readPresentations(await journalPath(root, id), id, preset, root)
   if (preset === 'code') {
     if (!catalog) throw new Error('ARTIFACT_DENIED')
     const project = binding.worktree

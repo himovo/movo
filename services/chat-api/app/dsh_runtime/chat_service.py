@@ -645,11 +645,15 @@ class DshChatService:
                 )
             except Exception:
                 pass
+        from .steering.projection import initiator
+        from .events.repository import KernelEventRepository
+        private = isinstance(self._events, KernelEventRepository) and initiator(message, user_id, binding)
         rows = await self._events.list_for_message(
             message_id,
             tenant_id=tenant_id,
             user_id=user_id,
             after_cursor=after_cursor,
+            **({"initiator": True} if private else {}),
         )
         all_rows = await self._events.all_for_message(message_id, tenant_id=tenant_id, user_id=user_id)
         terminal = next(

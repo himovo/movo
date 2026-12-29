@@ -1,3 +1,4 @@
+import { steeringBridge } from './steering'
 import { contextBridge, ipcRenderer } from 'electron'
 import type { BrowserPurpose, DesktopUpdateState, DshCodeSession, DshDirectoryEntry, DshExecutionEvent, DshFileDiff, DshFilePreview, DshGitBranchSnapshot, DshGitCommitResult, DshGitPushResult, DshPendingApproval, DshRuntimeStatus, DshTaskChangeSet, DshTaskFileDiff, DshTerminalEvent, DshTurnCancelResult, DshWorkspace, DshWorkspaceInspection, DshWorkspaceSummary, EnterpriseConnectionResult, SaveResult, Settings } from '../shared/contracts'
 import { createNativeAutomationPreloadBridge } from './native_automation_bridge'
@@ -77,6 +78,7 @@ contextBridge.exposeInMainWorld('__ASKAI_ELECTRON__', {
       ipcRenderer.invoke('desktop:dsh-code-session-create', { workspace_id, draft_id, title, model_id, use_worktree, source_ref, permission_mode }),
   },
   dshCodeSession: {
+    ...steeringBridge('code'),
     codeHistory: (id: string, tasks: string[]) => ipcRenderer.invoke('desktop:code-history', id, tasks),
     historyPreset: (id: string) => ipcRenderer.invoke('desktop:history-preset', id),
     openPresentedFile: (session_id: string, artifact_id: string, filename?: string): Promise<{ opened: boolean }> =>

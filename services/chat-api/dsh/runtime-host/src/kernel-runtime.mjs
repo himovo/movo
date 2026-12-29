@@ -66,7 +66,11 @@ import { NativeCompactionCommand } from './native-compaction-command.mjs'
 import { readContextUsage } from './official-host/context-usage.mjs'
 import { SharedOperation } from './shared-operation.mjs'
 
+import { recoveredTurn } from './steering/snapshot.mjs'
+import { SteeringService } from './steering/service.mjs'
+
 export class KernelRuntime {
+  #steering
   #ctx
   #handles = new Map()
   #resuming = new SharedOperation()
@@ -141,6 +145,8 @@ export class KernelRuntime {
         !this.modelProfile?.toolProfile?.nativeReplacements?.includes(tool.name)).map(tool => tool.name) ?? [],
     })
     this.#ctx = ctx
+    this.#steering = new SteeringService(durableStorageRoot ?? this.storageRoot, ctx, this.#journal,
+      id => this.#compactionCommand.isActive(id))
     this.#productExtension = await installProductRuntimeExtension(ctx, {getModelProfile:()=>this.modelProfile,createUserMessage})
     this.#nativePluginWeb = new NativePluginWeb(ctx, this.modelProfile?.plugins)
     this.#managedPlugins = new ManagedPluginBridge(ctx)
@@ -209,6 +215,7 @@ export class KernelRuntime {
       this.#liveAssistantStream.observeFrame(agent.id, frame)
     }, { global: true })
     ctx.on('session/event', (session, event) => {
+      this.#steering.gates.get(session.id)?.observe(event)
       this.#liveAssistantStream.observeSessionEvent(session, event)
       const selection = this.#skillInvocations.observe(session.id, event)
       if (selection !== undefined) this.#journal.append(session.id, 'skill/selected', selection)
@@ -346,18 +353,27 @@ export class KernelRuntime {
       try { await bindExecutionHost(this.#ctx, handle.agent.session, remote) }
       catch (error) { await handle.dispose(); throw error }
     }
+    let restored
+    try { restored = await this.#steering.resume(handle.agent, persisted.events) }
+    catch (error) { this.#steering.gates.delete(sessionId); await handle.dispose(); throw error }
     this.#handles.set(sessionId, handle)
     const commands = new Set()
     this.#journal.resetFromEvents(
       sessionId,
-      persisted.events.flatMap(event => compatibleSessionEvents(event, commands)),
+      restored.flatMap(event => compatibleSessionEvents(event, commands)),
     )
     this.#journal.ensureCursorFloor(sessionId, cursorFloor)
     this.#journal.append(sessionId, 'agent/status', { status: handle.agent.status })
     return await this.describeSession(handle.agent)
   }
 
-  async send({ sessionId, mode, content, temporalContext, turnContext, permissionPreset, approvalReviewer, approvalPolicy }) {
+  steering(request, response, sessionId, id, query) {
+    return this.#steering.route(request, response, sessionId, id, query, {
+      credential:()=>this.#modelAdapter?.config, ctx:this.#ctx, vision:this.modelProfile?.visionEnabled === true, approvals:this.#desktopApprovals,
+    })
+  }
+
+  async send({ sessionId, steering, mode, content, temporalContext, turnContext, permissionPreset, approvalReviewer, approvalPolicy }) {
     const agent = this.#requireAgent(sessionId)
     if (this.#compactionCommand.isActive(sessionId)) throw new Error('Session has an active compaction command')
     if (this.#compactionCommand.accepts(content)) return this.#compactionCommand.start(this.#ctx, agent)
@@ -412,7 +428,7 @@ export class KernelRuntime {
     })
     try {
       if (mode === 'steer') agent.steer(message)
-      else agent.followup(message)
+      else this.#steering.dispatch(agent, message, steering)
     } catch (error) {
       this.#skillInvocations.clear(sessionId)
       throw error
@@ -450,6 +466,7 @@ export class KernelRuntime {
 
   async cancel(sessionId, cause) {
     const agent = this.#requireAgent(sessionId)
+    this.#steering.gates.get(sessionId)?.stop()
     await this.#compactionCommand.cancel(sessionId)
     return await cancelSessionWork(this.#ctx, agent, cause)
   }
@@ -482,6 +499,10 @@ export class KernelRuntime {
   answerQuestion(sessionId, questionId, answers) {
     this.#requireAgent(sessionId)
     return this.#userQuestions.answer(sessionId, questionId, answers)
+  }
+
+  recoveredTurn(sessionId, run) {
+    return recoveredTurn(this.#steering.gates.get(sessionId),this.#journal,sessionId,run)
   }
 
   events(sessionId, afterCursor) {
@@ -562,6 +583,7 @@ export class KernelRuntime {
   async disposeSession(sessionId) {
     const handle = this.#handles.get(sessionId)
     if (handle === undefined) return { disposed: false }
+    this.#steering.gates.get(sessionId)?.stop()
     await this.#compactionCommand.cancel(sessionId)
     this.#handles.delete(sessionId)
     this.#temporalContext.remove(sessionId)
@@ -571,6 +593,7 @@ export class KernelRuntime {
     this.#userQuestions.clearSession(sessionId)
     await handle.agent.whenIdle()
     await handle.dispose()
+    this.#steering.gates.delete(sessionId)
     this.#liveAssistantStream.remove(sessionId)
     this.#journal.remove(sessionId)
     return { disposed: true }
@@ -661,10 +684,12 @@ export class KernelRuntime {
     this.#deferredSkillDispose?.()
     this.#deferredResourceDispose?.()
     for (const [sessionId, handle] of [...this.#handles.entries()]) {
+      this.#steering.gates.get(sessionId)?.stop()
       await this.#compactionCommand.cancel(sessionId)
       this.#handles.delete(sessionId)
       handle.agent.cancel({ kind: 'disposed' })
       await handle.dispose()
+      this.#steering.gates.delete(sessionId)
       this.#liveAssistantStream.remove(sessionId)
     }
     this.#modelAdapterDispose?.()

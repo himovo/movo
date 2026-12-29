@@ -66,6 +66,12 @@ class KernelEventProjector:
                 "source_scope": source_scope,
                 "selection_mode": selection_mode,
             }
+        elif event_type == "user.steering":
+            from app.dsh_runtime.steering.projection import project
+            steering = project(event.payload, message_id)
+            if not steering:
+                return None
+            projected_type, item_kind, item_id, payload = steering
         elif event_type == "agent.message.delta":
             text = self._delta_text(event.payload)
             if not text:
@@ -146,6 +152,10 @@ class KernelEventProjector:
                 "status": "succeeded" if ok else "failed",
                 "ok": ok,
             }
+            if presentation.get("delivery_mode") == "authoritative_markdown":
+                from app.dsh_runtime.steering.contracts import enabled
+                if enabled():
+                    payload["delivery_mode"] = "authoritative_markdown"
             if name == "run_script" and isinstance(result_value, dict):
                 receipt = result_value.get("execution_environment")
                 if isinstance(receipt, dict):
@@ -167,6 +177,9 @@ class KernelEventProjector:
             # ASKAI's persisted EnterpriseApproval is the single UI authority.
             # Native DSH approval events remain in the kernel inbox for audit,
             # but cannot safely drive UI state because `decided` omits callId.
+            return None
+        elif event_type == "model.request.failed" and event.payload.get("code") in {"transport", "timeout"}:
+            # DSH can retry this attempt. Only turn/end determines the outcome.
             return None
         elif event_type in {"model.request.failed", "runtime.failed"}:
             projected_type, item_kind, item_id = (

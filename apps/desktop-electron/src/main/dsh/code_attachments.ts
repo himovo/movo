@@ -5,8 +5,7 @@ export interface CodeAttachment { name: string; mediaType: string; data: Uint8Ar
 const MAX_BYTES = 50 * 1024 * 1024
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 
-/** Keep task inputs in the actual session workspace, including worktree sessions. */
-export async function prepareCodeAttachments(root: string, text: string, attachments: CodeAttachment[]) {
+export function validateCodeAttachments(attachments: CodeAttachment[]) {
   if (!Array.isArray(attachments) || attachments.length > 20) throw new Error('Too many task attachments (maximum 20)')
   let total = 0
   for (const file of attachments) {
@@ -16,6 +15,11 @@ export async function prepareCodeAttachments(root: string, text: string, attachm
     total += file.data.byteLength
     if (total > MAX_BYTES) throw new Error('Task attachments exceed the 50 MB limit')
   }
+}
+
+/** Keep task inputs in the actual session workspace, including worktree sessions. */
+export async function prepareCodeAttachments(root: string, text: string, attachments: CodeAttachment[]) {
+  validateCodeAttachments(attachments)
   const images: Array<{ type: string; data: { mediaType: string; data: string; name: string } }> = []
   if (!attachments.length) return { text, images }
   const directory = await mkdtemp(join(root, '.movo-attachments-'))

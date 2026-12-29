@@ -22,6 +22,8 @@ def terminal_failure(reason):
         return {}
     code = str(error.get("code") or "").upper()
     message = str(error.get("message") or "")
+    if code in {"TRANSPORT", "TIMEOUT"}:
+        return {"code": code, "message": "SERVICE_CONNECTION_FAILED", "retryable": True}
     if code == "MODEL_SWITCH_COMPACTION_FAILED":
         return {"code": code, "message": "Model switch could not prepare history", "retryable": False}
     if "insufficient_quota" in message.lower() or code == "INSUFFICIENT_QUOTA":

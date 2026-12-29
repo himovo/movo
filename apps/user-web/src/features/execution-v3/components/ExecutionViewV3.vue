@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { ExecutionStoreV3 } from '../stores/executionStore'
 import { t, useLocale } from '../../../composables/i18n'
+import SteeringTimelineItem from '../../steering/SteeringTimelineItem.vue'
 import CommentaryItem from './CommentaryItem.vue'
 import ProvisionalAssistantItem from './ProvisionalAssistantItem.vue'
 import ActivityItem from './ActivityItem.vue'
@@ -114,6 +115,7 @@ function toggle() {
           :status-items="entry.statusItems"
           :run-status="store.state.runStatus"
         />
+        <SteeringTimelineItem v-else-if="entry.item.kind === 'steering'" :item="entry.item" />
         <CommentaryItem v-else-if="entry.item.kind === 'commentary'" v-show="!collapsed" :item="entry.item" />
         <ProvisionalAssistantItem v-else-if="entry.item.kind === 'final_answer'" :item="entry.item" />
         <ActivityItem
@@ -143,7 +145,7 @@ function toggle() {
 .execution-v3-toggle svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transform:rotate(90deg); transition:transform .18s ease; }
 .execution-v3-elapsed { min-width:4.5em; color:#7c8798; font-variant-numeric:tabular-nums; font-weight:500; }
 .collapsed .execution-v3-toggle svg { transform:rotate(0deg); }
-.execution-v3-list { display:flex; flex-direction:column; gap:4px; padding:3px 4px 7px; }
+.execution-v3-list { --timeline-inset:4px; display:flex; flex-direction:column; gap:4px; padding:3px var(--timeline-inset) 7px; }
 .execution-v3-placeholder { display:flex; align-items:center; min-height:28px; }
 .execution-v3-thinking {
   color:transparent;

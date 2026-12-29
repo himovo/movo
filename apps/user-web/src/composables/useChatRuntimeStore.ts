@@ -891,7 +891,10 @@ async function sendMessage(key: string, input: SendInput, callbacks: RuntimeCall
           resolvePaneSession(pane, sid, callbacks)
         },
         onMessageId: (mid) => {
-          assistantMsg.message_id = mid
+          // Publish the header through Vue's proxy so task controls observe the new identity.
+          const live = pane.messages.find(row => row._id === assistantMsg._id)
+          if (live) live.message_id = mid
+          else assistantMsg.message_id = mid
           adoptLocalPostMessageId(pane, mid)
         },
         onUserMessageId: (mid) => {

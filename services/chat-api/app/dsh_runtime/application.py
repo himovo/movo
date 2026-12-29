@@ -53,6 +53,7 @@ class DshRuntimeApplication:
 
     def __init__(self) -> None:
         self._transport: HttpKernelHostTransport | None = None
+        self.steering_gateway: DshAgentKernelGateway | None = None
         self.chat: DshChatService | None = None
         self.context_usage: ContextUsageReader | None = None
         self.claim_recovery: TurnTerminalRecovery | None = None
@@ -98,6 +99,7 @@ class DshRuntimeApplication:
             kernel_version=self.KERNEL_VERSION,
             profile_resolver=resolver,
         )
+        self.steering_gateway = gateway
         conversations = ConversationRepository(db)
         bindings = KernelBindingRepository(db)
         events = KernelEventRepository(db)
@@ -204,6 +206,7 @@ class DshRuntimeApplication:
             await self.chat.shutdown()
         if self._transport is not None:
             await self._transport.close()
+        self.steering_gateway = None
         self.chat = None
         self.claim_recovery = None
         self.tools = None

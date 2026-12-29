@@ -1101,6 +1101,8 @@ async def get_session(
         if stored_events_for_msg and not events_for_msg:
             events_for_msg = stored_events_for_msg
         if events_for_msg:
+            from app.dsh_runtime.steering.projection import initiator, snapshot_rows
+            events_for_msg = snapshot_rows(events_for_msg, initiator(msg, user_id), msg.get("steering_drafts"))
             events_for_msg = normalize_execution_history(events_for_msg)
 
         if events_for_msg:

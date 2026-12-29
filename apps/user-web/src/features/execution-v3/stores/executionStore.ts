@@ -1,3 +1,4 @@
+import { acceptsTransition, replaceOutputs } from '../../steering/transitions'
 import { computed, markRaw, reactive } from 'vue'
 import type { ArtifactItem, EvidenceBundleItem } from '../domain/delivery'
 import type { ExecutionItemV3, ExecutionStateV3, V3ItemStatus } from '../domain/model'
@@ -35,10 +36,16 @@ export function createExecutionStoreV3(history?: unknown[]) {
     if (event.type === 'run.cancelled') state.runStatus = 'cancelled'
     if (event.type === 'run.blocked') state.runStatus = 'blocked'
     if (TERMINAL_RUN_EVENT_TYPES.has(event.type)) state.runEndedAt = event.ts
-    if (['run.completed', 'run.failed', 'run.cancelled'].includes(event.type)) {
+    if (TERMINAL_RUN_EVENT_TYPES.has(event.type)) {
       for (const id of state.order) {
         const item = state.items[id]
         if (item.status !== 'running') continue
+        if (item.kind === 'steering') {
+          item.status = 'abandoned'
+          item.payload = { ...item.payload, phase: 'unknown' }
+          continue
+        }
+        if (event.type === 'run.blocked') continue
         item.status = event.type === 'run.completed'
           ? 'completed'
           : event.type === 'run.cancelled' ? 'cancelled' : 'abandoned'
@@ -47,14 +54,16 @@ export function createExecutionStoreV3(history?: unknown[]) {
     if (!event.item_id || !event.item_kind) return
 
     const existing = state.items[event.item_id]
+    const steering = existing?.kind === 'steering'
+    if (steering && !acceptsTransition(existing, event)) return
     const clearsIntervention = Boolean(
       existing
       && event.item_kind === 'browser_handoff'
       && event.type === 'item.completed'
       && event.payload?.cleared,
     )
-    if (existing && event.revision <= existing.revision && !clearsIntervention) return
-    const payload = { ...(existing?.payload || {}), ...(event.payload || {}) }
+    if (existing && !steering && event.revision <= existing.revision && !clearsIntervention) return
+    const payload = { ...(!steering && existing?.payload || {}), ...(event.payload || {}) }
     if (event.type === 'item.delta') {
       payload.text = String(existing?.payload?.text || '') + String(event.payload?.text || '')
     }
@@ -73,6 +82,7 @@ export function createExecutionStoreV3(history?: unknown[]) {
     state.items[item.id] = item
     if (!existing) state.order.push(item.id)
 
+    if (item.kind === 'steering') replaceOutputs(state, item.payload)
     if (item.kind === 'final_answer' && event.type === 'item.completed') state.finalAnswerComplete = true
     if (item.kind === 'browser_handoff') {
       state.intervention = event.type === 'item.completed' ? null : payload

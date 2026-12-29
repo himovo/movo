@@ -4,10 +4,12 @@
  * workspace views, task change sets, and commits.
  */
 const RUNTIME_ARTIFACT_ROOTS = new Set(['.screens'])
+const STEERING_DIR = /^\.movo-steering-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const STAGE_BATCH_SIZE = 256
 
 export const SOURCE_CHANGE_PATHSPECS = [
   '.',
+  ':(exclude,glob).movo-steering-????????-????-4???-????-????????????/**',
   ...Array.from(RUNTIME_ARTIFACT_ROOTS).flatMap(path => [
     `:(exclude)${path}`,
     `:(exclude)${path}/**`,
@@ -17,11 +19,11 @@ export const SOURCE_CHANGE_PATHSPECS = [
 export function isRuntimeArtifactPath(value: string): boolean {
   const normalized = value.replaceAll('\\', '/').replace(/^\.\//, '')
   const root = normalized.split('/', 1)[0]
-  return RUNTIME_ARTIFACT_ROOTS.has(root)
+  return isRuntimeArtifactDirectory(root)
 }
 
 export function isRuntimeArtifactDirectory(name: string): boolean {
-  return RUNTIME_ARTIFACT_ROOTS.has(name)
+  return RUNTIME_ARTIFACT_ROOTS.has(name) || STEERING_DIR.test(name)
 }
 
 /**

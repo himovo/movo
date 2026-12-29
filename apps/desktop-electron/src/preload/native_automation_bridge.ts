@@ -1,3 +1,4 @@
+import { steeringBridge } from './steering'
 import { ipcRenderer } from 'electron'
 import type {
   CodePermissionMode,
@@ -48,6 +49,7 @@ export function createNativeAutomationPreloadBridge() {
       },
     },
     dshNativeSession: {
+      ...steeringBridge('native'),
       create: (
         draft_id: string,
         title: string,

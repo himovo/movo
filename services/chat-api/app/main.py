@@ -129,6 +129,7 @@ from app.api.endpoints import (
     context_usage,
     image_edits,
     dsh_chat,
+    steering,
     chat_file_preview,
     desktop_release,
     user_questions,
@@ -168,11 +169,13 @@ from app.api.endpoints import (
     token_usage,
     videos,
 )
+from app.dsh_runtime.steering.revalidate import router as steering_claim_router
 from app.services.videos import worker as video_worker
 from app.scheduled_tasks import scheduled_task_scheduler
 from app.governance.suspensions import suspension_service
 
 app.include_router(dsh_chat.router, prefix="/api")
+app.include_router(steering.router, prefix="/api")
 app.include_router(chat_file_preview.router, prefix="/api")
 app.include_router(desktop_release.router, prefix="/api")
 app.include_router(user_questions.router, prefix="/api")
@@ -214,6 +217,7 @@ app.include_router(quota.router, prefix="/api")
 app.include_router(scheduled_tasks.router, prefix="/api")
 app.include_router(shortcuts.router, prefix="/api")
 app.include_router(dsh_model_gateway.router)
+app.include_router(steering_claim_router)
 app.include_router(dsh_tool_gateway.internal_router)
 app.include_router(sandbox_audit_internal.router)
 app.include_router(dsh_skill_bundles.router)

@@ -13,7 +13,8 @@ async def continuation_text(conversations, binding, message_id, text):
         rows = rows[1:]
     history = []
     remaining = 24000
-    for row in rows:
+    from app.dsh_runtime.steering.projection import history_rows
+    for row in history_rows(rows):
         content = row.get("content")
         if row.get("role") not in ("user", "assistant") or not isinstance(content, str) or not content.strip():
             continue

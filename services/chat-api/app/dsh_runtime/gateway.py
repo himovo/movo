@@ -262,9 +262,21 @@ class DshAgentKernelGateway(AgentKernelContract):
                     temporal_context.model_dump(mode="json")
                 ),
                 "turnContext": request.turn_context,
+                **({"steering": request.steering} if request.steering and not native_compact else {}),
             },
         )
         return self._required_text(response, "messageId")
+
+    async def steering(self, session_id, runtime_id, method, body, steering_id=None):
+        binding = self._binding(session_id)
+        if binding.runtime_id != runtime_id:
+            raise DshProtocolError("Steering runtime changed")
+        path = f"/v1/runtimes/{runtime_id}/sessions/{session_id}/steering"
+        if steering_id:
+            path += "/" + steering_id
+        if method == "GET":
+            return await self._transport.request(method, path, params=body)
+        return await self._transport.request(method, path, json=body)
 
     async def execute_plugin_command(
         self, session_id: str, selected_id: str, line: str,
@@ -342,11 +354,14 @@ class DshAgentKernelGateway(AgentKernelContract):
             )
 
     async def events_once(self, session_id: str, after_cursor: int = 0) -> list[KernelEventEnvelope]:
+        from .steering.recovery import snapshot_scope
+        scope = snapshot_scope.get()
+        recovery = scope[1:] if scope and scope[0] == session_id else None
         binding = self._binding(session_id)
         response = await self._transport.request(
             "GET",
             f"/v1/runtimes/{binding.runtime_id}/sessions/{session_id}/events",
-            params={"after": after_cursor},
+            params={"after": after_cursor, **({"steering_run": recovery[0]} if recovery else {})},
         )
         native_events = response.get("events")
         if not isinstance(native_events, list):
@@ -366,6 +381,9 @@ class DshAgentKernelGateway(AgentKernelContract):
                 continue
             cursor = event.cursor
             mapped.append(event)
+        if recovery and response.get("snapshot") is True:
+            run, tenant, repo = recovery
+            return await repo.unpersisted_turn(mapped, session_id, run, tenant)
         return mapped
 
     async def head_cursor(self, session_id: str) -> int:

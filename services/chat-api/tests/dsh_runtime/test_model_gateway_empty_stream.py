@@ -4,6 +4,8 @@ import asyncio
 import json
 import logging
 
+import httpx
+
 from app.dsh_runtime.model_gateway.service import ModelGatewayRequest, ModelGatewayService
 from app.dsh_runtime.model_gateway.token import ModelGatewayClaims
 from app.llm.types import LLMResponse, Message, Role
@@ -106,3 +108,24 @@ def test_provider_error_after_text_does_not_retry(caplog):
     events = asyncio.run(_events(client))
     assert client.calls == 1
     assert [event["type"] for event in events] == ["text-delta", "error"]
+
+
+def test_transient_failure_delegates_only_unpublished_attempts_to_host():
+    for failure, code in (
+        (httpx.RemoteProtocolError("incomplete chunked read"), "model_transport"),
+        (httpx.ReadError("reset"), "model_transport"),
+        (httpx.ReadTimeout(""), "model_timeout"),
+    ):
+        for partial in (_chunk(), _chunk("partial"), _chunk(tool_calls=[{"index": 0, "arguments_delta": "{"}])):
+            class Interrupted(SequenceClient):
+                async def astream(self, messages, **kwargs):
+                    self.calls += 1
+                    yield partial
+                    raise failure
+
+            client = Interrupted([])
+            events = asyncio.run(_events(client))
+            assert client.calls == 1
+            assert events[-1]["error"]["code"] == code
+            assert events[-1]["error"]["retryable"] == (not partial.content and not partial.tool_calls)
+            assert not any(event["type"] == "tool-call" for event in events)

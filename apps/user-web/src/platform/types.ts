@@ -142,7 +142,7 @@ export interface DshExecutionEvent {
   ts: number
   type: 'run.started' | 'run.completed' | 'run.failed' | 'run.cancelled'
     | 'item.started' | 'item.updated' | 'item.delta' | 'item.completed' | 'item.failed'
-  item_kind?: 'commentary' | 'final_answer' | 'tool' | 'approval' | 'activity' | 'error'
+  item_kind?: 'steering' | 'commentary' | 'final_answer' | 'tool' | 'approval' | 'activity' | 'error'
   item_id?: string
   revision: number
   stream_seq: number

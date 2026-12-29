@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useSteering } from '../../features/steering/context'
+import { useSteeringDraft } from '../../features/steering/useSteeringDraft'
+import SteeringActions from '../../features/steering/SteeringActions.vue'
 import KnowledgeMentionPicker from './knowledge/KnowledgeMentionPicker.vue'
 import KnowledgeReferenceChips from './knowledge/KnowledgeReferenceChips.vue'
 import { useKnowledgeMentions } from './knowledge/useKnowledgeMentions'
@@ -110,9 +113,14 @@ const {
   pickerElement: () => skillPickerRef.value?.root,
   closeAttachmentMenu, resizeInput: autoResizeComposerInput,
 })
+const steering = useSteering()
+const steeringActive = computed(() => !!steering?.target.value && !props.blocked)
+const filesBlocked = computed(() => steeringActive.value && !steering?.features.value.files)
+const inputLocked = ref(false)
+const disabled = computed(() => !!(props.blocked || (props.running && !steeringActive.value) || inputLocked.value))
 const mentions = useKnowledgeMentions({
   input: userInput, element: composerInputRef, userId: () => props.userId, mainId: () => props.mainId,
-  allowed: () => props.allowKnowledge !== false && !props.running && !props.blocked,
+  allowed: () => props.allowKnowledge !== false && !disabled.value,
   onOpen: () => { closeSkillPicker(); closeAttachmentMenu() }, resize: autoResizeComposerInput, onLimit: () => message.warning(t('knowledgeMention.limit')),
 })
 function onComposerInput() {
@@ -125,9 +133,10 @@ const {
   revokePendingImage, removePendingImage, removePendingDocument,
   onFilesSelected, onComposerPaste,
 } = useComposerAttachments({
-  disabled: () => !!(props.running || props.blocked),
-  context: () => [props.userId, props.mainId, props.sessionId],
+  disabled: () => disabled.value || filesBlocked.value,
+  context: () => [props.userId, props.mainId, props.sessionId, steering?.target.value?.run],
   code: () => !!props.codeAttachments,
+  pasteDocuments: () => steeringActive.value,
   warn: (key, params) => message.warning(t(key, params)),
   onAttach: () => {
     closeSkillPicker()
@@ -135,6 +144,24 @@ const {
   },
   focusInput: () => composerInputRef.value?.focus(),
 })
+
+const guide = useSteeringDraft({
+  text: userInput, images: pendingImages, documents: pendingDocuments, references: mentions.selected,
+  focus: () => { autoResizeComposerInput(); composerInputRef.value?.focus() },
+  blocked: () => !!(props.blocked || props.stopping || importing.value || !props.active),
+  owner: () => JSON.stringify([props.mainId, props.userId, props.sessionId]),
+  reset: () => { mentions.close(); closeSkillPicker(); closeAttachmentMenu(); resetComposerInputHeight() },
+})
+const sendingToRun = computed(() => props.running && steeringActive.value && guide.hasContent.value && !props.stopping)
+function activateComposer() {
+  if (!props.running) return sendMessage()
+  if (!sendingToRun.value) return emit('stop')
+  if (!disabled.value && !importing.value && validateAttachments()) guide.send()
+}
+
+watch([guide.busy, guide.pending], () => {
+  inputLocked.value = guide.busy.value || !!guide.pending.value
+}, { flush: 'sync' })
 
 function autoResizeComposerInput() {
   const el = composerInputRef.value
@@ -159,7 +186,7 @@ function toggleAttachmentMenu() {
 
 function pickAttachments(folder: boolean) {
   closeAttachmentMenu()
-  if (props.blocked || props.running || importing.value) return
+  if (disabled.value || importing.value) return
   const input = folder ? folderInputRef : fileInputRef
   input.value?.click()
 }
@@ -261,6 +288,10 @@ function onComposerKeydown(event: KeyboardEvent) {
       selectActiveSkill()
       return
     }
+    if (props.running) {
+      if (sendingToRun.value && !event.repeat) activateComposer()
+      return
+    }
     sendMessage()
   }
 }
@@ -268,11 +299,7 @@ function onComposerKeydown(event: KeyboardEvent) {
 let awaitingPreference = false
 async function sendMessage() {
   if (props.blocked || importing.value) return
-  if (props.running) {
-    if (props.stopping) return
-    emit('stop')
-    return
-  }
+  if (props.running) return
   if (awaitingPreference) return
   const session = props.sessionId
   const model = props.selectedModelId
@@ -345,7 +372,7 @@ async function setTextAndFocus(text: string) {
   composerInputRef.value?.focus()
 }
 
-const canDropFiles = computed(() => props.active && !props.running && !props.blocked && !importing.value)
+const canDropFiles = computed(() => props.active && !disabled.value && !filesBlocked.value && !importing.value)
 
 defineExpose({
   canDropFiles,
@@ -394,8 +421,10 @@ watch(() => props.allowKnowledge, (allowed) => {
       <div v-if="isNewSessionView" class="composer-welcome-title mb-6 text-center text-4xl font-semibold text-slate-800">
         {{ welcomeTitle }}
       </div>
-      <KnowledgeReferenceChips :items="mentions.selected.value" removable @remove="mentions.remove" />
-      <ComposerSelections
+      <button v-if="guide.saved.value && !running" type="button" class="mb-1 text-xs text-blue-600"
+        @click="guide.restore">{{ t('steer.restore') }}</button>
+      <KnowledgeReferenceChips :items="mentions.selected.value" :removable="!inputLocked" @remove="mentions.remove" />
+      <ComposerSelections v-if="!steeringActive"
         :knowledge-qa-enabled="knowledgeQaEnabled"
         :knowledge-label="knowledgeLabel"
         :selected-skill="selectedSkill"
@@ -406,14 +435,17 @@ watch(() => props.allowKnowledge, (allowed) => {
       <div class="composer-context-slot"><slot name="context" /></div>
       <div class="composer-card relative flex w-full flex-col border border-gray-200 bg-white px-3 pb-1.5 pt-2.5 rounded-2xl shadow-xl focus-within:ring-1 focus-within:ring-black/5 focus-within:border-gray-300 transition-all duration-300">
         <div v-if="importing" role="status" class="mb-1 text-sm text-blue-600">{{ t('composer.loading') }}</div>
+        <SteeringActions v-if="steeringActive" v-model:approval="guide.approval.value" v-model:replaces="guide.replaces.value"
+          :editing="!!guide.editing.value" :busy="guide.busy.value" :unknown="!!guide.pending.value"
+          @cancel="guide.cancel" @check="guide.check" />
         <ComposerAttachmentPreviews
           :images="pendingImages"
           :documents="pendingDocuments"
           :doc-icon="docIcon"
           @image-preview="openPendingImagePreview"
           @document-preview="emit('document-preview', $event)"
-          @remove-image="removePendingImage"
-          @remove-document="removePendingDocument"
+          @remove-image="!inputLocked && removePendingImage($event)"
+          @remove-document="!inputLocked && removePendingDocument($event)"
         />
         <ComposerSkillPicker
           v-if="skillPickerOpen"
@@ -446,7 +478,7 @@ watch(() => props.allowKnowledge, (allowed) => {
           @compositionend="onComposerCompositionEnd"
           rows="1"
           :placeholder="t('chat.composer.placeholder')"
-          :disabled="running || blocked"
+          :disabled="disabled"
           :aria-expanded="skillPickerOpen || mentions.open.value"
           aria-haspopup="listbox"
           :aria-activedescendant="skillPickerOpen && activeSkillIndex >= 0 ? `skill-picker-option-${activeSkillIndex}` : undefined"
@@ -457,11 +489,11 @@ watch(() => props.allowKnowledge, (allowed) => {
         <ComposerAttachmentMenu
           ref="attachmentMenuRef"
           :open="attachmentMenuOpen"
-          :video-label="videoLabel"
+          :video-label="steeringActive ? undefined : videoLabel"
           @video="attachmentMenuOpen = false; emit('video')"
-          :running="running"
-          :blocked="blocked || importing"
-          :allow-knowledge="allowKnowledge"
+          :running="running && !steeringActive"
+          :blocked="disabled || importing || filesBlocked"
+          :allow-knowledge="!steeringActive && allowKnowledge"
           :knowledge-qa-enabled="knowledgeQaEnabled"
           :knowledge-label="knowledgeLabel"
           @toggle="toggleAttachmentMenu"
@@ -492,11 +524,11 @@ watch(() => props.allowKnowledge, (allowed) => {
           @select="selectChatModel"
         />
         <ComposerActionButton
-          :running="running"
+          :running="running && !sendingToRun"
           :stopping="stopping"
-          :disabled="importing || blocked || stopping || (!userInput.trim() && pendingImages.length === 0 && pendingDocuments.length === 0 && !selectedSkill && !running)"
+          :disabled="sendingToRun ? disabled || importing : (!running && importing) || blocked || stopping || (!userInput.trim() && pendingImages.length === 0 && pendingDocuments.length === 0 && !selectedSkill && !running)"
           :locale="locale"
-          @activate="sendMessage"
+          @activate="activateComposer"
         />
         </div>
       </div>

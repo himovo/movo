@@ -1,3 +1,4 @@
+import { steeringMessages } from './steeringMessages'
 import { skillTagMessages } from './skillTags'
 import { codeHistoryMessages } from './codeHistoryMessages'
 import { approvalPromptMessages } from './approvalPromptMessages'
@@ -34,6 +35,7 @@ export type Locale = 'zh' | 'en'
 export type MessageValue = string | Record<Locale, string>
 
 export const messages = {
+  ...steeringMessages,
   'teamSpaces.sidebar': { zh: '团队空间', en: 'Team spaces' },
   ...passwordMessages,
   ...ssoMessages,

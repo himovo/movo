@@ -37,3 +37,14 @@ def selected_paths(events: list[dict[str, Any]], conversation: Path, conversatio
                 seen.add(resolved)
                 selected.append(resolved)
     return selected
+
+
+def delivery_paths(events: list[dict[str, Any]], conversation: Path, conversation_id: str,
+                   replaced: set[str], fallback: list[Path]) -> tuple[list[Path], bool]:
+    """Filter the directory fallback too, without deleting any workspace file."""
+    active = [e for e in events if e.get("payload", {}).get("callId") not in replaced]
+    obsolete = [e for e in events if e.get("payload", {}).get("callId") in replaced]
+    selected = selected_paths(active, conversation, conversation_id)
+    excluded = set(selected_paths(obsolete, conversation, conversation_id))
+    # A new present can intentionally re-publish the same path.
+    return list(dict.fromkeys([*selected, *(p for p in fallback if p not in excluded)])), bool(active)

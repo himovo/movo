@@ -1,3 +1,4 @@
+import { DesktopSteeringControl, steeringBinding } from './steering/control'
 import { historicalPresentedFile } from './presented_file_history'
 import { recoverDesktopTurn, type RecoveryRequest } from './desktop_turn_recovery'
 import { followDesktopEvents } from './desktop_event_stream'
@@ -68,6 +69,7 @@ export class DesktopCodeRuntime {
   private credentialLeases = new Map<string, DesktopCredentialLease>()
   private readonly reviewConversations = new Map<string, string>()
   private identityEpoch = 0
+  readonly steering: DesktopSteeringControl
   private readonly gitCommits = new GitCommitService()
   private readonly gitBranches = new GitBranchService()
 
@@ -85,6 +87,9 @@ export class DesktopCodeRuntime {
     private readonly offerRepair?: OfferProjectRepair,
   ) {
     this.api = api ?? new DshRuntimeApiClient(() => launcher.connection())
+    this.steering = new DesktopSteeringControl(this.api, this.bindings, session => ({
+      epoch: this.identityEpoch, bound: this.sessions.get(session), active: this.projections.get(session),
+    }))
   }
 
   private readonly pendingTurns = new PendingDesktopTurns()
@@ -454,6 +459,7 @@ export class DesktopCodeRuntime {
         method: 'POST',
         body: {
           mode: 'prompt',
+          ...(projection ? steeringBinding(messageId, localFiles.reduce((total, file) => total + file.size, 0)) : {}),
           content: [{ type: 'text', data: { text: prepared.text } }, ...prepared.images],
           ...(selectedSkillId ? { turnContext: { selected_skill_id: selectedSkillId } } : {}),
           temporalContext: captureTemporalContext(this.timezone()),

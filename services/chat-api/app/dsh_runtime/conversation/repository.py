@@ -231,7 +231,7 @@ class ConversationRepository:
             raise LookupError("Conversation recovery boundary unavailable")
         cursor = self._messages.find(
             {**scope, "seq": {"$lt": current["seq"]}, "role": {"$in": ["user", "assistant"]}},
-            {"role": 1, "content": 1, "_id": 0}, sort=[("seq", -1)], limit=48,
+            {"role": 1, "content": 1, "steerings": 1, "_id": 0}, sort=[("seq", -1)], limit=48,
         )
         rows = await cursor.to_list(length=48)
         if len(rows) < 48:
@@ -428,7 +428,13 @@ class ConversationRepository:
         evidence_bundles: list[dict[str, Any]] | None = None,
         desktop_revision: int | None = None,
     ) -> None:
-        update = {"content": content, "execution_events": execution_events}
+        from app.dsh_runtime.steering.projection import archive, private_drafts
+        history, steerings = archive(execution_events)
+        update = {"content": content, "execution_events": history}
+        if history is not execution_events:
+            update["steering_drafts"] = private_drafts(execution_events)
+        if steerings:
+            update["steerings"] = steerings
         if documents is not None:
             update["documents"] = list(documents)
         if evidence_bundles is not None:

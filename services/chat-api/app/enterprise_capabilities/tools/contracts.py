@@ -18,6 +18,7 @@ class ToolExecuteRequest(BaseModel):
     actionId: str
     idempotencyKey: str
     currentSkillName: str = ""
+    steeringHandles: list[str] = Field(default_factory=list, max_length=50)
     executionPermit: str = Field(default="", max_length=128)
     arguments: dict[str, Any] = Field(default_factory=dict)
 

@@ -1,3 +1,4 @@
+import { projectSteering } from './steering/projection'
 import type { DshExecutionEvent, DshNativeEvent } from '../../shared/contracts'
 import { projectToolArguments } from './native_tool_arguments'
 import { readNativeToolResult } from './native_tool_result'
@@ -86,6 +87,7 @@ export function projectNativeEvent(sessionId: string, event: DshNativeEvent): Ds
   const normalized = normalize(event)
   const data = normalized.data
   const common = base(sessionId, event)
+  if (normalized.type === 'movo/steering') return projectSteering(common, data)
   if (normalized.type === 'turn/start') return { ...common, type: 'run.started', payload: { kernel: 'dsh', source: 'desktop' } }
   if (normalized.type === 'turn/end') {
     for (const key of streamedAssistantText.keys()) if (key.startsWith(`${sessionId}:`)) streamedAssistantText.delete(key)
@@ -133,7 +135,7 @@ export function projectNativeEvent(sessionId: string, event: DshNativeEvent): Ds
   if (normalized.type === 'deliverables/presented') {
     const artifacts = presentedArtifacts(sessionId, event)
     return artifacts.length ? { ...common, type: 'item.completed', item_kind: 'tool', item_id: `presented:${event.cursor}`, payload: {
-      name: 'present', display_name: 'present', status: 'succeeded', ok: true, artifacts,
+      name: 'present', display_name: 'present', ...(data.callId ? { callId: data.callId } : {}), status: 'succeeded', ok: true, artifacts,
     } } : null
   }
   if (normalized.type === 'tool/call') {

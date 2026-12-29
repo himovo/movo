@@ -1,3 +1,4 @@
+import { registerSteering } from '../steering/ipc'
 import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { presentedFileActions } from '../presented_file_actions'
 import type { CodePermissionMode } from '../../../shared/contracts'
@@ -33,6 +34,7 @@ export function registerNativeSessionIpc(
   runtime: DesktopNativeRuntime,
   cuaPermissions: CuaPermissionService,
 ): () => void {
+  const removeSteering = registerSteering(window, 'native', runtime.steering)
   const subscriptions = new Map<string, () => void>()
 
   const assertSender = (event: IpcMainInvokeEvent): void => {
@@ -189,6 +191,7 @@ export function registerNativeSessionIpc(
   })
 
   return () => {
+    removeSteering()
     for (const stop of subscriptions.values()) stop()
     subscriptions.clear()
     for (const channel of CHANNELS) ipcMain.removeHandler(channel)

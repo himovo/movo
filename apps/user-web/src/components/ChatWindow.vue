@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { provideSteering } from '../features/steering/context'
 import type { KnowledgeReference } from '../api/knowledgeReferences'
 import productUiExtension from '@movo-product-extension'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
@@ -339,6 +340,7 @@ const approvalControl = useDshToolApprovals({
   running: () => Boolean(props.running),
   onDecided: () => emit('approval-decided'),
 })
+provideSteering(props, messages, approvalControl.active, approvalControl.refresh)
 const useNativeBrowserWorkspace = computed(() => !props.sideBranch && hasNativeDesktopAutomation())
 const questionControl = useUserQuestions({
   active: () => props.active,
@@ -473,7 +475,7 @@ useChatWindowLifecycle({
         >
           <div
             :ref="(el) => setMsgRef(el, msg._id || '')" 
-            class="group/user-message flex w-full"
+            class="chat-turn-row group/user-message flex w-full"
             :class="msg.role === 'user' && isOwnMessage(msg) ? 'justify-end' : 'justify-start'"
             :data-scroll-anchor="stickyState === 'LOCKED' && msg._id === stickyAssistantMsgId ? 'true' : undefined"
             :style="msg.role === 'assistant' ? assistantTurnStyle(msg) : undefined"

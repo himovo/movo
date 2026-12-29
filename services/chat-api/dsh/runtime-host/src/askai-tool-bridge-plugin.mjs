@@ -1,3 +1,4 @@
+import { toolScope } from './steering/tool-scope.mjs'
 import { toolParameterSchema } from './tool-parameter-schema.mjs'
 import { currentExecutionPermit } from './isolated-execution-admission.mjs'
 import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
@@ -62,6 +63,7 @@ export class AskaiToolBridge {
           const key = `${exec.agent?.id ?? ''}:${String(exec.callId)}`
           try {
             const payload = await this.#post('/execute', {
+              ...toolScope(exec.agent),
               executionPermit: currentExecutionPermit(),
               profileVersion: this.#config.profileVersion,
               sessionId: exec.agent?.id,

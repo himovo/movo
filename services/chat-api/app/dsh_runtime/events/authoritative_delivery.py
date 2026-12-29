@@ -40,6 +40,21 @@ class AuthoritativeDeliveryGuard:
         self._tool_name = ""
         self._action_id = ""
 
+    async def restore(self, rows):
+        for row in rows:
+            if row.get("type") != "item.completed":
+                continue
+            if row.get("item_kind") == "tool":
+                await self._capture(row)
+            elif row.get("item_kind") == "steering":
+                self._replace(row)
+
+    def _replace(self, projected):
+        instruction = projected.get("payload") or {}
+        if (instruction.get("phase") == "incorporated" and self._action_id
+                and self._action_id in (instruction.get("replaces") or [])):
+            self._markdown = self._tool_name = self._action_id = ""
+
     async def apply(
         self,
         event: KernelEventEnvelope,
@@ -47,6 +62,9 @@ class AuthoritativeDeliveryGuard:
     ) -> dict[str, Any] | None:
         if projected is None:
             return None
+        if projected.get("item_kind") == "steering":
+            self._replace(projected)
+            return projected
         if event.type == "tool.call.completed":
             await self._capture(projected)
             return projected

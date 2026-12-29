@@ -18,5 +18,5 @@ async def append_parent_reference(sessions, messages, tenant, child_id, rows):
     cursor = messages.find({
         **owner, "session_id": parent, "seq": {"$lte": child["side_boundary"]},
         "role": {"$in": ["user", "assistant"]},
-    }, {"role": 1, "content": 1, "_id": 0}, sort=[("seq", -1)], limit=limit)
+    }, {"role": 1, "content": 1, "steerings": 1, "_id": 0}, sort=[("seq", -1)], limit=limit)
     rows.extend(await cursor.to_list(length=limit))

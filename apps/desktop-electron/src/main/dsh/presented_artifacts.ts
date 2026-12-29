@@ -1,3 +1,4 @@
+import { currentPresentations } from './steering/deliveries'
 import { basename } from 'node:path'
 import type { DshNativeEvent } from '../../shared/contracts'
 
@@ -23,7 +24,7 @@ export function presentedPath(events: DshNativeEvent[], artifactId: string, file
   if (!match) throw new Error('Invalid presented artifact reference')
   const [, stable, sequence, slot] = match
   const paths = new Set<string>()
-  for (const event of events) {
+  for (const event of currentPresentations(events)) {
     if (event.nativeType !== 'deliverables/presented') continue
     if (stable && event.nativeSeq !== Number(sequence)) continue
     // An old live cursor cannot disambiguate a replayed journal.

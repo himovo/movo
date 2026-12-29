@@ -33,6 +33,7 @@ class AuthoritativeDeliveryRepository:
         accepted: bool = True,
         acceptance: dict[str, Any] | None = None,
         source_action_id: str = "",
+        steering_version: str = "",
     ) -> None:
         content = str(markdown or "").strip()
         if not action_id or not message_id or not content or not accepted:
@@ -50,6 +51,7 @@ class AuthoritativeDeliveryRepository:
                 "content_type": "text/markdown",
                 "content": content,
                 "source_action_id": str(source_action_id or ""),
+                **({"steering_version": steering_version} if steering_version else {}),
                 "created_at": datetime.utcnow(),
             }},
             upsert=True,
@@ -82,6 +84,7 @@ class AuthoritativeDeliveryRepository:
         user_id: str,
         message_id: str,
         tool_name: str,
+        steering_version: str = "",
     ) -> dict[str, Any] | None:
         if not message_id or not tool_name:
             return None
@@ -92,6 +95,7 @@ class AuthoritativeDeliveryRepository:
                 "message_id": message_id,
                 "tool_name": tool_name,
                 "accepted": True,
+                "steering_version": steering_version or {"$exists": False},
             },
             {"_id": 0},
             sort=[("created_at", -1)],

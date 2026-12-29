@@ -69,6 +69,15 @@ export class DesktopBindingClient {
     }, afterCursor === undefined ? {} : { 'X-Desktop-After-Cursor': String(afterCursor) })
   }
 
+  async admitSteering(session: string, input: Pick<import('../../shared/steering').DesktopSteering,
+    'method' | 'run_id' | 'text' | 'knowledge_references' | 'approval_action_id'> & { has_files?: boolean }): Promise<{ prompt_suffix: string; references: string[]; claim_references?: unknown[] }> {
+    return this.request('/api/desktop/dsh/sessions/' + encodeURIComponent(session) + '/turns/steering-admission', {
+      device_id: await this.deviceIdentity.get(), message_id: input.run_id, method: input.method,
+      text: input.text ?? '', knowledge_references: input.knowledge_references ?? [],
+      has_files: input.has_files, approval_action_id: input.approval_action_id,
+    })
+  }
+
   async assertCodeAccess(): Promise<void> {
     await this.request('/api/desktop/dsh/capability-check', {})
   }

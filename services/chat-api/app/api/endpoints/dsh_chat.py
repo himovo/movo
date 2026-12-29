@@ -891,7 +891,7 @@ async def upload_chat_document(
     )
     await get_db().chat_uploads.update_one(
         {"_id": object_path},
-        {"$set": {"user_id": authenticated_user_id, "main_id": tenant_id, "filename": filename}},
+        {"$set": {"user_id": authenticated_user_id, "main_id": tenant_id, "filename": filename, "size": len(content)}},
         upsert=True,
     )
     return ApiResponse(code=0, message="success", data={

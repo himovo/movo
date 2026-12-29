@@ -77,6 +77,24 @@ for (const native of [true, false]) {
     await assert.rejects(actions.open({ sender: {} } as any, input), /DENIED/)
     await actions.open(caller, input)
     assert.equal((await actions.text(caller, input)).text, 'original')
+    await mkdir(join(profile, 'steering'))
+    await writeFile(join(profile, 'steering', hash(JSON.stringify(id)) + '.json'),
+      JSON.stringify([{kernel:'g',turn:1,replaces:['A']}]))
+    const header = { type:'session',version:4,id,agentPreset:preset,cwd }
+    const rows = [
+      header, { type:'turn/start',data:{turn:1} },
+      { type:'deliverables/presented',seq:1,data:{callId:'A',files:[{path:file}]} },
+      { type:'deliverables/presented',seq:2,data:{callId:'B',files:[{path:file}]} },
+    ]
+    const writeRows = () => writeFile(journal, rows.map(row => JSON.stringify(row)).join('\n'))
+    await writeRows()
+    const oldFile = {...input, artifact_id:'v2:1:0'}
+    assert.equal((await actions.text(caller, oldFile)).text, 'original')
+    await writeFile(journal, (await readFile(journal,'utf8')) + '\n' +
+      JSON.stringify({type:'user/message',data:{id:'g'}}))
+    await assert.rejects(actions.text(caller, oldFile), /unavailable/)
+    assert.equal((await actions.text(caller,{...input, artifact_id:'v2:2:0'})).text, 'original')
+    await record(file)
     tree = true
     assert.equal((await actions.save(caller, input)).saved, true)
     assert.equal(await readFile(dest, 'utf8'), 'original')

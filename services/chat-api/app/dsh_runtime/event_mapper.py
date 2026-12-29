@@ -21,6 +21,7 @@ NATIVE_EVENT_TYPES: dict[str, str] = {
     "skill/selected": "skill.selected",
     "approval/asked": "tool.approval.requested",
     "approval/decided": "tool.approval.decided",
+    "movo/steering": "user.steering",
     "turn/start": "turn.started",
     "turn/end": "turn.completed",
     "step/start": "agent.step.started",
@@ -84,8 +85,12 @@ class DshEventMapper:
                 payload = failure
         if native.get("nativeSeq") is not None:
             payload["native_seq"] = native["nativeSeq"]
+        event_id = f"{runtime_id}:{session_id}:{cursor}"
+        if event_type == "user.steering":
+            from .steering.projection import transition_key
+            event_id = transition_key(session_id, payload)
         return KernelEventEnvelope(
-            event_id=f"{runtime_id}:{session_id}:{cursor}",
+            event_id=event_id,
             runtime_id=runtime_id,
             session_id=session_id,
             profile_version=profile_version,

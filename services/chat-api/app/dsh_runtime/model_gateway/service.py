@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 import re
 from typing import Any
 
+import httpx
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from app.enterprise_capabilities.data.script_environment_help import SCRIPT_WORKSPACE_SYSTEM_INSTRUCTION
@@ -160,9 +161,9 @@ class ModelGatewayService:
             usage: dict[str, int] = {}
             tool_calls: dict[int, dict[str, str]] = {}
             raw_count = 0
+            saw_text = False
             try:
                 check_tool_budget(messages, kwargs.get("tools"), request._input_budget)
-                saw_text = False
                 async for chunk in nonempty_model_stream(client, messages, kwargs, model=request.model, metrics=metrics):
                     content = chunk.content
                     text = content if isinstance(content, str) else str(content or "")
@@ -203,6 +204,9 @@ class ModelGatewayService:
                     if isinstance(exc, EmptyModelStreamError)
                     else self._classify_provider_failure(exc)
                 )
+                # Tool fragments are buffered here, so the Host cannot detect them.
+                if (saw_text or raw_count) and code in {"model_transport", "model_timeout"}:
+                    retryable = False
                 log_tool_error(session_id=request.sessionId or "", model_id=request.modelInstanceId, code=code)
                 yield {
                     "type": "error",
@@ -347,6 +351,10 @@ class ModelGatewayService:
 
     @staticmethod
     def _classify_provider_failure(exc: Exception) -> tuple[str, bool]:
+        if isinstance(exc, (httpx.TimeoutException, TimeoutError)):
+            return "model_timeout", True
+        if isinstance(exc, (httpx.RemoteProtocolError, httpx.ReadError)):
+            return "model_transport", True
         text = str(exc).lower()
         if is_context_overflow(exc):
             return "context_window_exceeded", False

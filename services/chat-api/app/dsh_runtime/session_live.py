@@ -35,6 +35,7 @@ from app.dsh_runtime.conversation.participants_repository import (
 )
 from app.dsh_runtime.events.repository import KernelEventRepository
 from app.dsh_runtime.session_access import SessionReadAuthorizer
+from app.dsh_runtime.steering.projection import PUBLIC_KEYS as STEERING_KEYS, public_payload
 
 # ---------------------------------------------------------------------------
 # Fixed protocol constants (plan Scope, "Fixed protocol and data rules")
@@ -481,6 +482,9 @@ _PAYLOAD_ALLOWLIST: dict[tuple[str, str | None], frozenset[str]] = {
     ("item.failed", "error"): frozenset({"code", "message", "retryable"}),
 }
 
+for _transition in ("item.started", "item.updated", "item.completed", "item.failed"):
+    _PAYLOAD_ALLOWLIST[(_transition, "steering")] = STEERING_KEYS
+
 _DROP = object()
 
 
@@ -529,6 +533,8 @@ def public_execution_event(row: Mapping[str, Any]) -> dict[str, Any]:
     raw_payload = row.get("payload")
     if not isinstance(raw_payload, Mapping):
         raw_payload = {}
+    if item_kind == "steering":
+        raw_payload = public_payload(raw_payload)
     if allow is None:
         payload: dict[str, Any] = {}
     else:

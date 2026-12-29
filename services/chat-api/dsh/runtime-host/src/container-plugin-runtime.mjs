@@ -62,7 +62,7 @@ function relayTarget(profile, kind, suffix) {
       : kind === 'skill-bundles' ? profile?.bundleGatewayUrl
         : kind === 'plugin-archives' ? profile?.pluginGatewayUrl : undefined
   if (!base) return undefined
-  if (kind === 'model' && suffix) return undefined
+  if (kind === 'model' && suffix && suffix !== '/steering-check') return undefined
   const url = new URL(`${base.replace(/\/$/, '')}${suffix}`)
   if (url.protocol !== 'http:' || url.hostname !== 'chat-api') return undefined
   return { url, token: kind === 'tools' ? profile.toolProfile.accessToken : profile.accessToken }

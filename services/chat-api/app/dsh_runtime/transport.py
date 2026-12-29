@@ -76,6 +76,10 @@ class HttpKernelHostTransport:
             raise DshProtocolError("DSH Runtime Host returned a non-object response")
         if response.is_error:
             error = payload.get("error")
+            if "/steering" in path and response.status_code in (400, 403, 404, 409, 413, 429):
+                from .errors import SteeringRejected
+                code = error.get("code") if isinstance(error, dict) else None
+                raise SteeringRejected(response.status_code, code or "steering_rejected")
             message = error.get("message") if isinstance(error, dict) else response.reason_phrase
             if (
                 response.status_code == 400

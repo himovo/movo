@@ -60,8 +60,11 @@ async def desktop_snapshot(conversations, bindings, binding, message, message_id
                                          tenant_id=tenant_id, user_id=user_id)
         if saved and not status:
             updated = await conversations.message(message_id, tenant_id=tenant_id, user_id=user_id)
-            events = (updated or message).get("execution_events") or []
+            message = updated or message
+            events = message.get("execution_events") or []
         status = status or saved
+    from .steering.projection import initiator, snapshot_rows
+    events = snapshot_rows(events, initiator(message, user_id, binding), message.get("steering_drafts"))
     rows = [e for e in events if event_cursor(e) > after]
     cursor = max([after, *map(event_cursor, rows)])
     return dict(message_id=message_id, session_id=str(message.get("session_id") or ""),

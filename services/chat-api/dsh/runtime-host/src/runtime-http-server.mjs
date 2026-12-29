@@ -296,6 +296,9 @@ export class RuntimeHttpServer {
         const body = await readJson(request)
         return sendJson(response, 200, await runtime.resumeSession(sessionId, body.cursorFloor ?? 0, body.executionHost))
       }
+      if (parts[5] === 'steering' && parts.length <= 7) {
+        return runtime.steering(request,response,sessionId,parts[6],query)
+      }
       if (request.method === 'POST' && parts[5] === 'send') {
         return sendJson(response, 202, await runtime.send({ sessionId, ...await readJson(request) }))
       }
@@ -319,6 +322,8 @@ export class RuntimeHttpServer {
         if (query.get('head_only') === '1' || query.get('headOnly') === '1') {
           return sendJson(response, 200, { head: runtime.headCursor(sessionId) })
         }
+        const snapshot = query.has('steering_run') && runtime.recoveredTurn?.(sessionId,query.get('steering_run'))
+        if (snapshot) return sendJson(response, 200, { events: snapshot, snapshot: true })
         return sendJson(response, 200, { events: runtime.events(sessionId, Number(query.get('after') ?? -1)) })
       }
       if (request.method === 'GET' && parts[5] === 'approvals' && parts.length === 6) {

@@ -78,6 +78,10 @@ class KernelEventRepository:
             name="durable_projection_message_stream",
         )
 
+    async def unpersisted_turn(self, snapshot, session, run, tenant):
+        from app.dsh_runtime.steering.recovery import unpersisted
+        return await unpersisted(snapshot, self._inbox, session, run, tenant)
+
     async def latest_native_cursor(self, session_id: str) -> int:
         """Exclude synthetic failures when restoring a Runtime Host cursor."""
         row = await self._inbox.find_one(
@@ -286,6 +290,7 @@ class KernelEventRepository:
         tenant_id: str,
         user_id: str,
         after_cursor: int = 0,
+        initiator: bool = False,
     ) -> list[dict[str, Any]]:
         # Conversation-scoped: events are attributed to the run's author at
         # write time, but every member of the conversation may read them
@@ -302,7 +307,8 @@ class KernelEventRepository:
         ).sort("stream_seq", 1)
         async for row in cursor:
             result.append(row)
-        return result
+        from app.dsh_runtime.steering.projection import snapshot_rows
+        return snapshot_rows(result, initiator)
 
     async def all_for_message(self, message_id: str, *, tenant_id: str, user_id: str) -> list[dict[str, Any]]:
         return await self.list_for_message(message_id, tenant_id=tenant_id, user_id=user_id, after_cursor=0)

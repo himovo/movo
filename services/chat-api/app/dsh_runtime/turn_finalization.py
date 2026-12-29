@@ -76,6 +76,8 @@ class TurnStateFinalizer:
             delivered = await self._step(
                 lambda: deliver_personal_outputs(
                     binding, message_id, include_turn_directory=status == "completed" and clear_conversation,
+                    **({"history_events": assistant.execution_events}
+                       if any(row.get("item_kind") == "steering" for row in assistant.execution_events) else {}),
                 ),
                 "publish workspace outputs",
             )

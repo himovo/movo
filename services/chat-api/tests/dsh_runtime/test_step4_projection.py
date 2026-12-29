@@ -439,3 +439,17 @@ def test_connection_failures_hide_internal_addresses_without_changing_other_erro
         assert "172.20.0.9" not in str(row)
     other = _event("runtime.failed", {"message": "invalid document"})
     assert projector.project(other, message_id="message")["payload"]["message"] == "invalid document"
+
+
+def test_native_retry_attempt_stays_internal_until_terminal_failure():
+    projector = KernelEventProjector()
+    for code in ("transport", "timeout"):
+        attempt = _event("model.request.failed", {"code": code, "message": "private"})
+        assert projector.project(attempt, message_id="m") is None
+        terminal = _event("turn.completed", {"reason": {
+            "kind": "error", "error": {"code": code.upper(), "message": "private"},
+        }})
+        row = projector.project(terminal, message_id="m")
+        assert row["type"] == "run.failed"
+        assert row["payload"]["message"] == "SERVICE_CONNECTION_FAILED"
+        assert row["payload"]["retryable"] is True

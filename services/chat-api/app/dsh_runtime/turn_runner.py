@@ -37,6 +37,7 @@ from app.dsh_runtime.turn_finalization import (
 from app.dsh_runtime.turn_reply_buffer import classified_turn_events
 from app.dsh_runtime.turn_output_directory import turn_output_prompt
 from app.enterprise_capabilities.evidence import ExecutionEvidenceRepository
+from app.dsh_runtime.steering.contracts import run_metadata
 from app.dsh_runtime.image_input import image_content_blocks
 from app.dsh_runtime.personal_inputs import stage_personal_inputs
 from app.knowledge_references.admission import reference_prompt
@@ -171,6 +172,7 @@ class DshTurnRunner:
                     session_id=str(binding["kernel_session_id"]),
                     request_id=request_id,
                     mode=SendMode.FOLLOWUP,
+                    steering=run_metadata(message_id, turn_context),
                     content=[ContentBlock(type="text", data={"text": text if text.strip() == "/compact" else prompt + references + delivery_prompt}), *image_blocks],
                     temporal_context=temporal_context,
                     turn_context=kernel_turn_context(turn_context),

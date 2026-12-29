@@ -232,6 +232,8 @@ class DesktopCodeBindingService:
             await reconcile_terminal(self._conversations, self._bindings, binding, message_id, existing,
                                      tenant_id=tenant_id, user_id=user_id)
             return {"cursor": max(map(event_cursor, existing), default=0), "terminal": True}
+        from .steering.projection import snapshot_rows
+        existing = snapshot_rows(existing, True, current.get("steering_drafts"))
         merged = self._merge_events(existing, events)
         first_end = next((i for i, event in enumerate(merged) if event.get("type") in TERMINALS), None)
         if first_end is not None:
