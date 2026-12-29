@@ -46,7 +46,7 @@ tavily-python = ">=0.5.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.0.0"
-black = "^24.1.0"
+black = "26.10.1"
 isort = "^5.13.0"
 
 [tool.pytest.ini_options]

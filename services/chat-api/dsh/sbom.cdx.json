@@ -4,7 +4,7 @@
   "serialNumber": "urn:uuid:5c8c8f40-2f59-5d35-a6bb-a5ca1d5a0001",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-14T15:05:43+00:00",
+    "timestamp": "2026-12-29T13:12:43+00:00",
     "component": {
       "type": "application",
       "name": "@movo/dsh-runtime-host",
@@ -10306,14 +10306,14 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/undici@8.10.2",
+      "bom-ref": "pkg:npm/undici@8.14.1",
       "name": "undici",
-      "version": "8.10.2",
-      "purl": "pkg:npm/undici@8.10.2",
+      "version": "8.14.1",
+      "purl": "pkg:npm/undici@8.14.1",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "FF2E3F6C7F58354E618BD348AE93AEBC65C5731AE3DC232B57EFC0629A300184E91E7F205FF5CF163372EFAE853E8618D2689085D5BDEFB24558A18D841770C9"
+          "content": "999F1E65E911C350AFF78C408A0997370649AAF2F3F154ADE30EB54D891FEB5B70AA34CCA20F35F2F3733886E79EE51EC9613956B2901C6DFAD3B595C111C419"
         }
       ]
     },
