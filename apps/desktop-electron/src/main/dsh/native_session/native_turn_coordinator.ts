@@ -184,8 +184,8 @@ export class NativeTurnCoordinator {
     )
   }
 
-  async resolveSessionArtifact(sandboxDir: string, events: unknown[], artifactId: string): Promise<string> {
-    return await resolvePresentedFile(sandboxDir, events as DshNativeEvent[], artifactId)
+  async resolveSessionArtifact(sandboxDir: string, events: unknown[], artifactId: string, filename?: string): Promise<string> {
+    return await resolvePresentedFile(sandboxDir, events as DshNativeEvent[], artifactId, filename)
   }
 
   private openProjectionStream(

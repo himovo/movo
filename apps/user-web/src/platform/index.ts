@@ -38,9 +38,9 @@ export const switchDshWorkspaceBranch: (workspaceId: string, fullRef: string, mo
 export const createDshWorkspaceBranch: (workspaceId: string, name: string, sourceRef?: string, modelId?: string) => Promise<DshGitBranchSnapshot> = impl.createDshWorkspaceBranch
 export const createDshCodeSession: (workspaceId: string, draftId: string, title: string, modelId?: string, useWorktree?: boolean, sourceRef?: string, permissionMode?: import('./types').CodePermissionMode) => Promise<DshCodeSession> = impl.createDshCodeSession
 export const sendDshCodeTurn: (sessionId: string, text: string, permissionMode?: import('./types').CodePermissionMode, selectedSkillId?: string, attachments?: Array<{ name: string; mediaType: string; data: Uint8Array }>, reasoningLevel?: string) => Promise<{ accepted: boolean; messageId: string }> = impl.sendDshCodeTurn
-export const openDshPresentedFile: (sessionId: string, artifactId: string) => Promise<{ opened: boolean }> = impl.openDshPresentedFile
-export const saveDshPresentedFile: (sessionId: string, artifactId: string) => Promise<{ saved: boolean }> = impl.saveDshPresentedFile
-export const readDshPresentedText: (sessionId: string, artifactId: string) => Promise<{ text: string; filename: string }> = impl.readDshPresentedText
+export const openDshPresentedFile: (sessionId: string, artifactId: string, filename?: string) => Promise<{ opened: boolean }> = impl.openDshPresentedFile
+export const saveDshPresentedFile: (sessionId: string, artifactId: string, filename?: string) => Promise<{ saved: boolean }> = impl.saveDshPresentedFile
+export const readDshPresentedText: (sessionId: string, artifactId: string, filename?: string) => Promise<{ text: string; filename: string }> = impl.readDshPresentedText
 export const openDshCodePermissionConfig: () => Promise<string> = impl.openDshCodePermissionConfig
 export const validateDshCodePermissionConfig: () => Promise<string> = impl.validateDshCodePermissionConfig
 export const codeHistory = impl.codeHistory

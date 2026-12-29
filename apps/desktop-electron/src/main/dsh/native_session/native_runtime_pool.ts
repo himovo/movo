@@ -31,7 +31,7 @@ export class NativeRuntimePool {
     private readonly deviceIdentity: DeviceIdentityStore,
     private readonly api: DshRuntimeApiClient,
     private readonly getOverlayEndpoint: () => DesktopNativeOverlayEndpoint,
-    private readonly storageRoot?: string,
+    readonly storageRoot?: string,
   ) {}
 
   clear(): void {

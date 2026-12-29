@@ -1,7 +1,5 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
-import { copyFile } from 'node:fs/promises'
-import { readPresentedFileText } from '../presented_file_text'
-import { basename } from 'node:path'
+import { presentedFileActions } from '../presented_file_actions'
 import type { CodePermissionMode } from '../../../shared/contracts'
 import type { CuaPermissionKind } from '../../../shared/native_session_contracts'
 import type { CuaPermissionService } from './cua_permission_service'
@@ -147,29 +145,11 @@ export function registerNativeSessionIpc(
     },
   )
 
-  ipcMain.handle('desktop:dsh-native-presented-file-open', async (event, payload: { session_id: string; artifact_id: string }) => {
-    assertSender(event)
-    const filePath = await runtime.presentedFile(payload.session_id, payload.artifact_id)
-    const errorMsg = await shell.openPath(filePath)
-    if (errorMsg) throw new Error(errorMsg)
-    return { opened: true }
-  })
-
-  ipcMain.handle('desktop:dsh-native-presented-file-save', async (event, payload: { session_id: string; artifact_id: string }) => {
-    assertSender(event)
-    const filePath = await runtime.presentedFile(payload.session_id, payload.artifact_id)
-    const dest = dialog.showSaveDialogSync(window, { defaultPath: basename(filePath) })
-    if (!dest) return { saved: false }
-    await copyFile(filePath, dest)
-    return { saved: true, path: dest }
-  })
-
-  ipcMain.handle('desktop:dsh-native-presented-file-text', async (event, payload: { session_id: string; artifact_id: string }) => {
-    assertSender(event)
-    const filePath = await runtime.presentedFile(payload.session_id, payload.artifact_id)
-    return readPresentedFileText(filePath)
-  })
-
+  const files = presentedFileActions(window, runtime, path => shell.openPath(path),
+    defaultPath => dialog.showSaveDialog(window, { defaultPath }))
+  ipcMain.handle('desktop:dsh-native-presented-file-open', files.open)
+  ipcMain.handle('desktop:dsh-native-presented-file-save', files.save)
+  ipcMain.handle('desktop:dsh-native-presented-file-text', files.text)
   ipcMain.handle('desktop:cua-status', async (event, payload?: { model_id?: string }) => {
     assertSender(event)
     return await cuaPermissions.getStatus(payload?.model_id)

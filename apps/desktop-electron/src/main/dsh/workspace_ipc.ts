@@ -1,8 +1,6 @@
 import type { ProjectCatalog } from './project_catalog'
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
-import { copyFile } from 'node:fs/promises'
-import { readPresentedFileText } from './presented_file_text'
-import { basename } from 'node:path'
+import { presentedFileActions } from './presented_file_actions'
 import type { DesktopCodeRuntime } from './desktop_code_runtime'
 import type { ProjectTerminalManager } from './project_terminal_manager'
 import { createWorkspaceSelectionTrace } from './workspace_selection_trace'
@@ -65,24 +63,11 @@ export function registerDshWorkspaceIpc(window: BrowserWindow, runtime: DesktopC
     runtime.attachConversation(input.conversation_id, input.model, input.prepare))
   ipcMain.handle('desktop:dsh-code-session-send', (_event, input: { session_id: string; text: string; permission_mode?: CodePermissionMode; selected_skill_id?: string; reasoning_level?: string; attachments?: Array<{ name: string; mediaType: string; data: Uint8Array }> }) =>
     runtime.send(input.session_id, input.text, input.permission_mode || 'ask', input.selected_skill_id, input.attachments, input.reasoning_level))
-  ipcMain.handle('desktop:dsh-presented-file-open', async (_event, input: { session_id: string; artifact_id: string }) => {
-    const path = await runtime.presentedFile(input.session_id, input.artifact_id)
-    const error = await shell.openPath(path)
-    if (error) throw new Error(error)
-    return { opened: true }
-  })
-  ipcMain.handle('desktop:dsh-presented-file-save', async (_event, input: { session_id: string; artifact_id: string }) => {
-    const path = await runtime.presentedFile(input.session_id, input.artifact_id)
-    const selected = await dialog.showSaveDialog(window, { defaultPath: basename(path) })
-    if (selected.canceled || !selected.filePath) return { saved: false }
-    await runtime.assertSessionAccess(input.session_id)
-    await copyFile(path, selected.filePath)
-    return { saved: true }
-  })
-  ipcMain.handle('desktop:dsh-presented-file-text', async (_event, input: { session_id: string; artifact_id: string }) => {
-    const path = await runtime.presentedFile(input.session_id, input.artifact_id)
-    return readPresentedFileText(path)
-  })
+  const files = presentedFileActions(window, runtime, path => shell.openPath(path),
+    defaultPath => dialog.showSaveDialog(window, { defaultPath }))
+  ipcMain.handle('desktop:dsh-presented-file-open', files.open)
+  ipcMain.handle('desktop:dsh-presented-file-save', files.save)
+  ipcMain.handle('desktop:dsh-presented-file-text', files.text)
   ipcMain.handle('desktop:dsh-code-permission-config-open', () => openCodePermissionConfig())
   ipcMain.handle('desktop:dsh-code-permission-config-validate', () => validateCodePermissionConfig())
   ipcMain.handle('desktop:dsh-code-session-recover', (event, input: { conversationId: string; messageId: string; stop: boolean }) => {

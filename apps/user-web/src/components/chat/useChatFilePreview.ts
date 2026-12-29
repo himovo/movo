@@ -1,3 +1,4 @@
+import { artifactAccessError } from './artifactAccessError'
 import { presentedTextKind } from '../../features/execution-v3/domain/artifactKind'
 import { onBeforeUnmount, ref } from 'vue'
 import { fetchChatFilePreviewText, prepareChatFilePreview, prepareDraftFilePreview, type ChatFilePreviewState } from '../../api/chatFilePreviews'
@@ -48,7 +49,7 @@ export function useChatFilePreview(getSessionId: () => string | undefined, getUs
         return
       }
       if (selected.local_session_id && selected.local_artifact_id) {
-        const result = await readDshPresentedText(selected.local_session_id, selected.local_artifact_id)
+        const result = await readDshPresentedText(selected.local_session_id, selected.local_artifact_id, selected.filename)
         if (current !== generation) return
         text.value = result.text
         state.value = { kind: presentedTextKind(result.filename), status: 'ready', filename: result.filename }
@@ -98,7 +99,7 @@ export function useChatFilePreview(getSessionId: () => string | undefined, getUs
       if (draft && !draft.uploaded) draft.uploadPromise = undefined
       if (current === generation) {
         state.value = { kind: 'unsupported', status: 'failed', filename: selected.filename || '' }
-        error.value = cause instanceof Error ? cause.message : String(cause)
+        error.value = selected.local_artifact_id ? artifactAccessError(cause) : cause instanceof Error ? cause.message : String(cause)
       }
     } finally {
       if (current === generation) busy.value = false

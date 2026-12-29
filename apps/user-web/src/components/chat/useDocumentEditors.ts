@@ -1,3 +1,4 @@
+import { artifactAccessError } from './artifactAccessError'
 import { ref, type ComputedRef } from 'vue'
 import { useMessage } from 'naive-ui'
 import { renderDocument, renderPresentationPptx, signDocument, fetchDocxEditSource } from '../../api/documents'
@@ -37,9 +38,9 @@ export function useDocumentEditors<T extends DocumentMessage>(options: {
   async function openDocumentEditor(doc: DocumentInfo, msg: T, _renderIndex: number) {
     if (doc.local_session_id && doc.local_artifact_id) {
       try {
-        await openDshPresentedFile(doc.local_session_id, doc.local_artifact_id)
+        await openDshPresentedFile(doc.local_session_id, doc.local_artifact_id, doc.filename)
       } catch (error) {
-        editorMessage.error(String(error))
+        editorMessage.error(artifactAccessError(error))
       }
       return
     }
@@ -221,9 +222,9 @@ export function useDocumentEditors<T extends DocumentMessage>(options: {
   async function downloadDocument(doc: DocumentInfo) {
     if (doc.local_session_id && doc.local_artifact_id) {
       try {
-        await saveDshPresentedFile(doc.local_session_id, doc.local_artifact_id)
+        await saveDshPresentedFile(doc.local_session_id, doc.local_artifact_id, doc.filename)
       } catch (error) {
-        editorMessage.error(String(error))
+        editorMessage.error(artifactAccessError(error))
       }
       return
     }

@@ -32,9 +32,9 @@ interface ElectronApi {
     createCodeSession(workspaceId: string, draftId: string, title: string, modelId?: string, useWorktree?: boolean, sourceRef?: string, permissionMode?: import('./types').CodePermissionMode): Promise<DshCodeSession>
   }
   dshCodeSession: {
-    openPresentedFile(sessionId: string, artifactId: string): Promise<{ opened: boolean }>
-    savePresentedFile(sessionId: string, artifactId: string): Promise<{ saved: boolean }>
-    readPresentedText(sessionId: string, artifactId: string): Promise<{ text: string; filename: string }>
+    openPresentedFile(sessionId: string, artifactId: string, filename?: string): Promise<{ opened: boolean }>
+    savePresentedFile(sessionId: string, artifactId: string, filename?: string): Promise<{ saved: boolean }>
+    readPresentedText(sessionId: string, artifactId: string, filename?: string): Promise<{ text: string; filename: string }>
     codeHistory?(id: string, tasks: string[]): Promise<{ sessionId: string; changes: DshTaskChangeSet[] } | null>
     historyPreset?(id: string): Promise<string | null>
     attach(conversationId: string, model?: string, prepare?: boolean): Promise<DshCodeSession | null>
@@ -66,9 +66,9 @@ interface ElectronApi {
     decideApproval(sessionId: string, approvalId: string, decision: 'approved' | 'rejected', grantScope: 'once' | 'session'): Promise<{ decided: boolean }>
   }
   dshNativeSession?: {
-    openPresentedFile(sessionId: string, artifactId: string): Promise<{ opened: boolean }>
-    savePresentedFile(sessionId: string, artifactId: string): Promise<{ saved: boolean }>
-    readPresentedText(sessionId: string, artifactId: string): Promise<{ text: string; filename: string }>
+    openPresentedFile(sessionId: string, artifactId: string, filename?: string): Promise<{ opened: boolean }>
+    savePresentedFile(sessionId: string, artifactId: string, filename?: string): Promise<{ saved: boolean }>
+    readPresentedText(sessionId: string, artifactId: string, filename?: string): Promise<{ text: string; filename: string }>
   }
   resources: {
     open(url: string, purpose?: BrowserPurpose | 'external'): Promise<void>
@@ -125,18 +125,18 @@ export const createDshWorkspaceBranch = (workspaceId: string, name: string, sour
 export const createDshCodeSession = (workspaceId: string, draftId: string, title: string, modelId?: string, useWorktree?: boolean, sourceRef?: string, permissionMode?: import('./types').CodePermissionMode) =>
   api().dshWorkspace.createCodeSession(workspaceId, draftId, title, modelId, useWorktree, sourceRef, permissionMode)
 export const sendDshCodeTurn = (sessionId: string, text: string, permissionMode?: import('./types').CodePermissionMode, selectedSkillId?: string, attachments?: Array<{ name: string; mediaType: string; data: Uint8Array }>, reasoningLevel?: string) => api().dshCodeSession.send(sessionId, text, permissionMode, selectedSkillId, attachments, reasoningLevel)
-export const openDshPresentedFile = (sessionId: string, artifactId: string) =>
+export const openDshPresentedFile = (sessionId: string, artifactId: string, filename?: string) =>
   sessionId.startsWith('dsh-native-') && api().dshNativeSession
-    ? api().dshNativeSession!.openPresentedFile(sessionId, artifactId)
-    : api().dshCodeSession.openPresentedFile(sessionId, artifactId)
-export const saveDshPresentedFile = (sessionId: string, artifactId: string) =>
+    ? api().dshNativeSession!.openPresentedFile(sessionId, artifactId, filename)
+    : api().dshCodeSession.openPresentedFile(sessionId, artifactId, filename)
+export const saveDshPresentedFile = (sessionId: string, artifactId: string, filename?: string) =>
   sessionId.startsWith('dsh-native-') && api().dshNativeSession
-    ? api().dshNativeSession!.savePresentedFile(sessionId, artifactId)
-    : api().dshCodeSession.savePresentedFile(sessionId, artifactId)
-export const readDshPresentedText = (sessionId: string, artifactId: string) =>
+    ? api().dshNativeSession!.savePresentedFile(sessionId, artifactId, filename)
+    : api().dshCodeSession.savePresentedFile(sessionId, artifactId, filename)
+export const readDshPresentedText = (sessionId: string, artifactId: string, filename?: string) =>
   sessionId.startsWith('dsh-native-') && api().dshNativeSession
-    ? api().dshNativeSession!.readPresentedText(sessionId, artifactId)
-    : api().dshCodeSession.readPresentedText(sessionId, artifactId)
+    ? api().dshNativeSession!.readPresentedText(sessionId, artifactId, filename)
+    : api().dshCodeSession.readPresentedText(sessionId, artifactId, filename)
 export const openDshCodePermissionConfig = () => api().dshCodeSession.openPermissionConfig()
 export const validateDshCodePermissionConfig = () => api().dshCodeSession.validatePermissionConfig()
 export const codeHistory = (id: string, tasks: string[]) => api().dshCodeSession.codeHistory?.(id, tasks)

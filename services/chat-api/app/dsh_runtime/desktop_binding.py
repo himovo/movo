@@ -297,6 +297,18 @@ class DesktopCodeBindingService:
         )
         return {"cancelled": True, "already_terminal": False}
 
+    async def artifact_binding(
+        self, *, tenant_id: str, user_id: str, device_id: str, kernel_session_id: str,
+    ) -> dict[str, Any]:
+        # A predecessor may own files even after its successor became current.
+        binding = await self._owned_binding(
+            tenant_id=tenant_id, user_id=user_id, device_id=device_id, kernel_session_id=kernel_session_id,
+        )
+        await self._conversations.owned(str(binding["conversation_id"]), tenant_id=tenant_id, user_id=user_id)
+        return {key: binding.get(key) for key in (
+            "kernel_session_id", "preset_id", "profile_version", "source_workspace_id", "dsh_workspace_id", "worktree",
+        )}
+
     async def binding_preset(
         self, *, tenant_id: str, user_id: str, device_id: str, kernel_session_id: str,
     ) -> str:

@@ -100,12 +100,12 @@ export function createNativeAutomationPreloadBridge() {
         answers: Array<{ id: string; selected: string[]; custom?: string }>,
       ) =>
         ipcRenderer.invoke('desktop:dsh-native-session-question-answer', { session_id, question_id, answers }),
-      openPresentedFile: (session_id: string, artifact_id: string): Promise<{ opened: boolean }> =>
-        ipcRenderer.invoke('desktop:dsh-native-presented-file-open', { session_id, artifact_id }),
-      savePresentedFile: (session_id: string, artifact_id: string): Promise<SaveResult> =>
-        ipcRenderer.invoke('desktop:dsh-native-presented-file-save', { session_id, artifact_id }),
-      readPresentedText: (session_id: string, artifact_id: string): Promise<{ text: string; filename: string }> =>
-        ipcRenderer.invoke('desktop:dsh-native-presented-file-text', { session_id, artifact_id }),
+      openPresentedFile: (session_id: string, artifact_id: string, filename?: string): Promise<{ opened: boolean }> =>
+        ipcRenderer.invoke('desktop:dsh-native-presented-file-open', { session_id, artifact_id, filename }),
+      savePresentedFile: (session_id: string, artifact_id: string, filename?: string): Promise<SaveResult> =>
+        ipcRenderer.invoke('desktop:dsh-native-presented-file-save', { session_id, artifact_id, filename }),
+      readPresentedText: (session_id: string, artifact_id: string, filename?: string): Promise<{ text: string; filename: string }> =>
+        ipcRenderer.invoke('desktop:dsh-native-presented-file-text', { session_id, artifact_id, filename }),
     },
     cuaPermissions: {
       status: (model_id?: string): Promise<CuaStatusSnapshot> =>

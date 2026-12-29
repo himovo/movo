@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { artifactAccessError } from '../src/components/chat/artifactAccessError'
+import { setLocale, getLocale } from '../src/composables/i18n'
 import { findMarkdownDocument, upsertDocumentEverywhere } from '../src/components/chat/documentArtifacts'
 import type { DocumentInfo } from '../src/components/chat/types'
 import { ensureMessageExecutionV3, reconcileMessageExecutionSnapshot } from '../src/features/execution-v3/stores/messageExecution'
@@ -49,4 +51,23 @@ test('delivered HTML resolves by unique filename and exact path', () => {
   assert.equal(references['report.html'], undefined)
   assert.equal(references[first.object_path], first.object_path)
   assert.equal(references[second.object_path], second.object_path)
+})
+
+test('local file failures display localized guidance without IPC details', () => {
+  const previous = getLocale()
+  try {
+    for (const locale of ['en', 'zh']) {
+      setLocale(locale)
+      const results = [
+        'Local artifacts are only available in the desktop app',
+        'ARTIFACT_DEVICE', 'ARTIFACT_DENIED', 'ARTIFACT_AMBIGUOUS', 'ENOENT', 'unknown',
+      ].map(code =>
+        artifactAccessError(new Error("Error invoking remote method 'desktop:dsh-native-presented-file-open': " + code + ': private-id')))
+      assert.equal(new Set(results).size, results.length)
+      for (const result of results) {
+        assert.doesNotMatch(result, /private-id|desktop:|artifactAccess\.|ARTIFACT_/)
+        assert.equal(/[\u4e00-\u9fff]/.test(result), locale === 'zh')
+      }
+    }
+  } finally { setLocale(previous) }
 })

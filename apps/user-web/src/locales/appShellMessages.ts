@@ -1,4 +1,11 @@
 export const appShellMessages = {
+  'artifactAccess.desktopOnly': { zh: "\u8bf7\u5728\u751f\u6210\u6b64\u6587\u4ef6\u7684\u539f\u8bbe\u5907\u4e0a\u4f7f\u7528\u684c\u9762\u5ba2\u6237\u7aef\u6253\u5f00\u3002", en: "Open this file in the desktop app on the device that created it." },
+  'artifactAccess.otherDevice': { zh: "\u8bf7\u5728\u751f\u6210\u6b64\u6587\u4ef6\u7684\u539f\u8bbe\u5907\u4e0a\u6253\u5f00\u3002", en: "Open this file on the device that created it." },
+  'artifactAccess.denied': { zh: "\u5f53\u524d\u8d26\u53f7\u65e0\u6743\u8bbf\u95ee\u6b64\u6587\u4ef6\u3002", en: "Your account cannot access this file." },
+  'artifactAccess.missing': { zh: "\u627e\u4e0d\u5230\u672c\u5730\u6587\u4ef6\u6216\u4f1a\u8bdd\u8bb0\u5f55\uff0c\u53ef\u80fd\u5df2\u88ab\u79fb\u52a8\u6216\u6e05\u7406\u3002", en: "The local file or session history may have been moved or removed." },
+  'artifactAccess.ambiguous': { zh: "\u5b58\u5728\u591a\u4e2a\u540c\u540d\u6587\u4ef6\uff0c\u65e0\u6cd5\u786e\u8ba4\u539f\u6587\u4ef6\u3002\u8bf7\u5728\u539f\u76ee\u5f55\u4e2d\u67e5\u770b\u3002", en: "Multiple files match this name. Check the original folder." },
+  'artifactAccess.failed': { zh: "\u65e0\u6cd5\u8bbf\u95ee\u672c\u5730\u6587\u4ef6\uff0c\u8bf7\u68c0\u67e5\u8fde\u63a5\u548c\u767b\u5f55\u72b6\u6001\u540e\u91cd\u8bd5\u3002", en: "Unable to access the local file. Check your connection and sign-in status and try again." },
+  'artifactAccess.preview': { zh: "\u8be5\u6587\u4ef6\u8fc7\u5927\u6216\u4e0d\u662f\u6587\u672c\u6587\u4ef6\uff0c\u8bf7\u4e0b\u8f7d\u540e\u67e5\u770b\u3002", en: "This file is too large or is not text. Download it to view it." },
   'app.cancelPending': { zh: "\u5c1a\u672a\u786e\u8ba4\u4efb\u52a1\u5df2\u505c\u6b62\uff0c\u8bf7\u7a0d\u540e\u91cd\u8bd5\u3002", en: "Stop not confirmed. Please try again shortly." },
   'app.cancelOnDesktop': { zh: "\u5c1a\u672a\u786e\u8ba4\u4efb\u52a1\u5df2\u505c\u6b62\uff0c\u8bf7\u5728\u53d1\u8d77\u4efb\u52a1\u7684\u684c\u9762\u5ba2\u6237\u7aef\u91cd\u8bd5\u3002", en: "Stop not confirmed. Retry on the desktop that started this task." },
   'app.timezone.shanghai': { zh: '中国标准时间 (GMT+8) - Asia/Shanghai', en: 'China Standard Time (GMT+8) - Asia/Shanghai' },

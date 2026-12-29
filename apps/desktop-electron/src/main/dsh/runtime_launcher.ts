@@ -45,6 +45,8 @@ export class DshRuntimeLauncher {
   private healthTimer: NodeJS.Timeout | null = null
   private consecutiveHealthFailures = 0
 
+  get storageRoot() { return this.options.storageRoot }
+
   constructor(private readonly options: LauncherOptions) {
     this.healthProbe = options.healthProbe ?? probeRuntimeHealth
     this.restartDelaysMs = options.restartDelaysMs ?? [250, 1000, 3000]

@@ -1,3 +1,4 @@
+import { historicalPresentedFile } from '../presented_file_history'
 import type { RecoveryRequest } from '../desktop_turn_recovery'
 import { cancelTrackedTurn } from '../desktop_turn_control'
 import { requireSelectedSkill } from '../selected_skill'
@@ -42,6 +43,8 @@ export class DesktopNativeRuntime {
   }
 
   private readonly pendingTurns = new PendingDesktopTurns()
+
+  accountStateVersion(): number { return this.identityEpoch }
 
   clearAccountState(): void {
     this.pendingTurns.clear()
@@ -238,9 +241,17 @@ export class DesktopNativeRuntime {
     return await this.turns.submitQuestionAnswer(this.requireSession(sessionId).runtimeId, sessionId, questionId, answers)
   }
 
-  async presentedFile(sessionId: string, artifactId: string): Promise<string> {
-    const bound = this.requireSession(sessionId)
-    return await this.turns.resolveSessionArtifact(bound.sandboxDir, await this.events(sessionId), artifactId)
+  async presentedFile(sessionId: string, artifactId: string, filename?: string): Promise<string> {
+    const epoch = this.identityEpoch
+    const bound = this.sessions.get(sessionId)
+    const events = bound ? await this.events(sessionId).catch(() => null) : null
+    const file = bound && events?.length
+      ? await this.turns.resolveSessionArtifact(bound.sandboxDir, events, artifactId, filename)
+      : await historicalPresentedFile(
+          this.pool.storageRoot, this.turnBindings, sessionId, artifactId, filename, 'askai-desktop-native',
+        )
+    if (epoch !== this.identityEpoch) throw new Error('ARTIFACT_DENIED')
+    return file
   }
 
   private async attachConversationOnce(conversationId: string, modelId?: string, prepare = false): Promise<DshNativeSession | null> {

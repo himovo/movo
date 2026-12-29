@@ -1,3 +1,4 @@
+import { historicalPresentedFile } from './presented_file_history'
 import { recoverDesktopTurn, type RecoveryRequest } from './desktop_turn_recovery'
 import { followDesktopEvents } from './desktop_event_stream'
 import { cancelTrackedTurn, persistTerminal, settled } from './desktop_turn_control'
@@ -523,11 +524,19 @@ export class DesktopCodeRuntime {
     return result.events
   }
 
-  async presentedFile(sessionId: string, artifactId: string): Promise<string> {
+  async presentedFile(sessionId: string, artifactId: string, filename?: string): Promise<string> {
     const epoch = this.identityEpoch
-    const [root, events] = await Promise.all([this.workspaceRoot(sessionId), this.events(sessionId)])
-    this.assertCurrentIdentity(epoch)
-    return await resolvePresentedFile(root, events as DshNativeEvent[], artifactId)
+    const bound = this.sessions.get(sessionId)
+    const live = bound
+      ? await Promise.all([this.workspaceRoot(sessionId), this.events(sessionId)]).catch(() => null)
+      : null
+    const file = live?.[1].length
+      ? await resolvePresentedFile(live[0], live[1] as DshNativeEvent[], artifactId, filename)
+      : await historicalPresentedFile(
+          this.launcher.storageRoot, this.bindings, sessionId, artifactId, filename, 'code', this.catalog,
+        )
+    if (epoch !== this.identityEpoch) throw new Error('ARTIFACT_DENIED')
+    return file
   }
 
   subscribe(sessionId: string, after: number, listener: (event: DshExecutionEvent) => void): () => void {

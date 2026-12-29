@@ -79,12 +79,12 @@ contextBridge.exposeInMainWorld('__ASKAI_ELECTRON__', {
   dshCodeSession: {
     codeHistory: (id: string, tasks: string[]) => ipcRenderer.invoke('desktop:code-history', id, tasks),
     historyPreset: (id: string) => ipcRenderer.invoke('desktop:history-preset', id),
-    openPresentedFile: (session_id: string, artifact_id: string): Promise<{ opened: boolean }> =>
-      ipcRenderer.invoke('desktop:dsh-presented-file-open', { session_id, artifact_id }),
-    savePresentedFile: (session_id: string, artifact_id: string): Promise<{ saved: boolean }> =>
-      ipcRenderer.invoke('desktop:dsh-presented-file-save', { session_id, artifact_id }),
-    readPresentedText: (session_id: string, artifact_id: string): Promise<{ text: string; filename: string }> =>
-      ipcRenderer.invoke('desktop:dsh-presented-file-text', { session_id, artifact_id }),
+    openPresentedFile: (session_id: string, artifact_id: string, filename?: string): Promise<{ opened: boolean }> =>
+      ipcRenderer.invoke('desktop:dsh-presented-file-open', { session_id, artifact_id, filename }),
+    savePresentedFile: (session_id: string, artifact_id: string, filename?: string): Promise<{ saved: boolean }> =>
+      ipcRenderer.invoke('desktop:dsh-presented-file-save', { session_id, artifact_id, filename }),
+    readPresentedText: (session_id: string, artifact_id: string, filename?: string): Promise<{ text: string; filename: string }> =>
+      ipcRenderer.invoke('desktop:dsh-presented-file-text', { session_id, artifact_id, filename }),
     send: (session_id: string, text: string, permission_mode = 'ask', selected_skill_id?: string, attachments?: Array<{ name: string; mediaType: string; data: Uint8Array }>, reasoning_level?: string): Promise<{ accepted: boolean; messageId: string }> =>
       ipcRenderer.invoke('desktop:dsh-code-session-send', { session_id, text, permission_mode, selected_skill_id, attachments, reasoning_level }),
     openPermissionConfig: (): Promise<string> => ipcRenderer.invoke('desktop:dsh-code-permission-config-open'),

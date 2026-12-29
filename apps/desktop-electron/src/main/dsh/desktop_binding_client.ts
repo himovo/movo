@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readJsonResponse } from './json_response'
 import type { DshCodeSession, DshExecutionEvent } from '../../shared/contracts'
 import type { SettingsStore } from '../settings/store'
@@ -107,6 +108,24 @@ export class DesktopBindingClient {
       throw new Error(apiErrorMessage(payload, `Session binding lookup failed (${response.status})`))
     }
     return payload.data as DshCodeSession | null
+  }
+
+  async artifactBinding(id: string) {
+    const { backend_url, auth_token, user_id } = this.settings.get()
+    if (!backend_url || !auth_token || !user_id) throw new Error('ARTIFACT_DENIED')
+    const device = await this.deviceIdentity.get()
+    const url = backend_url.replace(/\/$/, '') + '/api/desktop/dsh/sessions/' + encodeURIComponent(id)
+    const response = await this.fetcher(url + '/artifact-binding?device_id=' + encodeURIComponent(device), {
+      headers: { authorization: 'Bearer ' + auth_token }, signal: AbortSignal.timeout(this.requestTimeoutMs),
+    })
+    const payload = await readJsonResponse(response, 'Artifact binding')
+    if (response.status === 409 && payload?.detail?.code === 'device_mismatch') throw new Error('ARTIFACT_DEVICE')
+    if ([401, 403].includes(response.status)) throw new Error('ARTIFACT_DENIED')
+    if (!response.ok || payload?.code !== 0 || payload.data?.kernel_session_id !== id) throw new Error('ARTIFACT_BINDING')
+    const binding = payload.data as Omit<DshCodeSession, 'preset_id'> & { preset_id: string }
+    const namespace = binding.preset_id === 'code' ? 'desktop' : 'desktop-native'
+    const isolation = namespace + ':' + createHash('sha256').update(device + ':' + binding.profile_version).digest('hex')
+    return { binding, isolation }
   }
 
   async assertSessionOwner(conversationId: string, kernelSessionId: string): Promise<void> {

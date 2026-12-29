@@ -136,12 +136,12 @@ export const nativeDshSession = {
     answers: DshQuestionAnswer[],
   ): Promise<unknown> =>
     rawElectron()?.dshNativeSession?.answerQuestion(sessionId, questionId, cloneQuestionAnswers(answers)),
-  openPresentedFile: async (sessionId: string, artifactId: string): Promise<{ opened: boolean }> =>
-    rawElectron()?.dshNativeSession?.openPresentedFile(sessionId, artifactId) ?? { opened: false },
-  savePresentedFile: async (sessionId: string, artifactId: string): Promise<SaveResult> =>
-    rawElectron()?.dshNativeSession?.savePresentedFile(sessionId, artifactId) ?? { saved: false },
-  readPresentedText: async (sessionId: string, artifactId: string): Promise<{ text: string; filename: string }> =>
-    rawElectron()?.dshNativeSession?.readPresentedText(sessionId, artifactId) ?? { text: '', filename: '' },
+  openPresentedFile: async (sessionId: string, artifactId: string, filename?: string): Promise<{ opened: boolean }> =>
+    rawElectron()?.dshNativeSession?.openPresentedFile(sessionId, artifactId, filename) ?? { opened: false },
+  savePresentedFile: async (sessionId: string, artifactId: string, filename?: string): Promise<SaveResult> =>
+    rawElectron()?.dshNativeSession?.savePresentedFile(sessionId, artifactId, filename) ?? { saved: false },
+  readPresentedText: async (sessionId: string, artifactId: string, filename?: string): Promise<{ text: string; filename: string }> =>
+    rawElectron()?.dshNativeSession?.readPresentedText(sessionId, artifactId, filename) ?? { text: '', filename: '' },
 }
 
 export const nativeCuaPermissions = {

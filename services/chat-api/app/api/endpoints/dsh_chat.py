@@ -556,6 +556,24 @@ async def desktop_turn_start(
     return ApiResponse(code=0, message="ok", data=data)
 
 
+@router.get("/desktop/dsh/sessions/{kernel_session_id}/artifact-binding", response_model=ApiResponse)
+async def desktop_artifact_binding(
+    kernel_session_id: str, device_id: str, authorization: str | None = Header(default=None),
+    accept_language: str | None = Header(default=None),
+) -> ApiResponse:
+    tenant_id, user_id, _ = await _identity(authorization)
+    try:
+        data = await dsh_runtime_application.require_desktop_bindings().artifact_binding(
+            tenant_id=tenant_id, user_id=user_id, device_id=device_id, kernel_session_id=kernel_session_id,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail={"code": "desktop_session_unavailable"}) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail={"code": "device_mismatch"}) from exc
+    await _require_desktop_preset_capability(tenant_id, user_id, data["preset_id"], accept_language)
+    return ApiResponse(code=0, message="ok", data=data)
+
+
 @router.get("/desktop/dsh/conversations/{conversation_id}/binding", response_model=ApiResponse)
 async def desktop_conversation_binding(
     conversation_id: str,

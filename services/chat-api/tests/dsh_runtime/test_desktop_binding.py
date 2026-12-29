@@ -315,3 +315,27 @@ def test_late_terminal_preserves_history_and_advances_past_message_cursor(kind):
             assert result == {"cursor": 106, "terminal": True}
             assert c.projection["content"] == "keep me"
     asyncio.run(run())
+
+
+def test_historical_artifact_binding_requires_device_and_owned_conversation():
+    from unittest.mock import AsyncMock
+
+    async def run():
+        row = dict(kernel_session_id="old", current=False, conversation_id="c", device_id="d",
+                   execution_location="desktop", preset_id="code", profile_version="v", secret="hidden")
+        c = Conversations()
+        c.owned = AsyncMock()
+        b = Bindings(row)
+        b.by_kernel_session = AsyncMock(return_value=row)
+        service = DesktopCodeBindingService(c, b, Profiles(), kernel_version="v")
+        scope = dict(tenant_id="t", user_id="u", kernel_session_id="old")
+        result = await service.artifact_binding(device_id="d", **scope)
+        assert result["kernel_session_id"] == "old" and "secret" not in result
+        b.by_kernel_session.assert_awaited_once_with("old", tenant_id="t", user_id="u")
+        c.owned.assert_awaited_once_with("c", tenant_id="t", user_id="u")
+        with pytest.raises(ValueError):
+            await service.artifact_binding(device_id="other", **scope)
+        c.owned.side_effect = LookupError()
+        with pytest.raises(LookupError):
+            await service.artifact_binding(device_id="d", **scope)
+    asyncio.run(run())
