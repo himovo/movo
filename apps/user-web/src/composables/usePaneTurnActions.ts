@@ -196,6 +196,10 @@ export function usePaneTurnActions(options: {
     const codeState = options.codeRuntime.stateFor(key)
     const nativeState = options.nativeRuntime?.stateFor(key)
     const pane = options.chatRuntime.panes.value.find(item => item.key === key)
+    if (pane?.resumedRun) {
+      void options.chatRuntime.stopGeneration(key)
+      return
+    }
     if (codeState.preparation && !pane?.running) {
       delete codeState.preparingText
       codeState.preparation.abort()

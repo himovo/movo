@@ -11,6 +11,7 @@ const CHANNELS = [
   'desktop:dsh-native-session-create',
   'desktop:dsh-native-session-attach',
   'desktop:dsh-native-session-send',
+  'desktop:dsh-native-session-recover',
   'desktop:dsh-native-session-cancel',
   'desktop:dsh-native-session-events-subscribe',
   'desktop:dsh-native-session-events-unsubscribe',
@@ -83,9 +84,13 @@ export function registerNativeSessionIpc(
     },
   )
 
-  ipcMain.handle('desktop:dsh-native-session-cancel', async (event, payload: { session_id: string }) => {
+  ipcMain.handle('desktop:dsh-native-session-recover', (event, input: { conversationId: string; messageId: string; stop: boolean }) => {
     assertSender(event)
-    return await runtime.cancel(payload.session_id)
+    return runtime.recover(input)
+  })
+  ipcMain.handle('desktop:dsh-native-session-cancel', async (event, payload: { session_id: string; expected?: string }) => {
+    assertSender(event)
+    return await runtime.cancel(payload.session_id, undefined, payload.expected)
   })
 
   ipcMain.handle(

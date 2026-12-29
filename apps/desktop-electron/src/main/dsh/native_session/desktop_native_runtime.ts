@@ -1,3 +1,5 @@
+import type { RecoveryRequest } from '../desktop_turn_recovery'
+import { cancelTrackedTurn } from '../desktop_turn_control'
 import { requireSelectedSkill } from '../selected_skill'
 import { PendingDesktopTurns } from '../pending_desktop_turns'
 import { handoff, SessionPreparations } from '../session_handoff'
@@ -132,12 +134,6 @@ export class DesktopNativeRuntime {
     if (signal.aborted) return { accepted: false, messageId: '' }
     const after = previous.reduce<number>((c, item: any) => Math.max(c, Number(item?.cursor ?? -1)), -1)
 
-    this.turns.startLease(sessionId, async () => {
-      const refreshed = await this.profiles.prepare(bound.modelId, bound.profileVersion)
-      if (epoch !== this.identityEpoch) return
-      await this.pool.refreshCredentials(runtime.runtimeId, refreshed)
-    })
-
     const messageId = `desktop-msg-${randomUUID()}`
     let projection = null
     try {
@@ -149,9 +145,16 @@ export class DesktopNativeRuntime {
         reasoningLevel,
         text,
         after,
-        onRoleRevoked: async () => { await this.cancel(sessionId, 'position_role_revoked') },
+        current: () => epoch === this.identityEpoch,
+        onRoleRevoked: async () => { await this.cancel(sessionId, 'position_role_revoked', messageId) },
       })
       if (epoch !== this.identityEpoch) throw new Error('Desktop account changed during preparation')
+      this.turns.startLease(sessionId, async () => {
+        const refreshed = await this.profiles.prepare(bound.modelId, bound.profileVersion)
+        if (epoch !== this.identityEpoch) return
+        await this.pool.refreshCredentials(runtime.runtimeId, refreshed)
+      })
+
       if (signal.aborted) {
         await this.turns.settleCancel(sessionId, bound.conversationId, 'user_cancelled')
         return { accepted: false, messageId }
@@ -170,7 +173,7 @@ export class DesktopNativeRuntime {
           },
         },
       )
-      if (!accepted.accepted) this.turns.stopLease(sessionId)
+      if (!accepted.accepted) throw new Error('Desktop task was not accepted')
       return { accepted: accepted.accepted, messageId }
     } catch (error) {
       await this.turns.failTurn(sessionId, projection, String(error), after + 1)
@@ -178,22 +181,32 @@ export class DesktopNativeRuntime {
     }
   }
 
-  async cancel(sessionId: string, cause = 'user_cancelled'): Promise<DshTurnCancelResult> {
-    if (await this.pendingTurns.cancel(sessionId)) {
+  recover(input: RecoveryRequest) {
+    const epoch = this.identityEpoch
+    return this.turns.recover(input, id => epoch === this.identityEpoch && !this.pendingTurns.preparing(id))
+  }
+
+  async cancel(sessionId: string, cause = 'user_cancelled', expected?: string): Promise<DshTurnCancelResult> {
+    if (!expected && await this.pendingTurns.cancel(sessionId)) {
       return { accepted: true, jobs_pending: false, turn_pending: false, runtime_recovered: false }
     }
     const bound = this.requireSession(sessionId)
-    const result = await this.api.request<{ accepted: boolean; jobsPending: boolean; turnPending: boolean }>(
-      `/v1/runtimes/${bound.runtimeId}/sessions/${encodeURIComponent(sessionId)}/cancel`,
-      { method: 'POST', body: { cause } },
-    )
-    await this.turns.settleCancel(sessionId, bound.conversationId, cause)
-    return {
-      accepted: result.accepted,
-      jobs_pending: result.jobsPending,
-      turn_pending: result.turnPending,
-      runtime_recovered: false,
+    const epoch = this.identityEpoch
+    const active = this.turns.active(sessionId)
+    if (expected && active?.turn.messageId !== expected) {
+      const conversationId = this.sessions.get(sessionId)?.conversationId
+      if (active || !conversationId || !await this.recover({ conversationId, messageId: expected, stop: true })) {
+        throw new Error('Desktop turn changed before cancellation')
+      }
+      return { accepted: true, jobs_pending: false, turn_pending: false, runtime_recovered: false }
     }
+    const current = () => epoch === this.identityEpoch && this.turns.active(sessionId) === active
+    const result = await cancelTrackedTurn(this.api, bound.runtimeId, sessionId, cause, current, active?.turn,
+      () => this.turns.settleCancel(sessionId, bound.conversationId, cause))
+    if (!active && current() && result.accepted && !result.jobs_pending && !result.turn_pending) {
+      await this.turns.settleCancel(sessionId, bound.conversationId, cause)
+    }
+    return result
   }
 
   async events(sessionId: string, after = -1): Promise<unknown[]> {

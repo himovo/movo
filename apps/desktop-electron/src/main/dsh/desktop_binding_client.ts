@@ -4,6 +4,8 @@ import type { SettingsStore } from '../settings/store'
 import type { DeviceIdentityStore } from './device_identity'
 import { apiErrorMessage } from './http_error'
 
+export class DesktopDeviceMismatchError extends Error {}
+
 export class DesktopPreparationChangedError extends Error {}
 
 export class DesktopPolicyDeniedError extends Error {
@@ -59,11 +61,11 @@ export class DesktopBindingClient {
     return payload.data as { conversation_id: string; binding_id: string }
   }
 
-  async startTurn(kernelSessionId: string, messageId: string, text: string, reasoningLevel?: string, localFiles?: { name: string; size: number }[]): Promise<void> {
+  async startTurn(kernelSessionId: string, messageId: string, text: string, reasoningLevel?: string, localFiles?: { name: string; size: number }[], afterCursor?: number): Promise<void> {
     await this.request(`/api/desktop/dsh/sessions/${encodeURIComponent(kernelSessionId)}/turns/start`, {
       device_id: await this.deviceIdentity.get(), message_id: messageId, text, reasoning_level: reasoningLevel,
       local_files: localFiles?.length ? localFiles : undefined,
-    })
+    }, afterCursor === undefined ? {} : { 'X-Desktop-After-Cursor': String(afterCursor) })
   }
 
   async assertCodeAccess(): Promise<void> {
@@ -72,7 +74,9 @@ export class DesktopBindingClient {
 
   private readonly pendingReads = new Map<string, Promise<DshCodeSession | null>>()
 
-  async resolve(conversationId: string): Promise<DshCodeSession | null> {
+  async resolve(conversationId: string): Promise<(DshCodeSession & {
+    active_message_id?: string; active_status?: string; turn_after?: number; event_cursor?: number
+  }) | null> {
     const { backend_url, auth_token, user_id } = this.settings.get()
     const key = JSON.stringify([backend_url, user_id, auth_token, conversationId])
     const existing = this.pendingReads.get(key)
@@ -97,6 +101,9 @@ export class DesktopBindingClient {
     )
     const payload = await readJsonResponse(response, 'Desktop binding request')
     if (!response.ok || payload?.code !== 0) {
+      if (response.status === 409 && payload?.detail === 'Code Session belongs to another desktop device') {
+        throw new DesktopDeviceMismatchError(payload.detail)
+      }
       throw new Error(apiErrorMessage(payload, `Session binding lookup failed (${response.status})`))
     }
     return payload.data as DshCodeSession | null
@@ -127,9 +134,9 @@ export class DesktopBindingClient {
     })
   }
 
-  async cancelTurn(kernelSessionId: string, reason: string): Promise<void> {
+  async cancelTurn(kernelSessionId: string, reason: string, expectedMessageId?: string): Promise<void> {
     await this.request(`/api/desktop/dsh/sessions/${encodeURIComponent(kernelSessionId)}/turns/cancel`, {
-      device_id: await this.deviceIdentity.get(), reason,
+      device_id: await this.deviceIdentity.get(), reason, expected_message_id: expectedMessageId,
     })
   }
 
@@ -153,13 +160,13 @@ export class DesktopBindingClient {
     })
   }
 
-  private async request(path: string, body: Record<string, unknown>): Promise<any> {
+  private async request(path: string, body: Record<string, unknown>, headers: Record<string, string> = {}): Promise<any> {
     const settings = this.settings.get()
     const base = settings.backend_url.trim().replace(/\/$/, '')
     if (!base || !settings.auth_token.trim()) throw new Error('authenticated MOVO backend is required')
     const response = await this.fetcher(`${base}${path}`, {
       signal: AbortSignal.timeout(this.requestTimeoutMs),
-      method: 'POST', headers: { authorization: `Bearer ${settings.auth_token}`, 'content-type': 'application/json' },
+      method: 'POST', headers: { ...headers, authorization: `Bearer ${settings.auth_token}`, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
     const payload = await readJsonResponse(response, 'Desktop binding request')

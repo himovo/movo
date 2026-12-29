@@ -129,7 +129,8 @@ class TurnCancellationCoordinator:
         self._task_for_message = task_for_message
         self._finalizer = TurnStateFinalizer(bindings, conversations)
 
-    async def cancel(self, conversation_id: str, *, tenant_id: str, user_id: str) -> bool:
+    async def cancel(self, conversation_id: str, *, tenant_id: str, user_id: str,
+                     expected_message_id: str | None = None) -> bool:
         try:
             conversation = await self._conversations.owned(
                 conversation_id, tenant_id=tenant_id, user_id=user_id
@@ -160,6 +161,17 @@ class TurnCancellationCoordinator:
         active = dict(binding.get("active_turn") or {})
         message_id = str(active.get("message_id") or "")
         active_status = str(active.get("status") or "")
+        from .desktop_terminal import CancelConflict, reconcile_terminal
+        if expected_message_id and message_id != expected_message_id:
+            raise CancelConflict("turn_changed")
+        if binding.get("execution_location") == "desktop":
+            if message_id:
+                message = await self._conversations.message(message_id, tenant_id=tenant_id, user_id=user_id)
+                if message and await reconcile_terminal(self._conversations, self._bindings, binding, message_id,
+                                                        message.get("execution_events") or [],
+                                                        tenant_id=tenant_id, user_id=user_id):
+                    return True
+            raise CancelConflict("desktop_cancel_requires_bound_device")
         if not message_id:
             return await self._clear_orphan_sidebar_run(
                 conversation, conversation_id=conversation_id,
@@ -172,6 +184,10 @@ class TurnCancellationCoordinator:
             return True
 
         binding = await self._runtime_coordinator.restore(binding)
+        if expected_message_id:
+            current = await self._bindings.current(conversation_id, tenant_id=tenant_id, user_id=user_id)
+            if ((current or {}).get("active_turn") or {}).get("message_id") != expected_message_id:
+                raise CancelConflict("turn_changed")
         cancellation = await self._gateway.cancel(
             CancelSessionRequest(
                 session_id=str(binding["kernel_session_id"]), cause="user_cancelled"

@@ -41,7 +41,7 @@ interface ElectronApi {
     send(sessionId: string, text: string, permissionMode?: import('./types').CodePermissionMode, selectedSkillId?: string, attachments?: Array<{ name: string; mediaType: string; data: Uint8Array }>, reasoningLevel?: string): Promise<{ accepted: boolean; messageId: string }>
     openPermissionConfig(): Promise<string>
     validatePermissionConfig(): Promise<string>
-    cancel(sessionId: string): Promise<DshTurnCancelResult>
+    cancel(sessionId: string, expected?: string): Promise<DshTurnCancelResult>
     subscribe(sessionId: string, after?: number): Promise<{ subscribed: boolean }>
     unsubscribe(sessionId: string): Promise<{ unsubscribed: boolean }>
     onEvent(listener: (sessionId: string, event: DshExecutionEvent) => void): () => void
@@ -142,7 +142,7 @@ export const validateDshCodePermissionConfig = () => api().dshCodeSession.valida
 export const codeHistory = (id: string, tasks: string[]) => api().dshCodeSession.codeHistory?.(id, tasks)
 export const historyPreset = async (id: string) => api().dshCodeSession.historyPreset?.(id) ?? null
 export const attachDshCodeConversation = (conversationId: string, model?: string, prepare?: boolean) => api().dshCodeSession.attach(conversationId, model, prepare)
-export const cancelDshCodeTurn = (sessionId: string) => api().dshCodeSession.cancel(sessionId)
+export const cancelDshCodeTurn = (sessionId: string, expected?: string) => api().dshCodeSession.cancel(sessionId, expected)
 export const subscribeDshCodeEvents = (sessionId: string, after?: number) => api().dshCodeSession.subscribe(sessionId, after)
 export const unsubscribeDshCodeEvents = (sessionId: string) => api().dshCodeSession.unsubscribe(sessionId)
 export const onDshCodeEvent = (listener: (sessionId: string, event: DshExecutionEvent) => void) => api().dshCodeSession.onEvent(listener)

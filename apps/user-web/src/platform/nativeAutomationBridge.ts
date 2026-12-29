@@ -21,6 +21,16 @@ function rawElectron(): Record<string, any> | null {
   return ((window as unknown as { __ASKAI_ELECTRON__?: Record<string, any> }).__ASKAI_ELECTRON__) ?? null
 }
 
+/** null means no local owner bridge, false means a local stop is unconfirmed. */
+export async function recoverDesktopTurn(
+  native: boolean, conversationId: string, messageId: string, stop: boolean,
+): Promise<boolean | null> {
+  const bridge = rawElectron()
+  const session = native ? bridge?.dshNativeSession : bridge?.dshCodeSession
+  if (!session?.recover) return null
+  return await session.recover(conversationId, messageId, stop)
+}
+
 function emptyBrowserState(sessionId = 'default'): NativeBrowserSessionState {
   return {
     sessionId,
@@ -96,10 +106,10 @@ export const nativeDshSession = {
     if (!api) throw new Error('Desktop Native Session bridge is unavailable')
     return await api.send(sessionId, text, permissionMode, selectedSkillId, reasoningLevel)
   },
-  cancel: async (sessionId: string): Promise<DshTurnCancelResult> => {
+  cancel: async (sessionId: string, expected?: string): Promise<DshTurnCancelResult> => {
     const api = rawElectron()?.dshNativeSession
     if (!api) throw new Error('Desktop Native Session bridge is unavailable')
-    return await api.cancel(sessionId)
+    return await api.cancel(sessionId, expected)
   },
   subscribe: async (sessionId: string, after = -1): Promise<{ subscribed: boolean }> =>
     rawElectron()?.dshNativeSession?.subscribe(sessionId, after) ?? { subscribed: false },

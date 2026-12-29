@@ -32,7 +32,9 @@ import { isExecutionEventV3, type ExecutionEventV3 } from '../features/execution
 import { ensureMessageExecutionV3, reconcileMessageExecutionSnapshot } from '../features/execution-v3/stores/messageExecution'
 import { refreshAfterRun } from './chatRuntimeRefresh'
 import { applyAssistantContentEvent } from '../features/execution-v3/domain/assistantContent'
-import { stopChatGeneration } from './chatCancellation'
+import { followRestoredTurn, ownsRestoredTurn } from './resumedTurnPolling'
+import { recoverDesktopTurn } from '../platform/nativeAutomationBridge'
+import { stopChatGeneration, type ResumedRun } from './chatCancellation'
 import { foreignRunForViewer, type ForeignRun } from './sessionRunPresence'
 import {
   noteSessionLiveControlFrame,
@@ -117,6 +119,7 @@ export type ChatRuntimePane = {
   running: boolean
   stopping: boolean
   lastActivatedAt: number
+  resumedRun?: ResumedRun | null
   activeStream: ChatStreamHandle | null
   abortController: AbortController | null
   activeAssistantMessageId: string | null
@@ -208,7 +211,7 @@ export type ExternalTurnHandle = {
   discardPending(): void
   bindMessageId(messageId: string): void
   apply(event: ExecutionEventV3): boolean
-  finish(): void
+  finish(reconcile?: boolean): void
   setCodeChanges(changes: DshTaskChangeSet): void
 }
 
@@ -257,6 +260,7 @@ function createPane(input: { key?: string; sessionId: string | null; messages?: 
     running: Boolean(input.running),
     stopping: false,
     lastActivatedAt: Date.now(),
+    resumedRun: null,
     activeStream: null,
     abortController: null,
     activeAssistantMessageId: null,
@@ -365,6 +369,7 @@ function markUnread(sessionId: string) {
 function setPaneRunning(pane: ChatRuntimePane, running: boolean) {
   const wasRunning = pane.running
   pane.running = running
+  if (!running) pane.stopping = false
   if (wasRunning && !running && pane.sessionId && pane.key !== state.activeKey) {
     markUnread(pane.sessionId)
   }
@@ -383,6 +388,7 @@ function resolvePaneSession(pane: ChatRuntimePane, sessionId: string, callbacks:
     else if (!keeper.modelInstanceId) keeper.modelInstanceId = duplicate.modelInstanceId
     keeper.lastActivatedAt = Math.max(keeper.lastActivatedAt, removed.lastActivatedAt)
     if (!keeper.messages.length && removed.messages.length) keeper.messages = removed.messages
+    if (!keeper.resumedRun && removed.resumedRun) keeper.resumedRun = removed.resumedRun
     if (!keeper.activeStream && removed.activeStream) keeper.activeStream = removed.activeStream
     if (!keeper.abortController && removed.abortController) keeper.abortController = removed.abortController
     if (!keeper.activeAssistantMessageId && removed.activeAssistantMessageId) keeper.activeAssistantMessageId = removed.activeAssistantMessageId
@@ -454,6 +460,7 @@ async function refreshPaneLiveState(pane: ChatRuntimePane, generation: number, s
 
 async function reconcileFinishedMessage(pane: ChatRuntimePane, sessionId: string, attempt = 0): Promise<void> {
   const auth = pane.liveAuth
+  const operation = pane.operationId
   if (!auth || pane.sessionId !== sessionId || findPaneByKey(pane.key) !== pane) return
   let detail: SessionDetail
   try {
@@ -464,7 +471,7 @@ async function reconcileFinishedMessage(pane: ChatRuntimePane, sessionId: string
     }
     return
   }
-  if (pane.sessionId !== sessionId || pane.liveAuth !== auth || findPaneByKey(pane.key) !== pane) return
+  if (pane.operationId !== operation || pane.sessionId !== sessionId || pane.liveAuth !== auth || findPaneByKey(pane.key) !== pane) return
   pane.messages = mergeAuthoritativeMessages(pane.messages, detail.messages || []).messages
   for (const message of pane.messages) {
     if (message.role === 'assistant') reconcileMessageExecutionSnapshot(message)
@@ -1001,7 +1008,16 @@ async function sendMessage(key: string, input: SendInput, callbacks: RuntimeCall
 async function stopGeneration(key: string) {
   const pane = findPaneByKey(key)
   if (!pane) return false
-  return await stopChatGeneration(pane, (running) => setPaneRunning(pane, running))
+  if (pane.stopping || pane.accessLost || !pane.running) return false
+  const resumed = pane.resumedRun
+  const stopped = await stopChatGeneration(pane, (running) => setPaneRunning(pane, running))
+  if (stopped && resumed) {
+    await reconcileFinishedMessage(pane, resumed.conversationId)
+    await refreshAfterRun(runtimeCallbacks, resumed.conversationId)
+  } else if (!stopped && resumed && pane.resumedRun === resumed) {
+    notifySessionBusy(pane, null, t(resumed.requiresDesktop ? 'app.cancelOnDesktop' : 'app.cancelPending'))
+  }
+  return stopped
 }
 
 export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
@@ -1083,11 +1099,11 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
       if (activate) setActivePane(concurrent)
       return concurrent
     }
-    const pane = createPane({
+    const pane = reactive(createPane({
       key: `session_${detail.id}`,
       sessionId: detail.id,
       messages: detail.messages || [],
-    })
+    })) as ChatRuntimePane
     pane.headerDetail = sessionHeaderDetail(detail)
     pane.executionLocation = detail.execution_location || 'server'
     pane.runtimePresetId = detail.runtime_preset_id || 'askai-enterprise'
@@ -1115,31 +1131,25 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
         const controller = new AbortController()
         pane.abortController = controller
         pane.activeAssistantMessageId = assistant._id || null
-        if (runInitiatorUserId === userId) setPaneRunning(pane, true)
+        const messageId = detail.active_run.message_id
+        if (runInitiatorUserId === userId) {
+          pane.activeAuthToken = authToken
+          pane.resumedRun = {
+            conversationId: sessionId, messageId,
+            stopDesktop: pane.executionLocation === 'desktop'
+              ? () => recoverDesktopTurn(!pane.codeProject, sessionId, messageId, true)
+              : undefined,
+          }
+          setPaneRunning(pane, true)
+        }
         void (async () => {
-          const store = restoredStore
-          store.resumeLive()
-          let cursor = Math.max(0, ...store.state.rawEvents.map((event) => Number(event.stream_seq_end || event.stream_seq || 0)))
           try {
-            try {
-              while (!controller.signal.aborted) {
-                const recovered = await fetchChatMessageEvents(detail.active_run!.message_id, cursor, { authToken })
-                assistant._connectionLostAt = undefined
-                for (const event of recovered.events) {
-                  if (!isExecutionEventV3(event)) continue
-                  store.applyEvent(event)
-                  applyAssistantContentEvent(assistant, event)
-                }
-                cursor = recovered.next_cursor
-                if (!recovered.live && recovered.status !== 'live') break
-                await new Promise((resolve) => setTimeout(resolve, 2000))
-              }
-            } catch {
-              assistant._connectionLostAt = Date.now()
-              // Sidebar polling and a future re-open provide another recovery path.
-            }
+            await followRestoredTurn(pane, controller, sessionId, messageId, assistant, restoredStore, authToken)
           } finally {
-            if (pane.abortController === controller) pane.abortController = null
+            if (!ownsRestoredTurn(pane, controller, sessionId, assistant)) return
+            pane.abortController = null
+            pane.resumedRun = null
+            pane.activeAuthToken = null
             pane.activeAssistantMessageId = null
             setPaneRunning(pane, false)
             if (pane.sessionId) await reconcileFinishedMessage(pane, pane.sessionId)
@@ -1221,6 +1231,7 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
     const pane = findPaneByKey(key)
     if (!pane) throw new Error('chat pane is unavailable')
     if (pane.running) throw new Error('chat pane already has an active turn')
+    pane.operationId++
     Object.assign(pane, desktopTurnBinding(project))
     resolvePaneSession(pane, sessionId, callbacks)
     const user: RuntimeMessage = {
@@ -1267,10 +1278,11 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
         applyAssistantContentEvent(target, event)
         return true
       },
-      finish() {
+      finish(reconcile = false) {
         if (pane.activeAssistantMessageId !== assistant._id) return
         pane.activeAssistantMessageId = null
         setPaneRunning(pane, false)
+        if (reconcile) void reconcileFinishedMessage(pane, sessionId)
         void refreshAfterRun(callbacks, pane.sessionId)
       },
       setCodeChanges(changes: DshTaskChangeSet) {

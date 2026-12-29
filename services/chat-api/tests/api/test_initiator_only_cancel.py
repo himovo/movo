@@ -154,7 +154,7 @@ class _SpeakerProfiles:
             capabilities=(),
         )
 
-    async def compile_model_profile(self, *, tenant_id: str, user_id: str, model_instance_id: str | None):
+    async def compile_model_profile(self, *, tenant_id: str, user_id: str, model_instance_id: str | None, conversation: bool = False):
         resolved = model_instance_id or self.DEFAULT_MODEL
         snapshot = self._snapshot(tenant_id, user_id, resolved)
         self._snapshots[snapshot.profile_version] = snapshot
@@ -168,6 +168,7 @@ class _SpeakerProfiles:
         user_id: str = "",
         model_instance_id: str | None = None,
         activate: bool = True,
+        conversation: bool = False,
     ):
         snapshot = await self.compile_model_profile(
             tenant_id=tenant_id, user_id=user_id, model_instance_id=model_instance_id,
@@ -546,6 +547,20 @@ def test_a_non_member_cannot_cancel_a_session(cancellable_thread):
 # ---------------------------------------------------------------------------
 # The endpoint surface (POST /chat/cancel)
 # ---------------------------------------------------------------------------
+
+
+def test_stale_message_cannot_cancel_the_current_turn_or_its_tools(cancellable_thread, monkeypatch):
+    harness, ids, session_oid, gateway, chat, tools, release = cancellable_thread
+    turn = _start_run(chat, harness, session_oid, user_id=str(ids[OWNER]))
+    _endpoint_seams(monkeypatch, harness, ids, chat, tools)
+    with pytest.raises(HTTPException) as raised:
+        harness.run(dsh_chat.chat_cancel(
+            CancelRequest(session_id=str(session_oid), expected_message_id="old"),
+            authorization="Bearer bearer-owner",
+        ))
+    assert raised.value.status_code == 409
+    assert tools.cancel_calls == [] and gateway.cancelled_sessions == []
+    _drain(chat, harness, turn.message_id, release)
 
 
 def test_the_initiator_cancels_via_the_endpoint(cancellable_thread, monkeypatch):

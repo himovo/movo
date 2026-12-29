@@ -214,8 +214,14 @@ export function startChatStream(
   return handle
 }
 
-export async function cancelChat(sessionId: string, authToken?: string | null): Promise<boolean> {
-  if (!sessionId) return false
+export async function cancelChat(sessionId: string, authToken?: string | null, messageId?: string | null): Promise<boolean> {
+  return await requestChatCancellation(sessionId, authToken, messageId) === 'stopped'
+}
+
+export async function requestChatCancellation(
+  sessionId: string, authToken?: string | null, messageId?: string | null,
+): Promise<'stopped' | 'pending' | 'bound_device'> {
+  if (!sessionId) return 'pending'
   try {
     const resp = await fetch('/askai-api/api/chat/cancel', {
       method: 'POST',
@@ -223,21 +229,21 @@ export async function cancelChat(sessionId: string, authToken?: string | null): 
         'Content-Type': 'application/json',
         ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       },
-      body: JSON.stringify({ session_id: sessionId }),
+      body: JSON.stringify({ session_id: sessionId, expected_message_id: messageId || undefined }),
       keepalive: true,
     })
-    if (!resp.ok) return false
     const payload = await resp.json().catch(() => null)
-    return payload?.code === 0
+    if (resp.status === 409 && payload?.detail?.code === 'desktop_cancel_requires_bound_device') return 'bound_device'
+    return resp.ok && payload?.code === 0 ? 'stopped' : 'pending'
   } catch {
-    return false
+    return 'pending'
   }
 }
 
 export async function fetchChatMessageEvents(
   messageId: string,
   after: number,
-  opts: { authToken?: string | null } = {},
+  opts: { authToken?: string | null; signal?: AbortSignal } = {},
 ): Promise<{
   events: ExecutionEventV3[]
   next_index: number
@@ -249,6 +255,7 @@ export async function fetchChatMessageEvents(
   if (opts.authToken) headers.Authorization = `Bearer ${opts.authToken}`
   const query = new URLSearchParams({ after_cursor: String(Math.max(0, after || 0)) })
   const resp = await fetch(`/askai-api/api/chat/messages/${encodeURIComponent(messageId)}/events?${query.toString()}`, {
+    signal: opts.signal,
     method: 'GET',
     headers,
   })

@@ -1,3 +1,6 @@
+import { recoverDesktopTurn, type RecoveryRequest } from '../desktop_turn_recovery'
+import { followDesktopEvents } from '../desktop_event_stream'
+import { persistTerminal, type ActiveProjection } from '../desktop_turn_control'
 import { BrowserRevealGate } from './browser_reveal_gate'
 import type { DshExecutionEvent, DshNativeEvent, DshPendingApproval } from '../../../shared/contracts'
 import type { DesktopBindingClient } from '../desktop_binding_client'
@@ -8,7 +11,7 @@ import { resolvePresentedFile } from '../presented_file_access'
 import type { DshRuntimeApiClient } from '../runtime_api_client'
 
 export class NativeTurnCoordinator {
-  private readonly projections = new Map<string, { stop: () => void; turn: DesktopTurnProjection; cursor: number }>()
+  private readonly projections = new Map<string, ActiveProjection>()
   private readonly browserReveals = new BrowserRevealGate()
   private readonly liveTurnAfter = new Map<string, number>()
   private readonly leases = new Map<string, DesktopCredentialLease>()
@@ -41,6 +44,16 @@ export class NativeTurnCoordinator {
     this.leases.delete(sessionId)
   }
 
+  recover(input: RecoveryRequest, valid: (id: string) => boolean) {
+    return recoverDesktopTurn(input, {
+      api: this.api, bindings: this.turnBindings, native: true, projections: this.projections, valid,
+      release: id => this.stopLease(id),
+      subscribe: (runtime, id, after, turn) => this.openProjectionStream(runtime, id, input.conversationId, after, turn),
+    })
+  }
+
+  active(sessionId: string) { return this.projections.get(sessionId) }
+
   async beginProjectedTurn(params: {
     runtimeId: string
     sessionId: string
@@ -49,12 +62,16 @@ export class NativeTurnCoordinator {
     text: string
     reasoningLevel?: string
     after: number
+    current?: () => boolean
     onRoleRevoked: () => Promise<void>
   }): Promise<DesktopTurnProjection | null> {
+    if (this.turnBindings && params.conversationId) {
+      await this.turnBindings.startTurn(params.sessionId, params.messageId, params.text, params.reasoningLevel, undefined, params.after)
+    }
+    if (params.current && !params.current()) throw new Error('Desktop identity changed')
     this.browserReveals.begin(params.sessionId, params.after)
     this.liveTurnAfter.set(params.sessionId, params.after)
     if (!this.turnBindings || !params.conversationId) return null
-    await this.turnBindings.startTurn(params.sessionId, params.messageId, params.text, params.reasoningLevel)
     const projection = new DesktopTurnProjection(
       this.turnBindings,
       params.sessionId,
@@ -74,12 +91,14 @@ export class NativeTurnCoordinator {
   }
 
   async failTurn(sessionId: string, projection: DesktopTurnProjection | null, reason: string, seq: number): Promise<void> {
+    if (this.turnBindings && (!projection || this.active(sessionId)?.turn !== projection)) return
     this.browserReveals.end(sessionId)
     this.liveTurnAfter.delete(sessionId)
     this.stopLease(sessionId)
-    await projection?.fail(reason, seq)
-    this.projections.get(sessionId)?.stop()
-    this.projections.delete(sessionId)
+    if (projection) {
+      void projection.fail(reason, seq).catch(() => undefined)
+      await persistTerminal(this.projections, sessionId, projection, () => {})
+    }
   }
 
   async settleCancel(sessionId: string, conversationId: string | undefined, cause: string): Promise<void> {
@@ -88,11 +107,13 @@ export class NativeTurnCoordinator {
     this.stopLease(sessionId)
     const active = this.projections.get(sessionId)
     if (active) {
-      active.stop()
       await active.turn.cancel(cause, active.cursor + 1)
-      this.projections.delete(sessionId)
-    } else if (conversationId) {
-      await this.turnBindings?.cancelTurn(sessionId, cause)
+      if (this.active(sessionId) === active) {
+        active.stop()
+        this.projections.delete(sessionId)
+      }
+    } else if (conversationId && this.turnBindings) {
+      throw new Error('Desktop turn identity is unavailable')
     }
   }
 
@@ -105,15 +126,14 @@ export class NativeTurnCoordinator {
   ): () => void {
     const controller = new AbortController()
     const projector = new NativeTurnProjection(sessionId)
-    void this.api.streamNdjson(
-      `/v1/runtimes/${runtimeId}/sessions/${encodeURIComponent(sessionId)}/event-stream?after=${after}`,
+    void followDesktopEvents(this.api, runtimeId, sessionId, after,
       (native: DshNativeEvent) => {
         this.dispatchNativeEvent(sessionId, native)
         this.detectBrowserActivity(sessionId, conversationId, native)
         for (const projected of projector.accept(native)) listener(projected)
       },
-      controller.signal,
-    ).catch(() => undefined)
+      controller.signal, { rendererRetryMs: 30_000 },
+    ).catch(error => console.warn('[desktop] renderer stream interrupted', { sessionId, error }))
     return () => controller.abort()
   }
 
@@ -177,8 +197,7 @@ export class NativeTurnCoordinator {
   ): () => void {
     const controller = new AbortController()
     const projector = new NativeTurnProjection(sessionId)
-    void this.api.streamNdjson(
-      `/v1/runtimes/${runtimeId}/sessions/${encodeURIComponent(sessionId)}/event-stream?after=${after}`,
+    void followDesktopEvents(this.api, runtimeId, sessionId, after,
       (native: DshNativeEvent) => {
         this.dispatchNativeEvent(sessionId, native)
         this.detectBrowserActivity(sessionId, conversationId, native)
@@ -187,18 +206,16 @@ export class NativeTurnCoordinator {
         for (const event of projector.accept(native)) {
           projection.accept(event)
           if (['run.completed', 'run.failed', 'run.cancelled'].includes(event.type)) {
-            this.stopLease(sessionId)
-            void projection.flush(true).finally(() => {
-              controller.abort()
-              if (this.projections.get(sessionId)?.turn === projection) {
-                this.projections.delete(sessionId)
-              }
-            })
+            void persistTerminal(this.projections, sessionId, projection, () => this.stopLease(sessionId))
           }
         }
       },
       controller.signal,
-    ).catch(() => undefined)
+    ).catch(error => {
+      const active = this.projections.get(sessionId)
+      if (active?.turn === projection) active.disconnected = true
+      console.warn('[desktop] history stream interrupted', { sessionId, error })
+    })
     return () => controller.abort()
   }
 

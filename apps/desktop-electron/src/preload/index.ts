@@ -91,8 +91,10 @@ contextBridge.exposeInMainWorld('__ASKAI_ELECTRON__', {
     validatePermissionConfig: (): Promise<string> => ipcRenderer.invoke('desktop:dsh-code-permission-config-validate'),
     attach: (conversation_id: string, model?: string, prepare?: boolean): Promise<DshCodeSession | null> =>
       ipcRenderer.invoke('desktop:dsh-code-session-attach', { conversation_id, model, prepare }),
-    cancel: (session_id: string): Promise<DshTurnCancelResult> =>
-      ipcRenderer.invoke('desktop:dsh-code-session-cancel', { session_id }),
+    recover: (conversationId: string, messageId: string, stop: boolean): Promise<boolean | null> =>
+      ipcRenderer.invoke('desktop:dsh-code-session-recover', { conversationId, messageId, stop }),
+    cancel: (session_id: string, expected?: string): Promise<DshTurnCancelResult> =>
+      ipcRenderer.invoke('desktop:dsh-code-session-cancel', { session_id, expected }),
     subscribe: (session_id: string, after = -1): Promise<{ subscribed: boolean }> =>
       ipcRenderer.invoke('desktop:dsh-code-session-events-subscribe', { session_id, after }),
     unsubscribe: (session_id: string): Promise<{ unsubscribed: boolean }> =>

@@ -1,3 +1,4 @@
+import { checkSilentTurn, stopDesktopTurn } from '../desktopTurnStop'
 import { desktopSkillError } from '../../locales/skillSelectionErrors'
 import { relativePath } from '../../components/chat/attachments/files'
 import { withCodeHistoryReference } from './historyContinuation'
@@ -38,6 +39,7 @@ export type CodePaneState = {
   checkingHistory?: boolean
   restoring: boolean
   stopping: boolean
+  cancelPending?: boolean
   error: string
   cursor: number
   events: DshExecutionEvent[]
@@ -78,7 +80,7 @@ export function useDshCodeRuntime(chat: ChatRuntimeBoundary) {
         if (event.item_kind === 'approval') {
           void refreshApprovals(entry)
         }
-        if (terminal(event)) {
+        if (terminal(event) && !entry.stopping && !entry.cancelPending) {
           const turn = turns.get(sessionId)
           turns.delete(sessionId)
           entry.busy = false
@@ -238,7 +240,10 @@ export function useDshCodeRuntime(chat: ChatRuntimeBoundary) {
   // that single event to populate the approval controls.
   const approvalPoll = capabilities.codeExecution ? setInterval(() => {
     for (const state of panes.values()) {
-      if (state.busy && state.session) void refreshApprovals(state)
+      if (state.busy && state.session) {
+        void refreshApprovals(state)
+        void checkSilentTurn(state, turns, false, subscribed)
+      }
     }
   }, 2_000) : null
 
@@ -304,39 +309,24 @@ export function useDshCodeRuntime(chat: ChatRuntimeBoundary) {
   async function stop(key: string) {
     const state = stateFor(key)
     const sessionId = state.session?.kernel_session_id
-    if (!sessionId || state.stopping) return false
-    state.stopping = true
-    state.error = ''
-    try {
-      const result = await cancelDshCodeTurn(sessionId)
-      if (!result.accepted || result.turn_pending || result.jobs_pending) {
-        throw new Error('DSH Runtime did not confirm that the turn stopped')
+    if (!sessionId) return false
+    const result = await stopDesktopTurn(state, turns, sessionId, cancelDshCodeTurn)
+    if (!result) return false
+    if (result.runtime_recovered) {
+      for (const id of subscribed) await unsubscribeDshCodeEvents(id)
+      subscribed.clear()
+      for (const entry of panes.values()) {
+        const id = entry.session?.kernel_session_id
+        if (!id) continue
+        turns.get(id)?.finish()
+        turns.delete(id)
+        entry.busy = false
+        entry.stopping = false
+        entry.approvals = []
+        await ensureSubscribed(entry)
       }
-      turns.get(sessionId)?.finish()
-      turns.delete(sessionId)
-      state.busy = false
-      state.approvals = []
-      if (result.runtime_recovered) {
-        for (const id of subscribed) await unsubscribeDshCodeEvents(id)
-        subscribed.clear()
-        for (const entry of panes.values()) {
-          const id = entry.session?.kernel_session_id
-          if (!id) continue
-          turns.get(id)?.finish()
-          turns.delete(id)
-          entry.busy = false
-          entry.stopping = false
-          entry.approvals = []
-          await ensureSubscribed(entry)
-        }
-      }
-      return true
-    } catch (error) {
-      state.error = codeRuntimeErrorMessage(error, getLocale())
-      throw error
-    } finally {
-      state.stopping = false
     }
+    return true
   }
 
   async function decide(

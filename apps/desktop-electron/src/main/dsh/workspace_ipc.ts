@@ -85,8 +85,12 @@ export function registerDshWorkspaceIpc(window: BrowserWindow, runtime: DesktopC
   })
   ipcMain.handle('desktop:dsh-code-permission-config-open', () => openCodePermissionConfig())
   ipcMain.handle('desktop:dsh-code-permission-config-validate', () => validateCodePermissionConfig())
-  ipcMain.handle('desktop:dsh-code-session-cancel', (_event, input: { session_id: string }) =>
-    runtime.cancel(input.session_id))
+  ipcMain.handle('desktop:dsh-code-session-recover', (event, input: { conversationId: string; messageId: string; stop: boolean }) => {
+    if (event.sender !== window.webContents) throw new Error('Unauthorized desktop caller')
+    return runtime.recover(input)
+  })
+  ipcMain.handle('desktop:dsh-code-session-cancel', (_event, input: { session_id: string; expected?: string }) =>
+    runtime.cancel(input.session_id, undefined, input.expected))
   ipcMain.handle('desktop:dsh-code-session-events-subscribe', async (_event, input: { session_id: string; after?: number }) => {
     await runtime.assertSessionAccess(input.session_id)
     subscriptions.get(input.session_id)?.()

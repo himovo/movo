@@ -46,7 +46,7 @@ export const validateDshCodePermissionConfig: () => Promise<string> = impl.valid
 export const codeHistory = impl.codeHistory
 export const historyPreset = impl.historyPreset
 export const attachDshCodeConversation: (conversationId: string, model?: string, prepare?: boolean) => Promise<DshCodeSession | null> = impl.attachDshCodeConversation
-export const cancelDshCodeTurn: (sessionId: string) => Promise<DshTurnCancelResult> = impl.cancelDshCodeTurn
+export const cancelDshCodeTurn: (sessionId: string, expected?: string) => Promise<DshTurnCancelResult> = impl.cancelDshCodeTurn
 export const subscribeDshCodeEvents: (sessionId: string, after?: number) => Promise<{ subscribed: boolean }> = impl.subscribeDshCodeEvents
 export const unsubscribeDshCodeEvents: (sessionId: string) => Promise<{ unsubscribed: boolean }> = impl.unsubscribeDshCodeEvents
 export const onDshCodeEvent: (listener: (sessionId: string, event: DshExecutionEvent) => void) => () => void = impl.onDshCodeEvent

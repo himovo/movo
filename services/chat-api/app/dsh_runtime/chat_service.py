@@ -632,6 +632,11 @@ class DshChatService:
         if message is None:
             raise LookupError("message_not_found")
         binding = await self._bindings.by_message(message_id, tenant_id=tenant_id)
+        if (message.get("execution_location") == "desktop" or message_id.startswith("desktop-msg-")
+                or (binding or {}).get("execution_location") == "desktop"):
+            from .desktop_terminal import desktop_snapshot
+            return await desktop_snapshot(self._conversations, self._bindings, binding, message, message_id,
+                                          tenant_id, user_id, after_cursor)
         if (binding and str((binding.get("active_turn") or {}).get("status")) == "running"
                 and self._gateway.is_attached(str(binding["kernel_session_id"]))):
             try:
@@ -677,9 +682,10 @@ class DshChatService:
             "live": terminal is None,
         }
 
-    async def cancel(self, conversation_id: str, *, tenant_id: str, user_id: str) -> bool:
+    async def cancel(self, conversation_id: str, *, tenant_id: str, user_id: str,
+                     expected_message_id: str | None = None) -> bool:
         return await self._cancellation.cancel(
-            conversation_id, tenant_id=tenant_id, user_id=user_id
+            conversation_id, tenant_id=tenant_id, user_id=user_id, expected_message_id=expected_message_id
         )
 
     async def dispose_conversation(self, conversation_id: str, *, tenant_id: str, user_id: str) -> None:

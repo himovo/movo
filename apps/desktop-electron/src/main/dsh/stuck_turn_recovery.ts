@@ -9,6 +9,7 @@ export interface RecoverableSession {
 }
 
 export interface RecoverableProjection {
+  disconnected?: boolean
   stop: () => void
   turn: DesktopTurnProjection
   cursor: number

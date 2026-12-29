@@ -65,8 +65,10 @@ export function createNativeAutomationPreloadBridge() {
         reasoning_level?: string,
       ): Promise<{ accepted: boolean; messageId: string }> =>
         ipcRenderer.invoke('desktop:dsh-native-session-send', { session_id, text, permission_mode, selected_skill_id, reasoning_level }),
-      cancel: (session_id: string): Promise<DshTurnCancelResult> =>
-        ipcRenderer.invoke('desktop:dsh-native-session-cancel', { session_id }),
+      recover: (conversationId: string, messageId: string, stop: boolean): Promise<boolean | null> =>
+        ipcRenderer.invoke('desktop:dsh-native-session-recover', { conversationId, messageId, stop }),
+      cancel: (session_id: string, expected?: string): Promise<DshTurnCancelResult> =>
+        ipcRenderer.invoke('desktop:dsh-native-session-cancel', { session_id, expected }),
       subscribe: (session_id: string, after = -1): Promise<{ subscribed: boolean }> =>
         ipcRenderer.invoke('desktop:dsh-native-session-events-subscribe', { session_id, after }),
       unsubscribe: (session_id: string): Promise<{ unsubscribed: boolean }> =>

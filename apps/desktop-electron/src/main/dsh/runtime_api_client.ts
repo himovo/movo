@@ -37,27 +37,37 @@ export class DshRuntimeApiClient {
     return payload as T
   }
 
-  async streamNdjson(path: string, listener: (value: any) => void, signal: AbortSignal): Promise<void> {
+  async streamNdjson(path: string, listener: (value: any) => void, signal: AbortSignal, idleMs = 30_000): Promise<void> {
     const connection = this.connection()
     if (!connection) throw new Error('local DSH Runtime is not ready')
-    const response = await this.fetcher(`${connection.baseUrl}${path}`, {
-      headers: { authorization: `Bearer ${connection.authToken}` }, signal,
-    })
-    if (!response.ok || !response.body) throw new Error(`DSH Runtime event stream failed (${response.status})`)
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-    while (true) {
-      const { done, value } = await reader.read()
-      buffer += decoder.decode(value, { stream: !done })
-      while (buffer.includes('\n')) {
-        const index = buffer.indexOf('\n')
-        const line = buffer.slice(0, index).trim()
-        buffer = buffer.slice(index + 1)
-        if (line) listener(JSON.parse(line))
+    // Heartbeats arrive even during long tools. A stalled transport only
+    // triggers cursor replay, never a task timeout.
+    const idle = new AbortController()
+    const timer = setTimeout(() => idle.abort(), idleMs).unref()
+    try {
+      const response = await this.fetcher(`${connection.baseUrl}${path}`, {
+        headers: { authorization: `Bearer ${connection.authToken}` }, signal: AbortSignal.any([signal, idle.signal]),
+      })
+      if (!response.ok || !response.body) throw new Error(`DSH Runtime event stream failed (${response.status})`)
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      while (true) {
+        const { done, value } = await reader.read()
+        timer.refresh()
+        buffer += decoder.decode(value, { stream: !done })
+        while (buffer.includes('\n')) {
+          const index = buffer.indexOf('\n')
+          const line = buffer.slice(0, index).trim()
+          buffer = buffer.slice(index + 1)
+          if (line) listener(JSON.parse(line))
+        }
+        if (done) break
       }
-      if (done) break
+      if (buffer.trim()) listener(JSON.parse(buffer))
+    } finally {
+      clearTimeout(timer)
+      idle.abort()
     }
-    if (buffer.trim()) listener(JSON.parse(buffer))
   }
 }

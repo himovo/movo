@@ -41,6 +41,7 @@ from app.dsh_runtime.conversation.repository import (
 )
 from app.dsh_runtime.errors import DshRuntimeError
 from app.dsh_runtime.session_live import MESSAGE_ID_RE
+from app.dsh_runtime.desktop_terminal import CancelConflict
 from app.dsh_runtime.turn_cancellation import (
     CancelNotAllowedError,
     assert_run_initiator,
@@ -98,6 +99,7 @@ async def _require_desktop_preset_capability(
 
 
 class CancelRequest(BaseModel):
+    expected_message_id: str | None = Field(default=None, min_length=1, max_length=256)
     session_id: str
 
 
@@ -161,6 +163,7 @@ class DesktopTurnEventsRequest(BaseModel):
 
 
 class DesktopTurnCancelRequest(BaseModel):
+    expected_message_id: str | None = Field(default=None, min_length=1, max_length=256)
     model_config = ConfigDict(extra="forbid")
     device_id: str = Field(min_length=1, max_length=256)
     reason: str = Field(default="user_cancelled", min_length=1, max_length=200)
@@ -513,6 +516,7 @@ async def desktop_turn_start(
     payload: DesktopTurnStartRequest,
     authorization: str | None = Header(default=None),
     accept_language: str | None = Header(default=None),
+    x_desktop_after_cursor: int | None = Header(default=None, ge=-1),
 ) -> ApiResponse:
     tenant_id, user_id, _ = await _identity(authorization)
     if not payload.text.strip() and not payload.local_files:
@@ -538,6 +542,7 @@ async def desktop_turn_start(
         raise HTTPException(status_code=403, detail={"code": "topic_admission_denied", "message": str(exc)}) from exc
     try:
         data = await dsh_runtime_application.require_desktop_bindings().start_turn(
+            **({"after_cursor": x_desktop_after_cursor} if isinstance(x_desktop_after_cursor, int) else {}),
             tenant_id=tenant_id, user_id=user_id, device_id=payload.device_id,
             kernel_session_id=kernel_session_id, text=payload.text,
             **({"local_files": [item.history_document() for item in payload.local_files]} if payload.local_files else {}),
@@ -568,6 +573,10 @@ async def desktop_conversation_binding(
     if binding is None:
         return ApiResponse(code=0, message="ok", data=None)
     return ApiResponse(code=0, message="ok", data={
+        "active_message_id": (binding.get("active_turn") or {}).get("message_id"),
+        "active_status": (binding.get("active_turn") or {}).get("status"),
+        "event_cursor": int(binding.get("event_cursor") or 0),
+        "turn_after": ((binding.get("active_turn") or {}).get("turn_metadata") or {}).get("after_cursor"),
         "runtime_id": str(binding["runtime_id"]),
         "kernel_session_id": str(binding["kernel_session_id"]),
         "dsh_workspace_id": str(binding.get("dsh_workspace_id") or ""),
@@ -668,6 +677,7 @@ async def desktop_turn_cancel(
         data = await dsh_runtime_application.require_desktop_bindings().cancel_turn(
             tenant_id=tenant_id, user_id=user_id, device_id=payload.device_id,
             kernel_session_id=kernel_session_id, reason=payload.reason,
+            **({"expected_message_id": payload.expected_message_id} if payload.expected_message_id else {}),
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -731,7 +741,7 @@ async def chat_message_events(
     return ApiResponse(code=0, message="ok", data=data)
 
 
-async def _require_cancel_initiator(*, tenant_id: str, user_id: str, conversation_id: str) -> None:
+async def _require_cancel_initiator(*, tenant_id: str, user_id: str, conversation_id: str) -> dict:
     """Session-sharing plan todo 15: cancel is initiator-only, enforced
     server-side BEFORE the approval-clearing call - require_tools()
     .cancel_conversation's ActiveCapabilityExecutions bridge cancels every
@@ -752,6 +762,7 @@ async def _require_cancel_initiator(*, tenant_id: str, user_id: str, conversatio
             user_id=user_id,
         )
         assert_run_initiator(conversation, conversation_id=conversation_id, user_id=user_id)
+        return conversation
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="session_not_found") from exc
     except CancelNotAllowedError as exc:
@@ -770,20 +781,28 @@ async def chat_cancel(
     # Session-sharing plan todo 15 (guard-before-try, T17's convention): the
     # initiator-only gate fires before the approval-clearing call, so a
     # non-initiator never reaches it.
-    await _require_cancel_initiator(
+    conversation = await _require_cancel_initiator(
         tenant_id=tenant_id, user_id=user_id, conversation_id=payload.session_id
     )
     try:
-        await dsh_runtime_application.require_tools().cancel_conversation(
-            tenant_id=tenant_id,
-            user_id=user_id,
-            conversation_id=payload.session_id,
-        )
+        active_id = str((conversation.get("active_run") or {}).get("message_id") or "")
+        if payload.expected_message_id and active_id and active_id != payload.expected_message_id:
+            raise CancelConflict("turn_changed")
+        if (not active_id.startswith("desktop-msg-") and conversation.get("execution_location") != "desktop"
+                and (active_id or not payload.expected_message_id)):
+            await dsh_runtime_application.require_tools().cancel_conversation(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                conversation_id=payload.session_id,
+            )
         cancelled = await dsh_runtime_application.require_chat().cancel(
             payload.session_id,
             tenant_id=tenant_id,
             user_id=user_id,
+            **({"expected_message_id": payload.expected_message_id} if payload.expected_message_id else {}),
         )
+    except CancelConflict as exc:
+        raise HTTPException(status_code=409, detail={"code": str(exc)}) from exc
     except LookupError as exc:
         raise HTTPException(status_code=404, detail="session_not_found") from exc
     except CancelNotAllowedError as exc:

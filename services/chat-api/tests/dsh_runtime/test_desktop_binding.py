@@ -110,7 +110,7 @@ def test_desktop_turn_projection_persists_ordered_v3_history_and_terminal_state(
     from unittest.mock import AsyncMock
     prepare, finish = AsyncMock(), AsyncMock()
     monkeypatch.setattr("app.dsh_runtime.desktop_binding.prepare_memory", prepare)
-    monkeypatch.setattr("app.dsh_runtime.desktop_binding.finish_memory", finish)
+    monkeypatch.setattr("app.dsh_runtime.desktop_terminal.finish_memory", finish)
     async def run():
         existing = {
             "binding_id": "binding-a", "conversation_id": "conversation-a",
@@ -241,4 +241,77 @@ def test_desktop_binding_resolve_requires_original_user() -> None:
             tenant_id="tenant-a", user_id="user-b", device_id="device-a", conversation_id="c",
         ) is None
 
+    asyncio.run(run())
+
+
+def test_desktop_recovery_preserves_terminal_and_rejects_stale_stop(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.dsh_runtime.chat_service import DshChatService
+
+    async def run():
+        row = dict(binding_id="b", conversation_id="c", kernel_session_id="s", device_id="d",
+                   execution_location="desktop", active_turn=None, tenant_id="t", user_id="u")
+        c, b = Conversations(), Bindings(row)
+        service = DesktopCodeBindingService(c, b, Profiles(), kernel_version="v")
+        auth = dict(tenant_id="t", user_id="u")
+        owner = dict(**auth, device_id="d", kernel_session_id="s")
+        await service.start_turn(**owner, text="first", message_id="desktop-msg-first")
+        terminal = dict(type="run.failed", event_id="end", stream_seq=11, ts=1234, v=3)
+        c.messages["desktop-msg-first"]["execution_events"] = [terminal]
+        await service.cancel_turn(**owner, reason="stop", expected_message_id="desktop-msg-first")
+        assert b.finished["status"] == "failed"
+        assert c.messages["desktop-msg-first"]["execution_events"] == [terminal]
+        c.active = {"message_id": "desktop-msg-first"}
+        await service.cancel_turn(**owner, reason="stop")
+        assert c.active is None
+        await service.start_turn(**owner, text="second", message_id="desktop-msg-next")
+        with pytest.raises(ValueError):
+            await service.cancel_turn(**owner, reason="stop", expected_message_id="desktop-msg-first")
+        assert c.active["message_id"] == "desktop-msg-next"
+        b.by_message = AsyncMock(return_value=None)
+        chat = SimpleNamespace(_bindings=b, _conversations=c)
+        snap = await DshChatService.snapshot(chat, "desktop-msg-first", after_cursor=10, **auth)
+        assert not snap["live"] and snap["events"] == [terminal] and snap["next_cursor"] == 11
+        assert not (await DshChatService.snapshot(chat, "desktop-msg-first", after_cursor=11, **auth))["events"]
+    monkeypatch.setattr("app.dsh_runtime.desktop_terminal.finish_memory", AsyncMock())
+    asyncio.run(run())
+
+
+def test_server_cancel_never_restores_a_desktop_session():
+    from unittest.mock import AsyncMock
+    from app.dsh_runtime.turn_cancellation import TurnCancellationCoordinator
+    from types import SimpleNamespace
+
+    async def run():
+        row = dict(execution_location="desktop", active_turn=dict(message_id="a", status="running"))
+        c = SimpleNamespace(owned=AsyncMock(return_value={"active_run": {"initiator_user_id": "u", "message_id": "a"}}),
+                            message=AsyncMock(return_value={"execution_events": []}))
+        runner = SimpleNamespace(_conversations=c, _bindings=Bindings(row), _runtime_coordinator=AsyncMock())
+        with pytest.raises(ValueError, match="desktop_cancel_requires_bound_device"):
+            await TurnCancellationCoordinator.cancel(runner, "c", tenant_id="t", user_id="u")
+        runner._runtime_coordinator.restore.assert_not_awaited()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("kind", ["run.failed", "run.cancelled"])
+def test_late_terminal_preserves_history_and_advances_past_message_cursor(kind):
+    async def run():
+        row = dict(binding_id="b", conversation_id="c", device_id="d", execution_location="desktop",
+                   active_turn=dict(message_id="desktop-msg-1", status="running"))
+        c, b = Conversations(), Bindings(row)
+        service = DesktopCodeBindingService(c, b, Profiles(), kernel_version="v")
+        history = [dict(event_id=str(i), type="item.completed", stream_seq=i, ts=i) for i in range(1, 101)]
+        history[-1].update(stream_seq_end=105, item_kind="final_answer", payload={"text": "keep me"})
+        c.messages["desktop-msg-1"] = dict(execution_events=history)
+        incoming = [dict(event_id="end", type=kind, stream_seq=1, stream_seq_end=1, ts=500)]
+        for _ in range(2):
+            result = await service.project_events(tenant_id="t", user_id="u", device_id="d", kernel_session_id="s",
+                                                  message_id="desktop-msg-1", events=incoming)
+            events = c.projection["execution_events"]
+            assert len(events) == 101
+            assert events[:-1] == history
+            assert events[-1]["stream_seq"] == events[-1]["stream_seq_end"] == 106
+            assert result == {"cursor": 106, "terminal": True}
+            assert c.projection["content"] == "keep me"
     asyncio.run(run())

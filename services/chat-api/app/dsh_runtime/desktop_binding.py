@@ -7,8 +7,7 @@ from time import time
 from typing import Any
 from uuid import uuid4
 
-from app.execution_isolation.task_lifecycle import register_terminal, schedule_terminal
-from app.memory.jobs import finish_memory
+from .desktop_terminal import TERMINALS, event_cursor, reconcile_terminal, terminal_status
 from app.memory.turn import prepare_memory
 
 from app.dsh_runtime.bindings import KernelBindingRepository
@@ -160,12 +159,20 @@ class DesktopCodeBindingService:
         self, *, tenant_id: str, user_id: str, device_id: str,
         kernel_session_id: str, text: str, message_id: str,
         local_files: list[dict[str, Any]] | None = None,
+        after_cursor: int | None = None,
         reasoning_level: str | None = None,
     ) -> dict[str, Any]:
         binding = await self._owned_binding(
             tenant_id=tenant_id, user_id=user_id, device_id=device_id,
             kernel_session_id=kernel_session_id,
         )
+        previous = binding.get("active_turn") or {}
+        previous_id = previous.get("message_id")
+        if previous_id and previous.get("status") == "running":
+            prior = await self._conversations.message(previous_id, tenant_id=tenant_id, user_id=user_id)
+            if prior:
+                await reconcile_terminal(self._conversations, self._bindings, binding, previous_id,
+                                         prior.get("execution_events") or [], tenant_id=tenant_id, user_id=user_id)
         source_tag = (
             "desktop_dsh_native"
             if str(binding.get("preset_id") or "code") == "askai-desktop-native"
@@ -175,6 +182,7 @@ class DesktopCodeBindingService:
         claimed = await self._bindings.claim_turn(
             str(binding["binding_id"]), message_id=message_id, request_id=request_id,
             turn_metadata={"source": source_tag, "initiator_user_id": user_id,
+                           **({"after_cursor": after_cursor} if after_cursor is not None else {}),
                            **({"reasoning_level": reasoning_level} if reasoning_level else {})},
             turn_context={"is_command": True} if text.lstrip().startswith("/") else {},
         )
@@ -189,7 +197,7 @@ class DesktopCodeBindingService:
             )
             await self._conversations.append_message(
                 conversation_id=conversation_id, tenant_id=tenant_id, user_id=user_id,
-                role="assistant", content="", message_id=message_id,
+                role="assistant", content="", message_id=message_id, desktop_run=True,
             )
             await self._conversations.mark_active_run(
                 conversation_id=conversation_id, tenant_id=tenant_id, user_id=user_id,
@@ -219,11 +227,19 @@ class DesktopCodeBindingService:
         )
         if current is None:
             raise LookupError("assistant_message_not_found")
-        merged = self._merge_events(list(current.get("execution_events") or []), events)
+        existing = list(current.get("execution_events") or [])
+        if terminal_status(existing) or active.get("status") in TERMINALS.values():
+            await reconcile_terminal(self._conversations, self._bindings, binding, message_id, existing,
+                                     tenant_id=tenant_id, user_id=user_id)
+            return {"cursor": max(map(event_cursor, existing), default=0), "terminal": True}
+        merged = self._merge_events(existing, events)
+        first_end = next((i for i, event in enumerate(merged) if event.get("type") in TERMINALS), None)
+        if first_end is not None:
+            merged = merged[:first_end + 1]
         content = self._final_content(merged)
         await self._conversations.update_assistant_projection(
             message_id=message_id, tenant_id=tenant_id, user_id=user_id,
-            content=content, execution_events=merged,
+            content=content, execution_events=merged, desktop_revision=int(current.get("desktop_revision") or 0),
         )
         approval_state: dict[str, bool] = {}
         for event in merged:
@@ -232,33 +248,18 @@ class DesktopCodeBindingService:
             approval_state[str(event["item_id"])] = event.get("type") == "item.started"
         await self._conversations.set_pending_approval_count(
             conversation_id=str(binding["conversation_id"]), tenant_id=tenant_id,
-            user_id=user_id, count=sum(1 for pending in approval_state.values() if pending),
+            user_id=user_id, message_id=message_id,
+            count=0 if first_end is not None else sum(1 for pending in approval_state.values() if pending),
         )
-        cursor = max((int(event.get("stream_seq_end") or event.get("stream_seq") or 0) for event in merged), default=0)
+        cursor = max(map(event_cursor, merged), default=0)
         await self._bindings.advance_cursor(str(binding["binding_id"]), cursor)
-        terminal = next((event for event in reversed(merged) if event.get("type") in {
-            "run.completed", "run.failed", "run.cancelled"
-        }), None)
-        if terminal is not None:
-            status = {"run.completed": "completed", "run.failed": "failed", "run.cancelled": "cancelled"}[str(terminal["type"])]
-            pending = await register_terminal(
-                message_id=message_id, tenant_id=tenant_id, user_id=user_id,
-                conversation_id=str(binding["conversation_id"]), status=status,
-            )
-            await self._bindings.finish_turn(str(binding["binding_id"]), message_id=message_id, status=status)
-            await self._conversations.clear_active_run(
-                conversation_id=str(binding["conversation_id"]), tenant_id=tenant_id,
-                user_id=user_id, message_id=message_id,
-            )
-            if pending:
-                schedule_terminal(message_id)
-            if active.get("status") == "running" and status in ("completed", "failed"):
-                await finish_memory(binding, status)
+        terminal = await reconcile_terminal(self._conversations, self._bindings, binding, message_id, merged,
+                                            tenant_id=tenant_id, user_id=user_id)
         return {"cursor": cursor, "terminal": terminal is not None}
 
     async def cancel_turn(
         self, *, tenant_id: str, user_id: str, device_id: str,
-        kernel_session_id: str, reason: str,
+        kernel_session_id: str, reason: str, expected_message_id: str | None = None,
     ) -> dict[str, Any]:
         """Idempotently close the server projection after Desktop confirmed cancellation."""
         binding = await self._owned_binding(
@@ -267,13 +268,18 @@ class DesktopCodeBindingService:
         )
         active = dict(binding.get("active_turn") or {})
         message_id = str(active.get("message_id") or "")
-        if not message_id or str(active.get("status") or "running") != "running":
+        if expected_message_id and message_id != expected_message_id:
+            raise ValueError("desktop_turn_changed")
+        if not message_id:
             return {"cancelled": False, "already_terminal": True}
         current = await self._conversations.message(
             message_id, tenant_id=tenant_id, user_id=user_id
         )
         if current is None:
             raise LookupError("assistant_message_not_found")
+        if await reconcile_terminal(self._conversations, self._bindings, binding, message_id,
+                                    current.get("execution_events") or [], tenant_id=tenant_id, user_id=user_id):
+            return {"cancelled": False, "already_terminal": True}
         cursor = max((
             int(event.get("stream_seq_end") or event.get("stream_seq") or 0)
             for event in list(current.get("execution_events") or [])
@@ -317,10 +323,16 @@ class DesktopCodeBindingService:
     @staticmethod
     def _merge_events(existing: list[dict[str, Any]], incoming: list[dict[str, Any]]) -> list[dict[str, Any]]:
         by_id = {str(event.get("event_id") or event.get("id") or ""): dict(event) for event in existing}
+        # A synthetic end can originate on a restarted host with an empty journal.
+        # Keep it after every durable event and any preceding events in this batch.
+        cursor = max(map(event_cursor, existing), default=0)
         for event in incoming:
             event_id = str(event.get("event_id") or event.get("id") or "")
             if event_id:
+                if event.get("type") in TERMINALS and int(event.get("stream_seq") or 0) <= cursor:
+                    event = {**event, "stream_seq": cursor + 1, "stream_seq_end": cursor + 1}
                 by_id[event_id] = dict(event)
+                cursor = max(cursor, event_cursor(event))
         return sorted(by_id.values(), key=lambda event: (
             int(event.get("stream_seq") or 0), int(event.get("ts") or 0), str(event.get("event_id") or "")
         ))[-20_000:]

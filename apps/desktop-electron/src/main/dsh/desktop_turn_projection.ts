@@ -16,6 +16,21 @@ function isTerminal(event: DshExecutionEvent) {
 
 /** Ordered asynchronous persistence; DSH remains the execution/event authority. */
 export class DesktopTurnProjection {
+  private deferredEnd: DshExecutionEvent | null = null
+  held = false
+  revoked = false
+  ended = false
+
+  holdTerminal(): void {
+    if (!this.ended) this.held = true
+  }
+
+  releaseTerminal(): boolean {
+    this.held = false
+    if (this.deferredEnd) this.accept(this.deferredEnd)
+    return this.ended
+  }
+
   private pending: DshExecutionEvent[] = []
   private timer: NodeJS.Timeout | null = null
   private flushing: Promise<void> | null = null
@@ -30,7 +45,14 @@ export class DesktopTurnProjection {
   ) {}
 
   accept(event: DshExecutionEvent): void {
-    if (this.closed) return
+    if (this.closed || this.ended || this.revoked) return
+    if (isTerminal(event)) {
+      if (this.held) {
+        this.deferredEnd ??= event
+        return
+      }
+      this.ended = true
+    }
     this.pending.push(event)
     if (this.pending.length >= MAX_BATCH || isTerminal(event)) {
       void this.flush(isTerminal(event)).catch(error => {
@@ -84,7 +106,8 @@ export class DesktopTurnProjection {
       } catch (error) {
         lastError = error
         if (error instanceof DesktopPolicyDeniedError) {
-          await this.onAuthorizationRevoked?.()
+          this.revoked = true
+          void this.onAuthorizationRevoked?.().catch(() => console.warn('[desktop] capability revocation pending'))
           throw error
         }
         if (attempt < MAX_PROJECTION_ATTEMPTS) await delay(RETRY_BASE_DELAY_MS * attempt)
@@ -107,6 +130,11 @@ export class DesktopTurnProjection {
   }
 
   async cancel(reason: string, cursor: number): Promise<void> {
+    if (this.revoked) {
+      await this.bindings.cancelTurn(this.sessionId, reason, this.messageId)
+      return
+    }
+    this.releaseTerminal()
     this.accept({
       v: 3, event_id: `desktop:${this.messageId}:cancelled`, id: `desktop:${this.messageId}:cancelled`,
       ts: Date.now(), type: 'run.cancelled', revision: Math.max(1, cursor),

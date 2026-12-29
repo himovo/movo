@@ -333,6 +333,7 @@ class ConversationRepository:
         documents: list[dict[str, Any]] | None = None,
         knowledge_references: list[dict[str, Any]] | None = None,
         execution_events: list[dict[str, Any]] | None = None,
+        desktop_run: bool = False,
         client_supplied_id: bool = False,
     ) -> dict[str, Any]:
         existing = await self._messages.find_one({"message_id": message_id})
@@ -384,6 +385,7 @@ class ConversationRepository:
             "execution_events": list(execution_events or []),
             "created_at": now,
             "runtime_owner": "dsh",
+            **({"execution_location": "desktop"} if desktop_run else {}),
         }
         try:
             await self._messages.insert_one(document)
@@ -424,12 +426,24 @@ class ConversationRepository:
         documents: list[dict[str, Any]] | None = None,
         execution_events: list[dict[str, Any]],
         evidence_bundles: list[dict[str, Any]] | None = None,
+        desktop_revision: int | None = None,
     ) -> None:
         update = {"content": content, "execution_events": execution_events}
         if documents is not None:
             update["documents"] = list(documents)
         if evidence_bundles is not None:
             update["evidence_bundles"] = list(evidence_bundles)
+        if desktop_revision is not None:
+            scope = {"message_id": message_id, "main_id": tenant_id,
+                     "execution_events.type": {"$nin": ["run.completed", "run.failed", "run.cancelled"]}}
+            if desktop_revision == 0:
+                scope["$or"] = [{"desktop_revision": {"$exists": False}}, {"desktop_revision": 0}]
+            else:
+                scope["desktop_revision"] = desktop_revision
+            result = await self._messages.update_one(scope, {"$set": update, "$inc": {"desktop_revision": 1}})
+            if not result.matched_count:
+                raise ValueError("desktop_projection_changed")
+            return
         from app.dsh_runtime.projected_documents import update_projection
         result = await update_projection(self._messages,
             # Session-scoped: the finalizer may call with the binding subject,
@@ -506,13 +520,15 @@ class ConversationRepository:
 
     async def set_pending_approval_count(
         self, *, conversation_id: str, tenant_id: str, user_id: str, count: int,
+        message_id: str | None = None,
     ) -> None:
         if not ObjectId.is_valid(conversation_id):
             return
         await self._sessions.update_one(
             # Session-scoped: the badge must move for any caller (a rotated
             # binding or participant call must not silently no-op).
-            {"_id": ObjectId(conversation_id), "main_id": tenant_id},
+            {"_id": ObjectId(conversation_id), "main_id": tenant_id,
+             **({"active_run.message_id": message_id} if message_id else {})},
             {"$set": {"pending_approval_count": max(0, int(count)), "updated_at": datetime.utcnow()}},
         )
 

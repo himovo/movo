@@ -1,3 +1,6 @@
+import { recoverDesktopTurn, type RecoveryRequest } from './desktop_turn_recovery'
+import { followDesktopEvents } from './desktop_event_stream'
+import { cancelTrackedTurn, persistTerminal, settled } from './desktop_turn_control'
 import { requireSelectedSkill } from './selected_skill'
 import { sandboxFailure, type OfferProjectRepair } from './windows_project_repair'
 import { PendingDesktopTurns } from './pending_desktop_turns'
@@ -400,21 +403,11 @@ export class DesktopCodeRuntime {
     const policy = await resolveCodePermissionMode(permissionMode)
     if (signal.aborted) return { accepted: false, messageId: '' }
     const after = previous.reduce<number>((cursor, value: any) => Math.max(cursor, Number(value?.cursor ?? -1)), -1)
-    this.stopCredentialLease(sessionId)
-    const lease = new DesktopCredentialLease(async () => {
-      const profile = await this.profiles.prepare(bound?.modelId, bound?.profileVersion, true)
-      this.assertCurrentIdentity(epoch)
-      if (profile.profile_version !== bound?.profileVersion) return
-      if (this.sessions.get(sessionId)?.runtimeId !== runtime.runtimeId) return
-      await this.refreshCredentials(runtime.runtimeId, profile)
-    }, this.credentialRefreshIntervalMs)
-    this.credentialLeases.set(sessionId, lease)
-    lease.start()
     const messageId = `desktop-msg-${randomUUID()}`
     let projection: DesktopTurnProjection | null = null
     let taskTrackingStarted = false
     try {
-      const admission = this.bindings?.startTurn(sessionId, messageId, text, reasoningLevel, localFiles) ?? Promise.resolve()
+      const admission = this.bindings?.startTurn(sessionId, messageId, text, reasoningLevel, localFiles, after) ?? Promise.resolve()
       const admitted = admission.then(() => true, () => false)
       if (this.taskChanges) {
         try {
@@ -427,12 +420,22 @@ export class DesktopCodeRuntime {
       }
       await admission
       this.assertCurrentIdentity(epoch)
+      this.stopCredentialLease(sessionId)
+      const lease = new DesktopCredentialLease(async () => {
+        const profile = await this.profiles.prepare(bound?.modelId, bound?.profileVersion, true)
+        this.assertCurrentIdentity(epoch)
+        if (profile.profile_version !== bound?.profileVersion) return
+        if (this.sessions.get(sessionId)?.runtimeId !== runtime.runtimeId) return
+        await this.refreshCredentials(runtime.runtimeId, profile)
+      }, this.credentialRefreshIntervalMs)
+      this.credentialLeases.set(sessionId, lease)
+      lease.start()
       if (this.bindings) {
         projection = new DesktopTurnProjection(
           this.bindings,
           sessionId,
           messageId,
-          async () => { await this.cancel(sessionId, 'position_role_revoked') },
+          async () => { await this.cancel(sessionId, 'position_role_revoked', messageId) },
         )
         const stop = this.openProjectedStream(bound.runtimeId, sessionId, after, projection)
         this.projections.get(sessionId)?.stop()
@@ -460,33 +463,55 @@ export class DesktopCodeRuntime {
       if (!accepted.accepted) throw new Error('Code task was not accepted')
       return { accepted: accepted.accepted, messageId }
     } catch (error) {
-      this.stopCredentialLease(sessionId)
       if (taskTrackingStarted) this.taskChanges?.discard(sessionId, messageId)
-      if (epoch === this.identityEpoch) {
-        await projection?.fail(String(error), after + 1)
-        this.projections.get(sessionId)?.stop()
-        this.projections.delete(sessionId)
-      }
+      if (epoch === this.identityEpoch && projection && this.projections.get(sessionId)?.turn === projection) {
+        this.stopCredentialLease(sessionId)
+        void projection.fail(String(error), after + 1).catch(() => undefined)
+        await persistTerminal(this.projections, sessionId, projection, () => {})
+      } else if (!this.bindings && epoch === this.identityEpoch) this.stopCredentialLease(sessionId)
       throw error
     }
   }
 
-  async cancel(sessionId: string, cause = 'user_cancelled'): Promise<DshTurnCancelResult> {
-    if (await this.pendingTurns.cancel(sessionId)) {
+  recover(input: RecoveryRequest) {
+    const epoch = this.identityEpoch
+    return recoverDesktopTurn(input, {
+      api: this.api, bindings: this.bindings, native: false, projections: this.projections,
+      valid: id => epoch === this.identityEpoch && !this.pendingTurns.preparing(id),
+      release: id => this.stopCredentialLease(id),
+      subscribe: (...args) => this.openProjectedStream(...args),
+    })
+  }
+
+  async cancel(sessionId: string, cause = 'user_cancelled', expected?: string): Promise<DshTurnCancelResult> {
+    if (!expected && await this.pendingTurns.cancel(sessionId)) {
       return { accepted: true, jobs_pending: false, turn_pending: false, runtime_recovered: false }
     }
+    const epoch = this.identityEpoch
+    const active = this.projections.get(sessionId)
+    if (expected && active?.turn.messageId !== expected) {
+      const conversationId = this.sessions.get(sessionId)?.conversationId
+      if (active || !conversationId || !await this.recover({ conversationId, messageId: expected, stop: true })) {
+        throw new Error('Desktop turn changed before cancellation')
+      }
+      return { accepted: true, jobs_pending: false, turn_pending: false, runtime_recovered: false }
+    }
+    const current = () => epoch === this.identityEpoch && this.projections.get(sessionId) === active
     await this.assertSessionAccess(sessionId)
     const bound = this.requireSession(sessionId)
-    const result = await this.api.request<{ accepted: boolean; jobsPending: boolean; turnPending: boolean }>(`/v1/runtimes/${bound.runtimeId}/sessions/${encodeURIComponent(sessionId)}/cancel`, {
-      method: 'POST', body: { cause },
-    })
-    if (!result.turnPending) {
-      this.stopCredentialLease(sessionId)
-      await this.settleCancelledTurn(sessionId, cause)
-      return { accepted: result.accepted, jobs_pending: result.jobsPending, turn_pending: false, runtime_recovered: false }
+    const result = await cancelTrackedTurn(this.api, bound.runtimeId, sessionId, cause, current, active?.turn,
+      () => this.settleCancelledTurn(sessionId, cause))
+    if (!current() || !result.accepted) return result
+    if (result.turn_pending || result.jobs_pending) {
+      // Only standalone, unbound runtimes can use the legacy single-session restart.
+      if (!this.bindings && result.turn_pending && this.sessions.size === 1) {
+        await this.recoverStuckTurns()
+        return { ...settled(), runtime_recovered: true }
+      }
+      return result
     }
-    await this.recoverStuckTurns()
-    return { accepted: true, jobs_pending: false, turn_pending: false, runtime_recovered: true }
+    if (!active) await this.settleCancelledTurn(sessionId, cause)
+    return result
   }
 
   async events(sessionId: string, after = -1): Promise<unknown[]> {
@@ -509,12 +534,11 @@ export class DesktopCodeRuntime {
     const bound = this.requireSession(sessionId)
     const controller = new AbortController()
     const projector = new NativeTurnProjection(sessionId)
-    void this.api.streamNdjson(
-      `/v1/runtimes/${bound.runtimeId}/sessions/${encodeURIComponent(sessionId)}/event-stream?after=${after}`,
+    void followDesktopEvents(this.api, bound.runtimeId, sessionId, after,
       (native: DshNativeEvent) => {
         for (const projected of projector.accept(native)) listener(projected)
       },
-      controller.signal,
+      controller.signal, { rendererRetryMs: 30_000 },
     ).catch(error => {
       if (!controller.signal.aborted) console.error('[desktop] DSH event stream failed', { sessionId, error })
     })
@@ -714,8 +738,7 @@ export class DesktopCodeRuntime {
     let failure = ''
     const controller = new AbortController()
     const projector = new NativeTurnProjection(sessionId)
-    void this.api.streamNdjson(
-      `/v1/runtimes/${runtimeId}/sessions/${encodeURIComponent(sessionId)}/event-stream?after=${after}`,
+    void followDesktopEvents(this.api, runtimeId, sessionId, after,
       (native: DshNativeEvent) => {
         const active = this.projections.get(sessionId)
         if (active?.turn === projection) active.cursor = Math.max(active.cursor, native.cursor)
@@ -730,17 +753,15 @@ export class DesktopCodeRuntime {
               }, failure).catch(() => console.warn('[desktop-code] workspace permission check unavailable'))
               failure = ''
             }
-            this.stopCredentialLease(sessionId)
-            void projection.flush(true).finally(() => {
-              controller.abort()
-              if (this.projections.get(sessionId)?.turn === projection) this.projections.delete(sessionId)
-            })
+            void persistTerminal(this.projections, sessionId, projection, () => this.stopCredentialLease(sessionId))
           }
         }
       },
       controller.signal,
     ).catch(error => {
-      if (!controller.signal.aborted) console.error('[desktop] Code history projection failed', { sessionId, error })
+      const active = this.projections.get(sessionId)
+      if (active?.turn === projection) active.disconnected = true
+      console.warn('[desktop] history stream interrupted', { sessionId, error })
     })
     return () => controller.abort()
   }
@@ -771,12 +792,14 @@ export class DesktopCodeRuntime {
     this.stopCredentialLease(sessionId)
     const projection = this.projections.get(sessionId)
     if (!projection) {
-      await this.bindings?.cancelTurn(sessionId, reason)
+      if (this.bindings) throw new Error('Desktop turn identity is unavailable')
       return
     }
-    projection.stop()
     await projection.turn.cancel(reason, projection.cursor + 1)
-    this.projections.delete(sessionId)
+    if (this.projections.get(sessionId) === projection) {
+      projection.stop()
+      this.projections.delete(sessionId)
+    }
   }
 
   private async refreshCredentials(runtimeId: string, profile: DesktopRuntimeProfile): Promise<void> {

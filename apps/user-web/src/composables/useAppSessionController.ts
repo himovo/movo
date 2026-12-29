@@ -1,3 +1,4 @@
+import { recoverDesktopTurn } from '../platform/nativeAutomationBridge'
 import { restoreTaskChanges } from './code/taskChangeHistory'
 import { codeHistory, historyPreset } from '../platform'
 import { watch, type Ref } from 'vue'
@@ -72,6 +73,9 @@ export function useAppSessionController(options: {
           try {
             const ready = token && await options.syncDesktopIdentity(token, userId)
             if (!ready || token !== options.authToken() || pane.sessionId !== sessionId) return
+            if (pane.resumedRun && pane.running && !pane.accessLost) {
+              void recoverDesktopTurn(!code, sessionId, pane.resumedRun.messageId, false).catch(() => false)
+            }
             const read = code && codeHistory(sessionId, pane.messages.flatMap(row =>
               row.role === 'assistant' && row.message_id ? [row.message_id] : []))
             const history = read ? await read.catch(() => null) : null

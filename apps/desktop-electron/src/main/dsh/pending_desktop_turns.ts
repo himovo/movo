@@ -20,6 +20,8 @@ export class PendingDesktopTurns {
     }
   }
 
+  preparing(id: string): boolean { return this.pending.has(id) }
+
   async cancel(id: string) {
     const entry = this.pending.get(id)
     if (!entry) return false

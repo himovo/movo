@@ -1,4 +1,6 @@
 export const appShellMessages = {
+  'app.cancelPending': { zh: "\u5c1a\u672a\u786e\u8ba4\u4efb\u52a1\u5df2\u505c\u6b62\uff0c\u8bf7\u7a0d\u540e\u91cd\u8bd5\u3002", en: "Stop not confirmed. Please try again shortly." },
+  'app.cancelOnDesktop': { zh: "\u5c1a\u672a\u786e\u8ba4\u4efb\u52a1\u5df2\u505c\u6b62\uff0c\u8bf7\u5728\u53d1\u8d77\u4efb\u52a1\u7684\u684c\u9762\u5ba2\u6237\u7aef\u91cd\u8bd5\u3002", en: "Stop not confirmed. Retry on the desktop that started this task." },
   'app.timezone.shanghai': { zh: '中国标准时间 (GMT+8) - Asia/Shanghai', en: 'China Standard Time (GMT+8) - Asia/Shanghai' },
   'app.timezone.tokyo': { zh: '日本标准时间 (GMT+9) - Asia/Tokyo', en: 'Japan Standard Time (GMT+9) - Asia/Tokyo' },
   'app.timezone.utc': { zh: '协调世界时 (UTC) - UTC', en: 'Coordinated Universal Time (UTC) - UTC' },
