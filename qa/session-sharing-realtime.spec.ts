@@ -67,7 +67,7 @@ const EMPLOYEE_B = {
   email: 'qa.employee.b@example.com',
 };
 
-const COMPOSER = 'textarea[placeholder="有问题，尽管问"]';
+const COMPOSER = 'textarea[data-testid="chat-composer-input"]';
 const STUB_REPLY = 'qa-stub stream ok';
 const MSG_A = 'T12 message from owner A';
 const MSG_B = 'T12 message from participant B';

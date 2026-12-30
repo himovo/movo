@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 const username = process.env.MOVO_E2E_USERNAME;
 const password = process.env.MOVO_E2E_PASSWORD;
 const expectedText = process.env.MOVO_E2E_EXPECTED_TEXT;
-const composerSelector = 'textarea[placeholder="有问题，尽管问"]';
+const composerSelector = 'textarea[data-testid="chat-composer-input"]';
 
 test.beforeAll(() => {
   if (!username || !password) {

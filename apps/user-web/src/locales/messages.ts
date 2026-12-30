@@ -704,6 +704,8 @@ export const messages = {
   'ppt.press_esc': { zh: '按 ESC 退出', en: 'Press ESC to exit' },
 
   // Chat window touch points
+  'chat.composer.shortcuts': { zh: '输入消息，@ 引用知识，/ 执行操作', en: 'Message · @ for knowledge · / for actions' },
+  'chat.composer.actions': { zh: '输入消息，/ 执行操作', en: 'Message · / for actions' },
   'chat.composer.placeholder': { zh: '有问题，尽管问', en: 'Ask anything' },
   'chat.upload_image': { zh: '上传图片', en: 'Upload image' },
   'chat.upload_document': { zh: '上传文档', en: 'Upload document' },

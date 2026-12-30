@@ -118,6 +118,10 @@ const steeringActive = computed(() => !!steering?.target.value && !props.blocked
 const filesBlocked = computed(() => steeringActive.value && !steering?.features.value.files)
 const inputLocked = ref(false)
 const disabled = computed(() => !!(props.blocked || (props.running && !steeringActive.value) || inputLocked.value))
+const inputPlaceholder = computed(() => {
+  if (disabled.value || props.running || !props.userId) return t('chat.composer.placeholder')
+  return props.allowKnowledge === false ? t('chat.composer.actions') : t('chat.composer.shortcuts')
+})
 const mentions = useKnowledgeMentions({
   input: userInput, element: composerInputRef, userId: () => props.userId, mainId: () => props.mainId,
   allowed: () => props.allowKnowledge !== false && !disabled.value,
@@ -477,7 +481,8 @@ watch(() => props.allowKnowledge, (allowed) => {
           @compositionstart="onComposerCompositionStart"
           @compositionend="onComposerCompositionEnd"
           rows="1"
-          :placeholder="t('chat.composer.placeholder')"
+          data-testid="chat-composer-input"
+          :placeholder="inputPlaceholder"
           :disabled="disabled"
           :aria-expanded="skillPickerOpen || mentions.open.value"
           aria-haspopup="listbox"
