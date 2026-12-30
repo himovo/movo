@@ -667,3 +667,23 @@ t08('failure', 'revoked line twice plus a session-SSE frame latches access loss 
     ;(globalThis as { fetch: typeof fetch }).fetch = previousFetch
   }
 })
+
+test('late peer messages converge to the same sequence on both clients', () => {
+  const local = userRow({ _id: 'local', message_id: 'a', seq: 3 })
+  const peer = userRow({ message_id: 'b', seq: 2 })
+  const snapshot = [peer, local]
+  for (const existing of [[local], [peer]]) {
+    const { messages } = mergeAuthoritativeMessages(existing, snapshot)
+    assert.deepEqual(messages.map(row => row.message_id), ['b', 'a'])
+    assert.equal(messages[1]._id, 'local')
+  }
+})
+
+test('pending rows cannot override the server order of degraded snapshots', () => {
+  const pending = userRow({ _id: 'pending', message_id: 'temp' })
+  const first = userRow({ message_id: 'first', seq: 0 })
+  const last = userRow({ message_id: 'last', seq: 1 })
+  const { messages } = mergeAuthoritativeMessages([pending, last], [first, last])
+  assert.deepEqual(messages.map(row => row.message_id), ['temp', 'first', 'last'])
+  assert.strictEqual(messages[0], pending)
+})

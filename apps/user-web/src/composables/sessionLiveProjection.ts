@@ -116,7 +116,7 @@ function mergeRuntimeRow<T extends ProjectionMessage & { _id?: string }>(
 /**
  * Reconcile one authoritative snapshot into the runtime rows.
  *
- * Matched rows are replaced IN PLACE (their position, `_id`, and `_execV3`
+ * Matched rows retain runtime identity (their `_id` and `_execV3`
  * survive); authoritative rows without a match are appended in authoritative
  * order; runtime-only rows the snapshot does not mention are preserved. Rows
  * without any merge key are appended as distinct rows and can never collapse
@@ -139,34 +139,28 @@ export function mergeAuthoritativeMessages<T extends ProjectionMessage & { _id?:
     }
     base.push(row)
   })
-  const mergedByIndex = new Map<number, T>()
+  const matchedIndices = new Set<number>()
+  const snapshot: T[] = []
   const matchedKeys: string[] = []
-  const appended: T[] = []
   const appendedKeys: string[] = []
   for (const row of ordered) {
     const key = messageMergeKey(row)
     const index = key === null ? undefined : baseIndexByKey.get(key)
     if (key !== null && index !== undefined) {
-      mergedByIndex.set(index, mergeRuntimeRow(base[index], row))
+      matchedIndices.add(index)
+      snapshot.push(mergeRuntimeRow(base[index], row))
       matchedKeys.push(key)
     } else {
-      appended.push(row as T)
+      snapshot.push(row as T)
       appendedKeys.push(key ?? '')
     }
   }
-  const messages: T[] = []
-  let preservedCount = 0
-  base.forEach((row, index) => {
-    const merged = mergedByIndex.get(index)
-    if (merged) {
-      messages.push(merged)
-    } else {
-      messages.push(row)
-      preservedCount += 1
-    }
-  })
-  messages.push(...appended)
-  return { messages, matchedKeys, appendedKeys, preservedCount }
+  // Replay the snapshot into its own slots. A pending local row has no
+  // sequence yet and must neither disable ordering nor lose its identity.
+  let next = 0
+  const messages = base.map((row, index) => matchedIndices.has(index) ? snapshot[next++] : row)
+  messages.push(...snapshot.slice(next))
+  return { messages, matchedKeys, appendedKeys, preservedCount: base.length - matchedIndices.size }
 }
 
 /** Map the effective user-message id onto the optimistic row so the next
