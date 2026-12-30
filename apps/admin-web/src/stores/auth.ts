@@ -14,6 +14,7 @@ export interface AdminProfile {
   lastLoginAt?: string;
   mainId?: string;
   groupCode?: string;
+  isProtected?: boolean;
   isSystemOperator?: boolean;
 }
 
@@ -111,6 +112,7 @@ export const useAuthStore = defineStore('auth', {
           lastLoginAt: profile.lastLoginAt,
           mainId: profile.mainId,
           groupCode: profile.groupCode,
+          isProtected: profile.isProtected,
           isSystemOperator: profile.isSystemOperator,
         });
       } catch (error) {

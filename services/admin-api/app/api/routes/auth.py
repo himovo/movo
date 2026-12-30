@@ -140,6 +140,7 @@ def _profile_from_user(user: dict[str, Any], main_id: str) -> dict[str, object]:
         "avatarUpdatedAt": utc_iso(user.get("avatar_updated_at")),
         "lastLoginAt": utc_iso(user.get("last_login_at")),
         "mainId": main_id,
+        "isProtected": bool(user.get("is_protected")),
         "isSystemOperator": bool(user.get("is_protected") and user.get("is_system_operator")),
         "groupCode": user.get("group_code") or "",
     }
@@ -185,6 +186,7 @@ async def _issue_login_response(user: dict[str, Any], main_id: str, request: Req
     profile = _profile_from_user(user, main_id)
     token, expires_at, session_id = create_access_token(
         {
+            "password_revision": user.get("password_revision", 0),
             "username": user["username"],
             "role_name": profile["roleName"],
             "org_name": profile["orgName"],
@@ -284,6 +286,10 @@ async def select_tenant(payload: SelectTenantRequest, request: Request) -> dict[
     user = await find_account_by_username(str(challenge.get("username") or ""), payload.mainId)
     if user is None or user.get("status") != "active":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Admin user is unavailable")
+
+    reset_at = _as_utc(user.get("password_reset_at"))
+    if reset_at and (_as_utc(challenge.get("created_at")) or reset_at) <= reset_at:
+        raise HTTPException(410, "Login challenge expired")
 
     await db[LOGIN_CHALLENGE_COLLECTION].update_one(
         {"_id": challenge["_id"]},

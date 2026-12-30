@@ -1,3 +1,4 @@
+import { accountResetMessages } from './modules/accountReset'
 import { skillTagMessages } from './skillTags'
 import { tokenTurnMessages } from './modules/tokenTurns';
 import {previewMessages} from './modules/preview';
@@ -46,6 +47,7 @@ export const messages = {
   ...deploymentStatusMessages,
   ...skillDependencyMessages,
   ...offlinePackageMessages,
+  ...accountResetMessages,
   ...skillTagMessages,
   ...capabilityAnalyticsMessages,
   ...dashboardWorkbenchMessages,

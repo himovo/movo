@@ -131,7 +131,7 @@
         </n-grid-item>
         <n-grid-item>
           <n-form-item :label="t('legacy.account_group')" required>
-            <n-select v-model:value="accountForm.groupCode" :options="groupOptions" />
+            <n-select v-model:value="accountForm.groupCode" :options="editorGroups" />
           </n-form-item>
         </n-grid-item>
         <n-grid-item v-if="!enterprise">
@@ -157,6 +157,8 @@
         </n-grid-item>
       </n-grid>
     </n-form>
+    <AccountPasswordReset v-if="accountEditorVisible && accountEditorMode === 'edit' && auth.profile?.isProtected"
+      :key="accountForm.id" :id="accountForm.id" :username="accountForm.username" />
     <component v-if="fields && accountEditorVisible" :is="fields.editor(accountForm.id)" />
     <template #footer>
       <n-space justify="end">
@@ -168,6 +170,9 @@
 </template>
 
 <script setup lang="ts">
+import AccountPasswordReset from './AccountPasswordReset.vue'
+import { useAuthStore } from '@/stores/auth'
+const auth = useAuthStore()
 import { can, unrestricted } from '@/access/session'
 import { wording } from '@/access/links'
 import type { DataTableColumns } from 'naive-ui';
@@ -269,6 +274,10 @@ const groupOptions = computed(() =>
     value: item.code,
   })),
 );
+
+const editorGroups = computed(() => accountForm.value.groupCode === 'system_admin'
+  ? [{ value: 'system_admin', label: t('legacy.system_administrator'), disabled: true }, ...groupOptions.value]
+  : groupOptions.value)
 
 const filteredAccounts = computed(() => {
   return accounts.value.filter((row) => {

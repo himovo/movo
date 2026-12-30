@@ -38,6 +38,8 @@ async def get_current_admin_user(request: Request, authorization: str | None = H
         raise HTTPException(status_code=401, detail="Session identity mismatch")
     if session.get("created_at") and user.get("created_at") and session["created_at"] < user["created_at"]:
         raise HTTPException(status_code=401, detail="Session predates account")
+    if user.get("password_revision", 0) != subject.get("password_revision", 0):
+        raise HTTPException(401, "Session expired")
     await authorize(request, user)
     role_name = user.get("role_name") or "组织管理员"
     org_name = user.get("org_name") or user.get("group_code") or "组织账户"

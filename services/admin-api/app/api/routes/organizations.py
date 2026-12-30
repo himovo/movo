@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
+from app.api.routes.account_password import router as password_router
 from app.api.deps import get_current_admin_user
 from app.api.time_utils import utc_iso
 from app.core.db import get_db
@@ -27,6 +28,7 @@ from app.repositories.org_user_repository import (
 )
 
 router = APIRouter()
+router.include_router(password_router)
 
 
 def _as_time(value: datetime | None) -> str:
@@ -206,12 +208,14 @@ async def put_account(
     current_user: dict = Depends(get_current_admin_user),
 ) -> dict[str, object]:
     main_id = str(current_user.get("main_id", "default"))
-    if payload.groupCode == "system_admin":
+    account = await find_account_by_id(account_id, main_id)
+    if payload.groupCode == "system_admin" and (
+        not account or account.get("group_code") != payload.groupCode or not current_user.get("is_protected")
+    ):
         raise HTTPException(403, "reserved_group")
     group = await find_group_by_code(payload.groupCode, main_id)
     if group is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="账号组不存在")
-    account = await find_account_by_id(account_id, main_id)
+        raise HTTPException(400, "group_not_found")
     if account and account.get("is_protected"):
         raise HTTPException(403, "protected_account")
     account_payload = {
