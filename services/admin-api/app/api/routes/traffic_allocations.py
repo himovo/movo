@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -46,7 +46,7 @@ class DefaultPolicyPayload(BaseModel):
 
 class UserPolicyPayload(BaseModel):
     userId: str = Field(min_length=1)
-    quotaTokens: int = Field(default=0, ge=0)
+    quotaTokens: Annotated[int, Field(ge=0)] | Literal["default"] = 0
     period: str = Field(default="monthly")
     reason: str = Field(default="", max_length=200)
 
@@ -263,6 +263,7 @@ async def list_user_allocations(
                 "mobile": user.get("mobile") or user.get("phone") or "",
                 "status": user.get("status") or "active",
                 "departmentName": dep_names.get(dep_id, ""),
+                "customQuota": bool(summary.get("customQuota")),
                 "quotaTokens": int(summary.get("totalPoints") or 0),
                 "usedTokens": int(summary.get("usedPoints") or 0),
                 "remainingTokens": int(summary.get("remainingPoints") or 0),
@@ -290,6 +291,11 @@ async def update_user_policy(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="用户不存在")
         
     org_policy = await ensure_org_quota_policy(main_id)
+    if payload.quotaTokens == "default":
+        from app.services.quota_restore import restore_default
+        default = await ensure_default_user_policy(main_id, period=org_policy.get("period") or "monthly")
+        await restore_default(db, main_id, user_id, current_user, default, payload.reason)
+        return {"success": True}
     if int(org_policy.get("total_tokens") or 0) == 0 and int(payload.quotaTokens) > 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

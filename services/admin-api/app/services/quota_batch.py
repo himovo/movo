@@ -46,6 +46,7 @@ async def summaries(main_id, users):
                                              org_used, used.get(uid, 0), extra.get(uid, 0), until)
             if policy._quota_adjuster is not None:
                 item = await policy._quota_adjuster(db, main_id, uid, item, org_policy, policies.get(uid, default), start, end)
+            item["customQuota"] = uid in policies
             result[uid] = item
     return result
 

@@ -23,6 +23,7 @@ export type LabelMap = Record<Locale, string>;
 
 export const messages = {
   'enterprise.versions': { 'zh-CN': '版本历史', 'en-US': 'Version history' },
+  'quota.restore': { 'zh-CN': "\u6062\u590d\u9ed8\u8ba4\u989d\u5ea6", 'en-US': 'Restore default allocation' },
   'automation.requestSubmitted': { 'zh-CN': '申请已提交', 'en-US': 'Request submitted' },
   ...previewMessages,
   ...wikiMessages,

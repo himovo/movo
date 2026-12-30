@@ -24,6 +24,7 @@ export interface TrafficAllocationOverview {
 }
 
 export interface UserAllocationItem {
+  customQuota?: boolean;
   userId: string;
   name: string;
   loginName: string;
@@ -89,7 +90,7 @@ export async function fetchUserAllocations(params: { page: number; pageSize: num
 
 export async function updateUserQuotaPolicy(userId: string, payload: {
   userId: string;
-  quotaTokens: number;
+  quotaTokens: number | 'default';
   period: QuotaPeriod;
   reason: string;
 }) {

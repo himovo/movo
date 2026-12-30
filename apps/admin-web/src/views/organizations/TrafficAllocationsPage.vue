@@ -142,7 +142,8 @@
     <template #footer>
       <n-space justify="end">
         <n-button @click="editorVisible = false">{{ t('legacy.cancel') }}</n-button>
-        <n-button type="primary" :loading="savingUser" @click="saveUserPolicy">{{ t('legacy.save') }}</n-button>
+        <n-button v-if="currentUser?.customQuota" :disabled="savingUser" @click="saveUserPolicy(true)">{{ t('quota.restore') }}</n-button>
+        <n-button type="primary" :loading="savingUser" @click="saveUserPolicy()">{{ t('legacy.save') }}</n-button>
       </n-space>
     </template>
   </n-modal>
@@ -461,19 +462,19 @@ function openEditor(row: UserAllocationItem) {
   editorVisible.value = true;
 }
 
-async function saveUserPolicy() {
+async function saveUserPolicy(restoreDefault = false) {
   if (!currentUser.value) return;
-  if (isQuotaBlank(userForm.quotaTokens)) {
+  if (!restoreDefault && isQuotaBlank(userForm.quotaTokens)) {
     message.warning(t('additional.enter_the_quota_for_this_period'));
     return;
   }
-  if (!overview.value?.orgPolicy.totalTokens && userForm.quotaTokens > 0) {
+  if (!restoreDefault && !overview.value?.orgPolicy.totalTokens && userForm.quotaTokens > 0) {
     message.warning(t('legacy.enterprise_quota_is_0_so_user_quota_cannot_be'));
     return;
   }
   savingUser.value = true;
   try {
-    await updateUserQuotaPolicy(currentUser.value.userId, { userId: currentUser.value.userId, ...userForm });
+    await updateUserQuotaPolicy(currentUser.value.userId, { userId: currentUser.value.userId, ...userForm, quotaTokens: restoreDefault ? 'default' : userForm.quotaTokens });
     message.success(t('legacy.saved_successfully'));
     editorVisible.value = false;
     await Promise.all([reload(), deptQuotaRef.value?.reload?.()]);
