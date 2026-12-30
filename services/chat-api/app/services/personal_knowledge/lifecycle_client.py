@@ -8,6 +8,12 @@ from fastapi import UploadFile
 from app.core.config import get_settings
 
 
+class LifecycleActionError(RuntimeError):
+    def __init__(self, action: str, status: int):
+        self.status = status
+        super().__init__(f"knowledge_lifecycle_{action}_failed:{status}")
+
+
 class KnowledgeLifecycleClient:
     async def upload(
         self, *, main_id: str, owner_user_id: str, resource_id: str,
@@ -47,7 +53,7 @@ class KnowledgeLifecycleClient:
                 headers={"X-MOVO-Service-Token": str(settings.ADMIN_BACKEND_SERVICE_TOKEN or "")},
             )
         if response.status_code >= 400:
-            raise RuntimeError(f"knowledge_lifecycle_{action}_failed:{response.status_code}:{response.text[:500]}")
+            raise LifecycleActionError(action, response.status_code)
         payload = response.json()
         return payload.get("data", payload) if isinstance(payload, dict) else {}
 
