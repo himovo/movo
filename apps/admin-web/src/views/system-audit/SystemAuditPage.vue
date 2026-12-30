@@ -75,20 +75,36 @@ function currentFilters(): AuditFilters {
 }
 const { exporting, exportExcel } = useAuditExport(currentFilters);
 
+let generation = 0;
 async function load() {
+  const id = ++generation;
   loading.value = true;
+  void fetchSystemAuditOverview().then(summary => {
+    if (id === generation) overview.value = summary;
+  }).catch(() => {
+    if (id === generation) overviewFailed.value = true;
+  });
+  overviewFailed.value = false;
+  listFailed.value = false;
   try {
-    const [summary, data] = await Promise.all([
-      fetchSystemAuditOverview(),
-      fetchSystemAuditLogs({ ...currentFilters(), page: page.value, pageSize }),
-    ]);
-    overview.value = summary;
+    const data = await fetchSystemAuditLogs({ ...currentFilters(), page: page.value, pageSize });
+    if (id !== generation) return;
     rows.value = data.items;
     total.value = data.total;
-  } finally { loading.value = false; }
+  } catch {
+    if (id === generation) {
+      listFailed.value = true;
+      rows.value = [];
+    }
+  } finally { if (id === generation) loading.value = false; }
 }
 
-function applyFilters() { page.value = 1; void load(); }
+const listFailed = ref(false);
+const overviewFailed = ref(false);
+function applyFilters() {
+  if (page.value === 1) void load();
+  else page.value = 1;
+}
 watch(page, load);
 watch(category, () => { module.value = ''; applyFilters(); });
 onMounted(load);
@@ -100,7 +116,8 @@ onMounted(load);
       <div class="audit-content">
         <div class="page-head"><PageIntro :title="t('legacy.system_audit')" :description="t('legacy.review_admin_actions_agent_capability_use_and_permission_denials')" :tags="[t('legacy.enterprise_audit_trail'), t('legacy.unified_audit')]" /><div class="head-actions"><n-button type="primary" secondary :loading="loading" @click="load">{{ t('legacy.refresh') }}
         </n-button></div></div>
-        <div class="metric-grid">
+        <div v-if="overviewFailed || listFailed" role="alert">{{ t('legacy.request_failed') }}</div>
+        <div v-show="!overviewFailed" class="metric-grid">
           <div v-for="item in metrics" :key="item.label" class="metric-card"><span>{{ item.label }}</span><strong :class="{ danger: item.danger }">{{ item.value }}</strong><small>{{ item.hint }}</small></div>
         </div>
         <div class="audit-table-card">
