@@ -9,6 +9,7 @@ const props = defineProps<{
   extension: ResourceAccessUiExtension
 }>()
 
+const emit = defineEmits<{ saved: [id: string] }>()
 const message = useMessage()
 const value = ref<unknown>(props.extension.createValue())
 const loading = ref(false)
@@ -31,7 +32,9 @@ async function save() {
   if (validation) return message.warning(t(validation))
   saving.value = true
   try {
-    await props.extension.save(props.resourceId, value.value)
+    const id = props.resourceId
+    await props.extension.save(id, value.value)
+    emit('saved', id)
     message.success(t('legacy.access_policy_saved'))
   } catch (error: any) {
     message.error(error?.response?.data?.detail || error?.message || t('legacy.failed_to_save_access_policy'))

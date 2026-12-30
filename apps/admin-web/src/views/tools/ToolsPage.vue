@@ -174,7 +174,7 @@
     </n-modal>
 
     <n-modal v-if="toolAccessExtension && can('tools','grant')" v-model:show="accessVisible" preset="card" :title="t('legacy.access_44b8122', { name: accessTool?.name || t('legacy.unnamed_tool') })" style="width: min(760px, calc(100vw - 32px))">
-      <ResourceAccessExtensionPanel v-if="accessVisible && accessTool" :resource-id="accessTool.id" :extension="toolAccessExtension" />
+      <ResourceAccessExtensionPanel v-if="accessVisible && accessTool" :resource-id="accessTool.id" :extension="toolAccessExtension" @saved="id => { if (accessTool?.id === id) accessVisible = false }" />
     </n-modal>
 
     <n-modal
