@@ -75,7 +75,8 @@ class _FakeGateway:
     cascade really reached the runtime host. No HTTP, no sleeps.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, attached: set[str]) -> None:
+        self.attached = attached
         self.cancelled: list[str] = []
         self.disposed_sessions: list[str] = []
 
@@ -92,7 +93,11 @@ class _FakeGateway:
         self.cancelled.append(str(request.session_id))
         return {"ok": True}
 
+    def is_attached(self, session_id: str) -> bool:
+        return session_id in self.attached
+
     async def dispose_session(self, session_id: str) -> None:
+        self.attached.remove(session_id)
         self.disposed_sessions.append(str(session_id))
 
 
@@ -260,7 +265,7 @@ def owned_thread(real_mongo_db, monkeypatch):
     )
     harness.run(participants.remove(str(session_oid), tenant_id=TENANT, user_id=str(ids[REMOVED])))
 
-    gateway = _FakeGateway()
+    gateway = _FakeGateway({f"ks-{session_oid}-a", f"ks-{session_oid}-b"})
     chat = DshChatService(
         gateway=gateway,
         coordinator=RuntimeCoordinator(gateway, KernelBindingRepository(harness.db)),
