@@ -131,6 +131,12 @@ async function install(source: string | File) {
   try {
     const plugin = typeof source === 'string' ? await installDshPlugin(source) : await uploadDshPlugin(source)
     installOpen.value = false
+    if ('status' in plugin) {
+      if (plugin.status === 'pending_approval') message.info(t('plugins.approvalRequested'))
+      else message.success(t('plugins.alreadyInstalled'))
+      await reload()
+      return
+    }
     const status = plugin.availability?.reason === 'no_global_tool_detected' ? 'unsupported' : plugin.availability?.status
     if (status === 'unsupported') message.warning(t('plugins.installedUnsupported'))
     else if (status === 'session_exposed' || status === 'runtime_active' || status === 'verified') message.success(t('plugins.installed'))

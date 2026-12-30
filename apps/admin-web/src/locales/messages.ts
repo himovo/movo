@@ -25,6 +25,8 @@ export const messages = {
   'enterprise.versions': { 'zh-CN': '版本历史', 'en-US': 'Version history' },
   'quota.restore': { 'zh-CN': "\u6062\u590d\u9ed8\u8ba4\u989d\u5ea6", 'en-US': 'Restore default allocation' },
   'automation.noFlow': { 'zh-CN': "\u672a\u5339\u914d\u5230\u6280\u80fd\u53d1\u5e03\u6d41\u7a0b\uff0c\u8bf7\u8054\u7cfb\u7ba1\u7406\u5458\u914d\u7f6e\u5e76\u542f\u7528\u5bf9\u5e94\u6d41\u7a0b\u3002", 'en-US': 'No matching Skill publication flow. Ask an administrator to configure and enable one.' },
+  'dshPlugins.approvalRequested': {"zh-CN": "\u63d2\u4ef6\u5b89\u88c5\u7533\u8bf7\u5df2\u63d0\u4ea4\uff0c\u7b49\u5f85\u5ba1\u6279\u3002", "en-US": "Plugin installation is awaiting approval."},
+  'dshPlugins.alreadyInstalled': {"zh-CN": "\u5ba1\u6279\u5df2\u5b8c\u6210\uff0c\u63d2\u4ef6\u5df2\u5b89\u88c5\u3002", "en-US": "The approved plugin is already installed."},
   'automation.requestSubmitted': { 'zh-CN': '申请已提交', 'en-US': 'Request submitted' },
   ...previewMessages,
   ...wikiMessages,

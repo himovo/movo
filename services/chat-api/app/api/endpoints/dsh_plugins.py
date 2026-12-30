@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
+from app.api.approval_response import pending_approval_response
 from app.api.principal import ApiPrincipal, require_api_principal
 from app.dsh_runtime.plugin_management.installer import DshPluginInstaller, PluginInstallError
 from app.dsh_runtime.plugin_management.preflight import inspect_plugin_spec
@@ -280,8 +281,11 @@ async def install_plugin(
         raise HTTPException(status_code=400, detail="plugin_source_must_be_prebuilt")
     if owner and not is_safe_personal_source(body.spec):
         raise HTTPException(status_code=400, detail="personal_plugin_source_must_be_public")
-    await guard_operation('plugin.install.requested', main_id=principal.main_id, user_id=owner,
-        resource={'id': body.spec, 'name': body.spec, 'scope': scope}, payload={'spec': body.spec})
+    try:
+        await guard_operation('plugin.install.requested', main_id=principal.main_id, user_id=owner,
+            resource={'id': body.spec, 'name': body.spec, 'scope': scope}, payload={'spec': body.spec})
+    except HTTPException as exc:
+        return pending_approval_response(exc)
     try:
         package = await DshPluginInstaller().inspect_and_install(body.spec)
     except PluginInstallError as exc:
@@ -302,9 +306,12 @@ async def upload_plugin(
     content = await read_upload_with_limit(file, max_bytes=MAX_ARCHIVE_BYTES, label="Plugin archive")
     if not content.startswith(b"\x1f\x8b"):
         raise HTTPException(status_code=400, detail="plugin_archive_must_be_gzip")
-    await guard_operation('plugin.install.requested', main_id=principal.main_id, user_id=owner,
-        resource={'id': str(file.filename or 'uploaded-plugin'), 'name': str(file.filename or 'uploaded-plugin'), 'scope': scope},
-        payload={'spec': str(file.filename or 'uploaded-plugin'), 'content': content})
+    try:
+        await guard_operation('plugin.install.requested', main_id=principal.main_id, user_id=owner,
+            resource={'id': str(file.filename or 'uploaded-plugin'), 'name': str(file.filename or 'uploaded-plugin'), 'scope': scope},
+            payload={'spec': str(file.filename or 'uploaded-plugin'), 'content': content})
+    except HTTPException as exc:
+        return pending_approval_response(exc)
     archive_id, digest = await save_archive(get_db(), content, main_id=principal.main_id)
     try:
         package = await DshPluginInstaller().inspect_and_install(

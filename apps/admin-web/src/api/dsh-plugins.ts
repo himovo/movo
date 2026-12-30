@@ -45,6 +45,8 @@ export interface PluginPreflight {
   diagnostic?: string
 }
 
+type InstallResult = DshPlugin | { status: 'pending_approval' | 'already_installed'; instanceId: string }
+
 type Response<T> = { code: number; data: T }
 const path = '/api/dsh-plugins'
 
@@ -53,8 +55,8 @@ export async function listDshPlugins(): Promise<DshPlugin[]> {
   return data.data
 }
 
-export async function installDshPlugin(spec: string): Promise<DshPlugin> {
-  const { data } = await apiClient.post<Response<DshPlugin>>(`${path}/install`, { spec }, { timeout: 330000 })
+export async function installDshPlugin(spec: string): Promise<InstallResult> {
+  const { data } = await apiClient.post<Response<InstallResult>>(`${path}/install`, { spec }, { timeout: 330000 })
   return data.data
 }
 
@@ -63,10 +65,10 @@ export async function preflightDshPlugin(spec: string): Promise<PluginPreflight>
   return data.data
 }
 
-export async function uploadDshPlugin(file: File): Promise<DshPlugin> {
+export async function uploadDshPlugin(file: File): Promise<InstallResult> {
   const form = new FormData()
   form.append('file', file)
-  const { data } = await apiClient.post<Response<DshPlugin>>(`${path}/upload`, form, { timeout: 330000 })
+  const { data } = await apiClient.post<Response<InstallResult>>(`${path}/upload`, form, { timeout: 330000 })
   return data.data
 }
 

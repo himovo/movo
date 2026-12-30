@@ -16,3 +16,16 @@ def chat_approval_response(exc: HTTPException, preference: str | None) -> JSONRe
     if preference != "accepted" or detail.get("code") != "automation_pending":
         raise exc
     return JSONResponse(status_code=202, content={"detail": detail})
+
+
+def pending_approval_response(exc: HTTPException) -> JSONResponse:
+    detail = _approval_detail(exc)
+    code = detail.get("code")
+    if code not in ("automation_pending", "automation_completed"):
+        raise exc
+    pending = code == "automation_pending"
+    return JSONResponse(status_code=202 if pending else 200, content={
+        "code": 0,
+        "data": {"status": "pending_approval" if pending else "already_installed",
+                 "instanceId": detail["instanceId"]},
+    })
