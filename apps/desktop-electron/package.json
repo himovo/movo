@@ -17,7 +17,7 @@
     "compile:watch": "tsc -p tsconfig.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run compile && node --test dist/shared/*.test.js dist/main/embedded_browser/*.test.js dist/main/compatibility/*.test.js dist/main/dsh/*.test.js dist/main/dsh/native_session/*.test.js dist/main/settings/*.test.js dist/main/ui/*.test.js dist/main/update/*.test.js dist/main/window/*.test.js runtime/*.test.mjs scripts/patch-dsh-win32-console.test.mjs scripts/patch-dsh-windows-console.test.mjs scripts/stage-cua-macos-helper.test.mjs scripts/packaging-policy.test.mjs",
-    "test:dsh-runtime-smoke": "npm run compile && electron . --dsh-runtime-smoke",
+    "test:dsh-runtime-smoke": "npm run compile && node scripts/runtime-smoke.mjs",
     "test:cua-macos": "npm run compile && electron scripts/native-probe/run.cjs",
     "test:packaged-dsh-runtime": "node scripts/run-packaged-dsh-smoke.mjs",
     "icons": "swift scripts/generate-icons.swift",

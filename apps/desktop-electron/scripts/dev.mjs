@@ -6,16 +6,11 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { startTypeScriptWatch } from './typescript-watch.mjs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
+import { runtimeNode, useElectronNode } from './runtime-node.mjs'
 import { resolveMovoSource } from './movo-source.mjs'
 import { assertElectronDependency } from './check-electron-dependency.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const require = createRequire(import.meta.url)
-const [major, minor, patch] = process.versions.node.split('.').map(Number)
-const useElectronNode = !(major > 26 || (major === 26 && (minor > 13 || (minor === 13 && patch >= 1)))
-  || (major === 24 && (minor > 22 || (minor === 22 && patch >= 3))))
-const runtimeNode = useElectronNode ? require('electron') : process.execPath
 assertElectronDependency(root)
 const movoSource = resolveMovoSource()
 const userWeb = resolve(movoSource, 'apps/user-web')
