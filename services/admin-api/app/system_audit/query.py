@@ -45,6 +45,8 @@ class SystemAuditQuery:
             "failedOperations": await self.db[SYSTEM_AUDIT_COLLECTION].count_documents({**management, "result": "failed"}),
             "agentActivities": await self.db.position_role_audit_logs.count_documents({
                 "main_id": main_id, "created_at": {"$gte": since}, "action": {"$regex": r"^capability\."},
+            }) + await self.db.enterprise_tool_audit.count_documents({
+                "tenant_id": main_id, "occurred_at": {"$gte": since},
             }),
             "permissionDenials": await self.db.position_role_audit_logs.count_documents({
                 "main_id": main_id, "created_at": {"$gte": since}, "action": "capability.denied",
