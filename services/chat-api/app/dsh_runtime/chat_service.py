@@ -18,6 +18,7 @@ from uuid import uuid4
 from pymongo.errors import DuplicateKeyError
 
 from app.core.db import get_db
+from app.services.stream_session import StreamSession
 from app.dsh_runtime.bindings import BindingReplacementConflict, KernelBindingRepository
 from app.dsh_runtime.contracts import CancelSessionRequest
 from app.dsh_runtime.conversation import ConversationRepository
@@ -564,7 +565,10 @@ class DshChatService:
         except SessionReadDeniedError:
             return None
 
-    async def stream(self, turn: PreparedTurn, *, tenant_id: str, user_id: str) -> AsyncIterator[str]:
+    async def stream(
+        self, turn: PreparedTurn, *, tenant_id: str, user_id: str,
+        session: StreamSession | None = None,
+    ) -> AsyncIterator[str]:
         live_stream = self._live_streams.get(turn.message_id)
         if live_stream is None:
             raise LookupError("live_turn_stream_not_found")
@@ -594,6 +598,8 @@ class DshChatService:
                     lease = await self._stream_lease(
                         authorizer, turn.conversation_id, tenant_id=tenant_id, user_id=user_id
                     )
+                    if session is not None and not await session.active():
+                        return
                     if lease is None:
                         # On loss: exactly one typed terminal NDJSON line and
                         # EOF, never cancel, and the server run's terminal

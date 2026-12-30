@@ -21,6 +21,7 @@ import asyncio
 import time
 from collections.abc import AsyncIterator
 
+from app.services.stream_session import StreamSession
 from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import StreamingResponse
 
@@ -54,6 +55,7 @@ async def stream_session_live(
     principal: ApiPrincipal = Depends(require_end_user_principal),
     last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
     after: str | None = None,
+    authorization: str | None = Header(default=None),
 ) -> StreamingResponse:
     db = get_db()
     authorizer = SessionReadAuthorizer(db)
@@ -77,6 +79,8 @@ async def stream_session_live(
     )
     tenant_id = principal.main_id
     user_id = principal.user_id
+
+    session = StreamSession(authorization, tenant_id, user_id)
 
     async def live_events() -> AsyncIterator[str]:
         # Position state: the request's classification runs exactly once on
@@ -102,6 +106,8 @@ async def stream_session_live(
                 # close. The durable soft-removal is identical for leave and
                 # removal, so the reason reports the removal member.
                 yield access_revoked_frame(session_id, "participant_removed").render()
+                return
+            if not await session.active():
                 return
             if result.kind == "control":
                 # Sole-frame control response: one no-ID frame, then the

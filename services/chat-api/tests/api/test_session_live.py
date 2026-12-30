@@ -916,3 +916,21 @@ def test_write_before_removal_permits_only_that_frame_then_revokes(admission_lan
     }
     lane.runner.release.set()
     assert harness.run(lane.chat.wait_turn(turn.message_id)) == "completed"
+
+
+def test_disabled_account_closes_existing_live_connection(live_env):
+    owner, token = _seed_principal(live_env)
+    sid = _seed_session(live_env, owner_id=owner)
+
+    async def scenario():
+        state = await _open_stream(_app(), sid, token=token)
+        try:
+            assert state.status == 200
+            await live_env.db.end_users.update_one({"_id": ObjectId(owner)}, {"$set": {"status": "disabled"}})
+            await asyncio.wait_for(state.done.wait(), timeout=3)
+            assert _frames(await _drain(state)) == []
+            assert state.done.is_set()
+        finally:
+            await _close_stream(state)
+
+    live_env.run(scenario())

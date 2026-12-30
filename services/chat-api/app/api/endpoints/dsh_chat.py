@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.chat_attachments import LocalFile
 from app.api.endpoints.auth import _resolve_session_user
+from app.services.stream_session import StreamSession
 from app.api.dsh_access_messages import (
     code_capability_denied,
     desktop_automation_capability_denied,
@@ -325,7 +326,10 @@ async def _start_chat_completions(
             detail={"code": "dsh_runtime_unavailable", "message": str(exc), "retryable": True},
         ) from exc
     return StreamingResponse(
-        dsh_runtime_application.require_chat().stream(turn, tenant_id=tenant_id, user_id=user_id),
+        dsh_runtime_application.require_chat().stream(
+            turn, tenant_id=tenant_id, user_id=user_id,
+            session=StreamSession(authorization, tenant_id, user_id),
+        ),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",

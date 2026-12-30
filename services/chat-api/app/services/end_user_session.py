@@ -23,7 +23,7 @@ def extract_bearer_token(authorization: str | None) -> str:
     return raw[7:].strip()
 
 
-async def resolve_session_user(authorization: str | None) -> dict:
+async def resolve_session_user(authorization: str | None, *, record_activity: bool = True) -> dict:
     settings = get_settings()
     token_id = parse_and_verify_session_token(
         settings.END_USER_AUTH_SECRET,
@@ -58,5 +58,6 @@ async def resolve_session_user(authorization: str | None) -> dict:
     if not user_doc:
         raise HTTPException(status_code=401, detail="user_not_found")
 
-    await record_session_activity(db, session_doc, now)
+    if record_activity:
+        await record_session_activity(db, session_doc, now)
     return {"session": session_doc, "user": user_doc, "main_id": main_id}
