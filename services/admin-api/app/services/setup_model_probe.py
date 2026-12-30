@@ -5,6 +5,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.services.model_test_tls import build_model_test_ssl_context, format_model_test_url_error
 
@@ -59,12 +60,24 @@ def _probe_embedding(model: dict[str, Any], provider: dict[str, Any]) -> SetupKn
     )
 
 
+def _dashscope_rerank_endpoint(base_url: str, provider_code: str) -> str | None:
+    parsed = urlsplit(base_url)
+    host = parsed.hostname or ""
+    path = parsed.path.rstrip("/")
+    if host.endswith(".maas.aliyuncs.com") and path.endswith("/services/rerank/text-rerank/text-rerank"):
+        return base_url
+    if provider_code == "qwen" or host == "dashscope.aliyuncs.com" or host.endswith(".dashscope.aliyuncs.com"):
+        if "/rerank/" in path:
+            return base_url
+        return "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank"
+    return None
+
+
 def _probe_rerank(model: dict[str, Any], provider: dict[str, Any]) -> SetupKnowledgeProbeResult:
     base_url = str(model.get("base_url") or "").rstrip("/")
     provider_code = str(provider.get("code") or "")
-    is_dashscope = provider_code == "qwen" or "dashscope.aliyuncs.com" in base_url
-    if is_dashscope:
-        url = base_url if "/rerank/" in base_url else "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank"
+    url = _dashscope_rerank_endpoint(base_url, provider_code)
+    if url is not None:
         payload = {
             "model": str(model.get("model_name") or ""),
             "input": {"query": "MOVO", "documents": ["MOVO enterprise AI", "unrelated text"]},

@@ -124,6 +124,46 @@ class ModelProviderTests(TestCase):
         self.assertEqual(request_sizes, [29, 20, 9])
         self.assertEqual(len(result), 29)
 
+    def test_custom_rerank_protocol(self) -> None:
+        path = "/api/v1/services/rerank/text-rerank/text-rerank"
+        maas = "https://instance.cn-hangzhou.maas.aliyuncs.com"
+        public = "https://dashscope.aliyuncs.com"
+        other = "https://models.example"
+        cases = [
+            (maas + path, maas + path, True),
+            (maas + path + "/", maas + path, True),
+            (public + "/compatible-mode/v1", public + path, True),
+            (maas + "/v1", maas + "/v1/rerank", False),
+            (other + "/v1", other + "/v1/rerank", False),
+            (other + "/rerank", other + "/rerank", False),
+            (maas + ".example" + path, maas + ".example" + path + "/rerank", False),
+            (other + "/dashscope.aliyuncs.com", other + "/dashscope.aliyuncs.com/rerank", False),
+        ]
+        for base_url, expected_url, nested in cases:
+            with self.subTest(base_url=base_url), patch("urllib.request.urlopen") as post:
+                results = {"results": [{"index": 0, "relevance_score": 0.9}]}
+                post.return_value = _Response(json.dumps({"output": results} if nested else results))
+                runtime = {
+                    "providerCode": "custom-openai-compatible", "baseUrl": base_url,
+                    "modelName": "test-rerank", "apiKey": "secret",
+                }
+                with (
+                    patch("app.services.reranker_provider.resolve_model_instance", return_value=runtime),
+                    patch("app.services.reranker_provider.record_usage"),
+                ):
+                    result = _model_center_rerank("query", [{"text": "first"}], {}, "tenant")
+                self.assertEqual(result[0]["rerankScore"], 0.9)
+                inputs = {"query": "query", "documents": ["first"]}
+                request = post.call_args.args[0]
+                self.assertEqual(request.full_url, expected_url)
+                expected = {"model": "test-rerank"}
+                if nested:
+                    expected["input"] = inputs
+                    expected["parameters"] = {"return_documents": True, "top_n": 1}
+                else:
+                    expected.update(inputs, top_n=1)
+                self.assertEqual(json.loads(request.data), expected)
+
     def test_qwen_rerank_uses_dashscope_endpoint(self) -> None:
         runtime = {
             "providerType": "openai_compatible",

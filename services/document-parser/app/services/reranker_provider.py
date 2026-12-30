@@ -6,6 +6,7 @@ import logging
 import urllib.error
 import urllib.request
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.core.config import settings
 from app.services.knowledge_usage import record_usage
@@ -78,6 +79,19 @@ def _dashscope_rerank(query: str, candidates: list[dict[str, Any]], config: dict
     return _merge_results(candidates, _extract_results(body), top_n=top_n, threshold=threshold)
 
 
+def _dashscope_rerank_endpoint(base_url: str, provider_code: str) -> str | None:
+    parsed = urlsplit(base_url)
+    host = parsed.hostname or ""
+    path = parsed.path.rstrip("/")
+    if host.endswith(".maas.aliyuncs.com") and path.endswith("/services/rerank/text-rerank/text-rerank"):
+        return base_url
+    if provider_code == "qwen" or host == "dashscope.aliyuncs.com" or host.endswith(".dashscope.aliyuncs.com"):
+        if "/rerank/" in path:
+            return base_url
+        return "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank"
+    return None
+
+
 def _model_center_rerank(
     query: str, candidates: list[dict[str, Any]], config: dict[str, Any], main_id: str
 ) -> list[dict[str, Any]]:
@@ -89,18 +103,17 @@ def _model_center_rerank(
     top_n = max(1, min(int(config.get("topK") or len(documents) or 1), len(documents) or 1))
     threshold = float(config.get("scoreThreshold") or 0)
     timeout = int(config.get("timeoutSeconds") or 10)
-    base_url = runtime["baseUrl"]
+    base_url = runtime["baseUrl"].rstrip("/")
     provider_code = runtime["providerCode"]
-    is_dashscope = provider_code == "qwen" or "dashscope.aliyuncs.com" in base_url
-    if is_dashscope:
-        endpoint = base_url if "/rerank/" in base_url else "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank"
+    endpoint = _dashscope_rerank_endpoint(base_url, provider_code)
+    if endpoint is not None:
         payload = {
             "model": runtime["modelName"],
             "input": {"query": query, "documents": documents},
             "parameters": {"return_documents": True, "top_n": top_n},
         }
     else:
-        endpoint = base_url if base_url.rstrip("/").endswith("/rerank") else f"{base_url}/rerank"
+        endpoint = base_url if base_url.endswith("/rerank") else f"{base_url}/rerank"
         payload = {"model": runtime["modelName"], "query": query, "documents": documents, "top_n": top_n}
     request = urllib.request.Request(
         endpoint,
