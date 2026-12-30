@@ -101,7 +101,11 @@ export const getSettings = () => api().settings.get()
 export const updateSettings = (next: Settings) => api().settings.update(next)
 export const authorizeDesktopSso = (url: string, state: string) => api().authorizeSso(url, state)
 export async function connectEnterpriseServer(address: string) {
-  const result = await api().enterprise.connect(address)
+  const result = await api().enterprise.connect(address).catch(async (reason: unknown) => {
+    const { t } = await import('../composables/i18n')
+    const code = String(reason).match(/MOVO_(ADDRESS_INVALID|CONNECTION_FAILED|SERVICE_INVALID|SETUP_REQUIRED)\b/)?.[1]
+    throw new Error(t('desktop.server.' + (code || 'CONNECTION_FAILED')))
+  })
   sessionStorage.removeItem('movo_sso_tenant_hint')
   return result
 }

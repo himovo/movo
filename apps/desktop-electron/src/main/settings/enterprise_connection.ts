@@ -14,27 +14,31 @@ export async function connectEnterpriseServer(
   settings: SettingsStore,
   fetcher: typeof fetch = fetch,
 ): Promise<EnterpriseConnectionResult> {
-  const endpoints = enterpriseEndpoints(address)
+  let endpoints: ReturnType<typeof enterpriseEndpoints>
+  try {
+    endpoints = enterpriseEndpoints(address)
+  } catch {
+    throw new Error('MOVO_ADDRESS_INVALID')
+  }
   let response: Response
   try {
     response = await fetcher(endpoints.setup_status_url, {
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(12_000),
     })
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    throw new Error(`Unable to connect to this MOVO service: ${reason}`)
+  } catch {
+    throw new Error('MOVO_CONNECTION_FAILED')
   }
-  if (!response.ok) throw new Error(`MOVO service validation failed (HTTP ${response.status})`)
+  if (!response.ok) throw new Error('MOVO_SERVICE_INVALID')
 
   let status: SetupStatus
   try {
     status = await response.json() as SetupStatus
   } catch {
-    throw new Error('This address did not return a valid MOVO service response')
+    throw new Error('MOVO_SERVICE_INVALID')
   }
   if (!status.completed) {
-    throw new Error('This MOVO deployment has not completed administrator setup')
+    throw new Error('MOVO_SETUP_REQUIRED')
   }
 
   const current = settings.get()
