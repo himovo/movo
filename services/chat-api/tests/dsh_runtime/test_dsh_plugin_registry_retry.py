@@ -275,3 +275,11 @@ def test_offline_mode_never_tries_official_registry(monkeypatch, tmp_path):
     assert [body for _, path, body in calls if path.endswith("/inspect")] == [
         {"spec": "missing-plugin@1.0.0"},
     ]
+
+
+def test_version_mismatch_omits_missing_peers_and_duplicate_entries():
+    from app.dsh_runtime.plugin_management.install_failure import install_error_text
+
+    item = dict(name="sample", version="1", runtimeVersion="0.3", peers={})
+    error = dict(code="incompatible-version", incompatible=[item, item])
+    assert install_error_text({"error": error}) == "incompatible-version: sample@1; DSH 0.3"

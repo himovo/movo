@@ -5,6 +5,7 @@ export const pluginEnvironmentMessages = {
   'plugins.preflightUnknown': { zh: 'DSH 无法预先确认包信息，可继续进行隔离安装验证', en: 'DSH cannot identify the package yet; continue with isolated installation checks' },
   'plugins.preflightRefused': { zh: 'DSH 预检未通过', en: 'DSH preflight refused the package' },
   'plugins.installError.fixedVersion': { zh: '请指定 npm 插件的准确版本，不能使用 latest 或版本范围。', en: 'Specify an exact npm plugin version; latest and version ranges are not accepted.' },
+  'plugins.installError.buildBlocked': { zh: '\u5b89\u88c5\u811a\u672c\u88ab\u5b89\u5168\u7b56\u7565\u62e6\u622a\uff0c\u8bf7\u4f7f\u7528\u65e0\u9700\u5b89\u88c5\u811a\u672c\u7684\u9884\u6784\u5efa\u5305\u3002', en: 'Security policy blocked install scripts. Use a prebuilt package without install scripts.' },
   'plugins.installError.incompatibleVersion': { zh: '该插件版本不兼容当前 DSH，请联系管理员选择兼容版本。原始诊断：', en: 'This plugin version is incompatible with the current DSH. Ask an administrator for a compatible version. Diagnostic:' },
   'plugins.installError.runtimeMismatch': { zh: '运行中的 DSH 版本与部署锁定版本不一致，请联系管理员检查部署。诊断：', en: 'The running DSH version differs from the deployment lock. Ask an administrator to check the deployment. Diagnostic:' },
   'plugins.retryPreparation': { zh: '重试准备', en: 'Retry preparation' },

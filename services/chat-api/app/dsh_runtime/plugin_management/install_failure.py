@@ -22,9 +22,10 @@ def install_error_text(result: dict[str, Any]) -> str:
                     continue
                 peers = item.get("peers") or {}
                 requirement = ", ".join(f"{name} {version}" for name, version in peers.items()) if isinstance(peers, dict) else ""
-                mismatches.append(f"{item.get('name', 'plugin')}@{item.get('version', '?')} requires {requirement}; DSH {item.get('runtimeVersion', '?')}")
+                constraint = f" requires {requirement}" if requirement else ""
+                mismatches.append(f"{item.get('name', 'plugin')}@{item.get('version', '?')}{constraint}; DSH {item.get('runtimeVersion', '?')}")
             if mismatches:
-                return "incompatible-version: " + "; ".join(mismatches)
+                return "incompatible-version: " + "; ".join(dict.fromkeys(mismatches))
         return ": ".join(str(value) for value in (
             error.get("code"), error.get("diagnostic") or error.get("message") or error.get("reason"),
         ) if value) or "Plugin installation failed"

@@ -83,6 +83,9 @@ async function openPluginSession(kernelSessionId: string) {
 }
 function errorText(error: unknown): string {
   const detail = (error as any)?.response?.data?.detail
+  if (typeof detail === 'string' && detail.includes('ERR_PNPM_IGNORED_BUILDS')) {
+    return t('plugins.installError.buildBlocked')
+  }
   if (typeof detail === 'string' && detail.startsWith('incompatible-version')) {
     return `${t('plugins.installError.incompatibleVersion')} ${detail}`
   }
