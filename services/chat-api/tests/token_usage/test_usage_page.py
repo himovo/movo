@@ -51,3 +51,24 @@ def test_tenant_scoped_chat_usage(real_mongo_db, monkeypatch):
     for value in ["0", "1"]:
         monkeypatch.setenv("MOVO_APPLY_QUOTA_OVERRIDES", value)
         assert run(quota.sum_active_overrides("a","one")) == int(value)*100
+
+
+def test_usage_resolves_only_owned_kernel_history(real_mongo_db, monkeypatch):
+    from app.services import token_usage_service as service
+    run, db = real_mongo_db.run, real_mongo_db.db
+    monkeypatch.setattr(service, "get_db", lambda: db)
+    run(db.chat_sessions.insert_one(dict(main_id="a", user_id="one", _id="session")))
+    run(db.agent_kernel_bindings.insert_many([
+        dict(tenant_id=tenant, user_id=user, conversation_id=sid, kernel_session_id=key, current=False)
+        for tenant, user, sid, key in [
+            ("a", "one", "session", "dsh-old"), ("b", "one", "session", "dsh-tenant"),
+            ("a", "two", "session", "dsh-other"), ("a", "one", "gone", "dsh-deleted"),
+        ]
+    ]))
+    run(db.token_usage_logs.insert_many([
+        dict(main_id="a", user_id="one", session_id=key, request_id=key, user_request_id=key,
+             total_tokens=42, created_at=datetime.utcnow())
+        for key in ["dsh-old", "dsh-other", "dsh-tenant", "dsh-deleted"]
+    ]))
+    result = run(service.TokenUsageService().list_logs(user_id="one", main_id="a"))
+    assert result["total"] == 1 and result["summary"]["total_tokens"] == 42

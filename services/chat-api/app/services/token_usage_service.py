@@ -138,7 +138,18 @@ class TokenUsageService:
         db = get_db()
         match = add_main_scope({"user_id": str(user_id or "").strip()}, resolve_main_id(main_id))
         rows = await db.chat_sessions.find(match, {"_id": 1}).to_list(length=None)
-        return [str(row.get("_id") or "") for row in rows if str(row.get("_id") or "").strip()]
+        ids = [str(row["_id"]) for row in rows if row.get("_id")]
+        if not ids:
+            return []
+        # Gateway logs use kernel session IDs. Include retired bindings after
+        # a model switch, but only for conversations still owned by this user.
+        bindings = db.agent_kernel_bindings.find(
+            {"tenant_id": resolve_main_id(main_id), "user_id": user_id,
+             "conversation_id": {"$in": ids}},
+            {"kernel_session_id": 1},
+        )
+        kernels = [row["kernel_session_id"] async for row in bindings if row.get("kernel_session_id")]
+        return list(dict.fromkeys(ids + kernels))
 
     async def _load_request_texts(self, rows: list[Dict[str, Any]], *, main_id: str | None) -> Dict[str, str]:
         ids = [
