@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { t } from '@/composables/i18n';
+import product from '@movo-admin-product-extension';
 import { computed } from 'vue';
 import type { AgentCapabilityKey, PositionRoleDraft } from '@/api/positionRoles';
 
@@ -55,7 +56,7 @@ function setCapability(key: AgentCapabilityKey, enabled: boolean) {
 
     <n-alert type="info" :bordered="false">
       <strong>{{ t('legacy.employee_impact_preview') }}</strong>{{ impactPreview }}
-      <div class="resource-note">{{ t('legacy.configure_the_audience_for_each_skill_mcp_server_or') }}</div>
+      <div v-if="product.skillAccess" class="resource-note">{{ t('legacy.configure_the_audience_for_each_skill_mcp_server_or') }}</div>
     </n-alert>
   </div>
 </template>
