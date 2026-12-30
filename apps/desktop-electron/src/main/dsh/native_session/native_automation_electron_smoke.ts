@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http'
 import { join } from 'node:path'
 import { CdpBrowserServer } from '../../embedded_browser/cdp_browser_server'
 import { EmbeddedBrowserHost } from '../../embedded_browser/embedded_browser_host'
-import { DshRuntimeApiClient } from '../runtime_api_client'
+import { DshRuntimeApiClient, RUNTIME_CREATION_TIMEOUT_MS } from '../runtime_api_client'
 import type { DshRuntimeLauncher } from '../runtime_launcher'
 import { locateMacCuaHelperExecutable } from './cua_helper_locator'
 import { SessionSandboxRegistry } from './session_sandbox_dir'
@@ -80,6 +80,7 @@ export async function smokeDesktopNativeAutomation(
 
   const createNativeRuntime = () =>
     api.request<SmokeRuntimeResponse>('/v1/runtimes', {
+      timeoutMs: RUNTIME_CREATION_TIMEOUT_MS,
       method: 'POST',
       body: {
         isolationKey,

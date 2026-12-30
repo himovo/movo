@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DshRuntimeLauncher } from './runtime_launcher'
-import { DshRuntimeApiClient } from './runtime_api_client'
+import { DshRuntimeApiClient, RUNTIME_CREATION_TIMEOUT_MS } from './runtime_api_client'
 
 interface NativeRuntime { runtimeId: string }
 interface NativeWorkspace { workspaceId: string }
@@ -13,6 +13,7 @@ export async function smokeDshSessions(launcher: DshRuntimeLauncher, workspacePa
   const isolationKey = `desktop-smoke-${randomUUID()}`
   const profileVersion = 'desktop-smoke'
   const createRuntime = () => api.request<NativeRuntime>('/v1/runtimes', {
+    timeoutMs: RUNTIME_CREATION_TIMEOUT_MS,
     method: 'POST', body: { isolationKey, profileVersion },
   })
   const first = await createRuntime()
