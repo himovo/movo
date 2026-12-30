@@ -47,6 +47,8 @@ export const messages = {
   ...skillTagMessages,
   ...capabilityAnalyticsMessages,
   ...dashboardWorkbenchMessages,
+  'roles.sandboxHint': { 'zh-CN': "\u5173\u95ed\u4ee3\u7801\u80fd\u529b\u4ec5\u9650\u5236 Code \u9879\u76ee\u3002\u666e\u901a\u5bf9\u8bdd\u4ecd\u53ef\u4f7f\u7528\u6c99\u7bb1\u6267\u884c\u811a\u672c\u3002", 'en-US': 'Disabling Code restricts Code projects. Regular chats can still run scripts in the sandbox.' },
+  'roles.sandboxSettings': { 'zh-CN': "\u53ef\u5728\u6c99\u7bb1\u8bbe\u7f6e\u4e2d\u5355\u72ec\u9650\u5236\u4f7f\u7528\u8303\u56f4\u3002", 'en-US': 'Manage sandbox access separately in Sandbox Settings.' },
   'directoryScope.scope': { 'zh-CN': '范围', 'en-US': 'Scope' },
   'directoryScope.title': { 'zh-CN': '选择统计范围', 'en-US': 'Select scope' },
   'directoryScope.organization': { 'zh-CN': '全员', 'en-US': 'All employees' },

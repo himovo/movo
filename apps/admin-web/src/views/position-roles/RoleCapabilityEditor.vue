@@ -56,6 +56,10 @@ function setCapability(key: AgentCapabilityKey, enabled: boolean) {
 
     <n-alert type="info" :bordered="false">
       <strong>{{ t('legacy.employee_impact_preview') }}</strong>{{ impactPreview }}
+      <div v-if="!draft.capabilities.code_generation" class="resource-note">
+        {{ t('roles.sandboxHint') }}
+        <span v-if="product.runtimeSettingsExtension">{{ t('roles.sandboxSettings') }}</span>
+      </div>
       <div v-if="product.skillAccess" class="resource-note">{{ t('legacy.configure_the_audience_for_each_skill_mcp_server_or') }}</div>
     </n-alert>
   </div>
