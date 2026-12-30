@@ -225,7 +225,7 @@
           <n-grid-item v-if="form.groupId" :span="2">
             <n-alert type="info" :bordered="false">{{ t('modelGroup.sharedConnection', { name: groups.find((item) => item.id === form.groupId)?.name || '' }) }}</n-alert>
           </n-grid-item>
-          <n-grid-item v-if="hasContext(form.capabilities)">
+          <n-grid-item v-if="hasContext(form.capabilities)" :span="2">
             <ModelContextCapacityField v-model="form.maxContextTokens" />
           </n-grid-item>
           <n-grid-item v-if="canReason" :span="2">
@@ -235,7 +235,7 @@
           <n-grid-item v-if="form.capabilities.some(c => c.endsWith('_generation'))" :span="2">
             <MediaFields v-model="form.media" :caps="form.capabilities" :provider="currentProvider?.code"/>
           </n-grid-item>
-          <n-grid-item v-if="hasImageCapability" :span="2">
+          <n-grid-item v-if="hasImageCapability" :span="2" style="margin-top: 14px">
             <ImageModelRuntimeFields
               v-model:runtimeKind="form.runtimeKind"
               v-model:imageSettings="form.imageSettings"

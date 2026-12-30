@@ -13,9 +13,40 @@ const capacityK = computed({
 
 <template>
   <n-form-item :label="t('models.contextCapacity')">
-    <n-input-number v-model:value="capacityK" :min="0" :max="5000" :precision="3" :show-button="false" style="width: 100%">
-      <template #suffix>K tokens</template>
-    </n-input-number>
-    <template v-if="!modelValue" #feedback>{{ t('models.contextAutoHint') }}</template>
+    <div class="context-capacity-field">
+      <n-input-number
+        v-model:value="capacityK"
+        :min="0"
+        :max="5000"
+        :precision="3"
+        :show-button="false"
+        class="context-capacity-input"
+      >
+        <template #suffix>K tokens</template>
+      </n-input-number>
+      <p v-if="!modelValue" class="context-capacity-hint">{{ t('models.contextAutoHint') }}</p>
+    </div>
   </n-form-item>
 </template>
+
+<style scoped>
+.context-capacity-field {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.context-capacity-input {
+  width: 100%;
+  max-width: 260px;
+}
+.context-capacity-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #64748b;
+}
+:global(html.dark) .context-capacity-hint {
+  color: #94a3b8;
+}
+</style>
