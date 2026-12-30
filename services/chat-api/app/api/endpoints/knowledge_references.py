@@ -1,6 +1,7 @@
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.api.principal import ApiPrincipal, require_end_user_principal
+from app.knowledge_references.access import require_reference_access
 from app.knowledge_references.search import search_references
 
 router = APIRouter(prefix='/knowledge/references', tags=['knowledge-references'])
@@ -15,6 +16,7 @@ async def list_references(
     cursor: int = Query(0, ge=0, le=1_000_000),
 ):
     try:
+        await require_reference_access(principal.main_id, principal.user_id)
         return await search_references(main_id=principal.main_id, user_id=principal.user_id,
             scope=scope, keyword=keyword, directory_id=directory_id, cursor=cursor)
     except (PermissionError, LookupError) as exc:

@@ -25,6 +25,7 @@ INTERNAL_CAPABILITY_REQUIREMENTS = {
     "image.generate@v1": "image_generation",
     "dsh.browser_use@v1": "browser_automation",
     "dsh.computer_use@v1": "browser_automation",
+    "knowledge.browse@v1": "internal_knowledge",
     "knowledge.search@v1": "internal_knowledge",
     "knowledge.read_document@v1": "internal_knowledge",
 }

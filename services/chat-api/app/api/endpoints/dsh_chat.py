@@ -307,6 +307,8 @@ async def _start_chat_completions(
     except TopicAdmissionDenied as exc:
         raise HTTPException(status_code=403, detail={"code": "topic_admission_denied", "message": str(exc)}) from exc
     except PermissionError as exc:
+        if str(exc) == "knowledge_reference_unavailable":
+            raise HTTPException(403, detail={"code": str(exc)}) from exc
         raise HTTPException(
             status_code=403,
             detail={"code": "model_access_denied", "message": str(exc)},

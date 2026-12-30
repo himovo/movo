@@ -1,6 +1,13 @@
 from app.core.db import get_db
+from app.governance.position_policy import MongoEmployeePolicyResolver
 from app.product.extensions import get_product_extension
 from app.enterprise_capabilities.knowledge.document_reader import _resolve_document
+
+
+async def require_reference_access(main_id, user_id):
+    policy = await MongoEmployeePolicyResolver().resolve(main_id, user_id)
+    if not policy.allows_capability("internal_knowledge"):
+        raise PermissionError("knowledge_reference_unavailable")
 
 
 async def visible_documents(documents, *, main_id, user_id):

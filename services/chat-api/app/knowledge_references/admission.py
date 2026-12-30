@@ -1,11 +1,14 @@
 """Server-authoritative material references; names and versions never come from clients."""
 import json
 from .models import KnowledgeReference
-from .access import document_reference
+from .access import document_reference, require_reference_access
 from .search import prepare_lookup, search_documents
 
 
 async def admit_references(references, *, main_id, user_id):
+    if not references:
+        return []
+    await require_reference_access(main_id, user_id)
     result, seen = [], set()
     for raw in references or []:
         ref = KnowledgeReference.model_validate(raw)

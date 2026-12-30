@@ -75,5 +75,16 @@ def test_dsh_profile_omits_disabled_enterprise_capabilities_without_modifying_ds
     assert "document.pdf_retain_pages@v1" not in refs
     assert "image.generate@v1" not in refs
     assert "browser.task@v1" not in refs
+    assert "knowledge.browse@v1" not in refs
+    assert "knowledge.read_document@v1" not in refs
     assert "knowledge.search@v1" not in refs
     assert "data.run_script@v1" in refs
+
+
+def test_knowledge_tools_follow_the_same_grant_and_revocation():
+    role = {"_id": "reader", "capabilities": {"internal_knowledge": True}}
+    granted = build_effective_policy("tenant", "user", [role])
+    revoked = build_effective_policy("tenant", "user", [role], [{"deny_capabilities": ["internal_knowledge"]}])
+    for ref in ("knowledge.browse@v1", "knowledge.read_document@v1", "knowledge.search@v1"):
+        assert granted.allows_internal(ref)
+        assert not revoked.allows_internal(ref)

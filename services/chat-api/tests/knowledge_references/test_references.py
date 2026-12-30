@@ -11,6 +11,15 @@ from app.api.endpoints import knowledge_references as endpoint
 from app.api.principal import ApiPrincipal, require_end_user_principal
 
 
+@pytest.fixture
+def knowledge_enabled(monkeypatch):
+    from app.governance.position_policy import MongoEmployeePolicyResolver, build_effective_policy
+    from unittest.mock import AsyncMock
+
+    policy = build_effective_policy("tenant", "user", [{"_id": "reader", "capabilities": {"internal_knowledge": True}}])
+    monkeypatch.setattr(MongoEmployeePolicyResolver, "resolve", AsyncMock(return_value=policy))
+
+
 def matches(row, query):
     for key, value in query.items():
         if key == '$or':
@@ -61,7 +70,7 @@ def install_database(monkeypatch):
     return rows, permitted
 
 
-def test_search_and_directory_browse_never_disclose_denied_documents(monkeypatch):
+def test_search_and_directory_browse_never_disclose_denied_documents(monkeypatch, knowledge_enabled):
     _, permitted = install_database(monkeypatch)
     async def run():
         result = await search.search_references(main_id='tenant', user_id='user', scope='organization')
@@ -104,7 +113,7 @@ def test_directory_browsing_shows_one_level_and_search_finds_descendants(monkeyp
     asyncio.run(run())
 
 
-def test_admission_ignores_forged_names_and_versions(monkeypatch):
+def test_admission_ignores_forged_names_and_versions(monkeypatch, knowledge_enabled):
     async def resolve(**kwargs): return {'_id':'real-document','name':'Canonical name','checksum':'real-checksum'}
     monkeypatch.setattr(access,'_resolve_document',resolve)
     refs=[{'scope':'personal','kind':'document','source_id':'resource','name':'Forged','document_id':'foreign'}]
@@ -119,7 +128,7 @@ def test_changed_document_is_rejected_before_reading_chunks(monkeypatch):
         asyncio.run(document_reader.read_knowledge_document(tenant_id='tenant',user_id='user',scope='personal',source_id='resource',expected_document_id='old-version'))
 
 
-def test_reference_api_uses_authenticated_identity(monkeypatch):
+def test_reference_api_uses_authenticated_identity(monkeypatch, knowledge_enabled):
     seen=[]
     async def lookup(**kwargs): seen.append(kwargs); return {'items':[],'next_cursor':None}
     monkeypatch.setattr(endpoint,'search_references',lookup)
@@ -142,7 +151,7 @@ def test_directory_discovery_continues_past_a_fully_denied_page(monkeypatch):
     asyncio.run(run())
 
 
-def test_document_admission_rechecks_access_after_selection(monkeypatch):
+def test_document_admission_rechecks_access_after_selection(monkeypatch, knowledge_enabled):
     async def revoked(**kwargs):
         raise PermissionError('revoked')
     monkeypatch.setattr(access, '_resolve_document', revoked)
@@ -160,3 +169,21 @@ def test_failed_learning_and_unparsed_documents_remain_selectable(monkeypatch):
         assert organization['items'] == []
         assert [row['source_id'] for row in personal['items']] == ['resource']
     asyncio.run(run())
+
+
+def test_disabled_knowledge_blocks_directory_and_reference_admission(monkeypatch):
+    from app.governance.position_policy import MongoEmployeePolicyResolver, build_effective_policy
+    from unittest.mock import AsyncMock
+
+    install_database(monkeypatch)
+    disabled = build_effective_policy("tenant", "user", [], migration_completed=True)
+    monkeypatch.setattr(MongoEmployeePolicyResolver, "resolve", AsyncMock(return_value=disabled))
+    app = FastAPI()
+    app.include_router(endpoint.router)
+    app.dependency_overrides[require_end_user_principal] = lambda: ApiPrincipal("end_user", "tenant", "user")
+    with TestClient(app) as client:
+        assert client.get("/knowledge/references?scope=organization").status_code == 403
+    with pytest.raises(PermissionError, match="knowledge_reference_unavailable"):
+        asyncio.run(admission.admit_references(
+            [{"scope": "organization", "kind": "directory", "source_id": "folder"}],
+            main_id="tenant", user_id="user"))
