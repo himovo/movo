@@ -70,6 +70,9 @@ class _FakeGateway:
     def __init__(self, events: list[KernelEventEnvelope] | None = None) -> None:
         self._events = list(events or [])
 
+    def is_attached(self, session_id: str) -> bool:
+        return session_id == KERNEL
+
     async def events_once(self, session_id: str, after_cursor: int = 0) -> list[KernelEventEnvelope]:
         return [
             event
