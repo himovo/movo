@@ -226,8 +226,8 @@ export async function updateUser(
     departmentIds: string[];
     loginName: string;
     resetPassword: string;
-    primaryRoleId: string;
-    roleIds: string[];
+    primaryRoleId?: string;
+    roleIds?: string[];
   },
 ) {
   const { data } = await apiClient.put(`/api/directory/users/${id}`, payload);

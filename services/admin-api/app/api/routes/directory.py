@@ -256,8 +256,8 @@ class UserUpdatePayload(BaseModel):
     departmentIds: list[str] = Field(default_factory=list)
     loginName: str = Field(default="", max_length=64)
     resetPassword: str = Field(default="", max_length=128)
-    primaryRoleId: str = Field(min_length=1)
-    roleIds: list[str] = Field(min_length=1)
+    primaryRoleId: str | None = Field(default=None, min_length=1)
+    roleIds: list[str] | None = Field(default=None, min_length=1)
 
 
 class UserFieldDefPayload(BaseModel):
@@ -740,7 +740,10 @@ async def update_user(user_id: str, payload: UserUpdatePayload, current_user: di
     department_ids = payload.departmentIds or [payload.primaryDepartmentId]
     await _validate_departments(main_id, [payload.primaryDepartmentId, *department_ids])
     role_service = PositionRoleService()
-    await role_service.validate_roles(main_id, payload.roleIds, payload.primaryRoleId)
+    if (payload.primaryRoleId is None) != (payload.roleIds is None):
+        raise HTTPException(422, detail="incomplete_role_assignment")
+    if payload.roleIds is not None:
+        await role_service.validate_roles(main_id, payload.roleIds, payload.primaryRoleId)
     mobile = payload.mobile.strip()
     email = payload.email.strip()
     if not mobile:
@@ -792,15 +795,16 @@ async def update_user(user_id: str, payload: UserUpdatePayload, current_user: di
         else:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="登录名已存在") from exc
     await _upsert_user_relations(main_id, user_id, payload.primaryDepartmentId, department_ids)
-    await role_service.repository.replace_user_roles(main_id, user_id, payload.roleIds, payload.primaryRoleId, actor=str(current_user.get("username", "")))
-    await role_service.repository.audit(
-        main_id,
-        str(current_user.get("username", "")),
-        "assign",
-        "employee_position_roles",
-        user_id,
-        {"primaryRoleId": payload.primaryRoleId, "roleIds": payload.roleIds},
-    )
+    if payload.roleIds is not None:
+        await role_service.repository.replace_user_roles(main_id, user_id, payload.roleIds, payload.primaryRoleId, actor=str(current_user.get("username", "")))
+        await role_service.repository.audit(
+            main_id,
+            str(current_user.get("username", "")),
+            "assign",
+            "employee_position_roles",
+            user_id,
+            {"primaryRoleId": payload.primaryRoleId, "roleIds": payload.roleIds},
+        )
     await _write_audit(
         main_id,
         str(current_user.get("username", "")),

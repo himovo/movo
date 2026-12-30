@@ -26,3 +26,18 @@ def test_directory_edits_preserve_password_only_for_same_identity(monkeypatch, b
     for key in ('login_name', 'password_hash', 'password_salt'):
         assert key not in update['$set']
         assert (key in update.get('$unset', {})) == (binding == 'reassigned')
+
+
+def test_profile_only_keeps_assignments(monkeypatch):
+    users = SimpleNamespace(find_one=AsyncMock(return_value={'source': 'wecom','source_user_id':'same'}), update_one=AsyncMock())
+    monkeypatch.setattr(directory, 'get_db', lambda: {directory.USER_COLLECTION: users})
+    for fn in ('_validate_departments', '_upsert_user_relations', '_write_audit'):
+        monkeypatch.setattr(directory, fn, AsyncMock())
+    service = SimpleNamespace(validate_roles=AsyncMock(), repository=AsyncMock())
+    monkeypatch.setattr(directory, 'PositionRoleService', lambda: service)
+    payload = directory.UserUpdatePayload(name='Employee', mobile='123456789', email='test@example.org',
+        source='wecom', sourceUserId='same', primaryDepartmentId='dep')
+    asyncio.run(directory.update_user(str(ObjectId()), payload, {'main_id':'one'}))
+    users.update_one.assert_awaited_once()
+    service.repository.replace_user_roles.assert_not_awaited()
+    service.repository.audit.assert_not_awaited()

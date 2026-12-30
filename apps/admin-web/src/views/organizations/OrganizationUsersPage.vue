@@ -217,13 +217,13 @@
           <n-form-item :label="t('legacy.status')"><n-select v-model:value="userForm.status" :options="statusOptions" /></n-form-item>
         </n-grid-item>
         <n-grid-item>
-          <n-form-item :label="t('legacy.primary_position_role')" required>
-            <n-select v-model:value="userForm.primaryRoleId" :options="roleOptions" @update:value="syncPrimaryRole" />
+          <n-form-item :label="t('legacy.primary_position_role')" :required="editRoles">
+            <n-select :disabled="!editRoles" v-model:value="userForm.primaryRoleId" :options="roleOptions" @update:value="syncPrimaryRole" />
           </n-form-item>
         </n-grid-item>
         <n-grid-item :span="2">
           <n-form-item :label="t('legacy.additional_position_roles')">
-            <n-select v-model:value="userForm.roleIds" multiple max-tag-count="responsive" :options="roleOptions" :placeholder="t('legacy.multiple_selections_allowed')" />
+            <n-select :disabled="!editRoles" v-model:value="userForm.roleIds" multiple max-tag-count="responsive" :options="roleOptions" :placeholder="t('legacy.multiple_selections_allowed')" />
           </n-form-item>
         </n-grid-item>
         <n-grid-item :span="2">
@@ -509,6 +509,7 @@ const positionRoles = ref<PositionRole[]>([]);
 const inviteHistoryRefreshKey = ref(0);
 const inviteHistoryVisible = ref(false);
 const inviteRoleNames = computed(() => Object.fromEntries(positionRoles.value.map(role => [role.id, role.name])));
+const editRoles = computed(() => userEditorMode.value === 'create' || can('organizations/position-roles', 'grant'));
 const roleOptions = computed<SelectOption[]>(() => positionRoles.value.filter(role => role.status === 'active').map(role => ({ label: role.name, value: role.id })));
 const capabilityNames: Record<string, string> = {
   content_generation: 'legacy.content_generation',
@@ -1276,11 +1277,11 @@ async function saveUser() {
     message.warning(t('legacy.please_select_primary_department'));
     return;
   }
-  if (!userForm.value.primaryRoleId) {
+  if (editRoles.value && !userForm.value.primaryRoleId) {
     message.warning(t('legacy.select_a_primary_position_role'));
     return;
   }
-  syncPrimaryRole(userForm.value.primaryRoleId);
+  if (editRoles.value) syncPrimaryRole(userForm.value.primaryRoleId);
   if (!userForm.value.mobile.trim()) {
     message.warning(t('additional.enter_a_phone_number'));
     return;
@@ -1357,8 +1358,7 @@ async function saveUser() {
         primaryDepartmentId: userForm.value.primaryDepartmentId,
         departmentIds: userForm.value.departmentIds.length ? userForm.value.departmentIds : [userForm.value.primaryDepartmentId],
         resetPassword: userForm.value.credentialPassword,
-        primaryRoleId: userForm.value.primaryRoleId,
-        roleIds: userForm.value.roleIds,
+        ...(editRoles.value ? { primaryRoleId: userForm.value.primaryRoleId, roleIds: userForm.value.roleIds } : {}),
       });
     }
     if (savedUserId && activeUserFields.value.length) {
