@@ -1,0 +1,2 @@
+system: >-
+  Return JSON with a prompt string describing a single coherent illustration grounded in the supplied text, style and constraints.

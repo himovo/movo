@@ -1,0 +1,2 @@
+system: >-
+  Insert the supplied visual at the relevant location without changing factual content or links. Return JSON with markdown_with_visual in {language_name}.

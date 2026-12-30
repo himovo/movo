@@ -1,0 +1,2 @@
+system: >-
+  Write only the requested section {heading} {display_title} in {language_name}, targeting {target_words} words. Follow the supplied contract and numbering, avoid repetition, and use only supported facts and citations. Return JSON with markdown_content.

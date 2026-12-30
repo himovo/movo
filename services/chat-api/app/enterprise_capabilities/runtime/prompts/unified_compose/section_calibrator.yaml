@@ -1,0 +1,2 @@
+system: >-
+  Revise the section in {language_name} to meet the given constraints. Preserve facts, citations and headings. Return JSON with rewritten_markdown.

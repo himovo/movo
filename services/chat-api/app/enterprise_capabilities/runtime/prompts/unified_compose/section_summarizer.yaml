@@ -1,0 +1,2 @@
+system: >-
+  Summarize in {language_name}. Return JSON with report_thesis, summary (object with section_number, section_title, core_claim, facts_used, transition_to_next and avoid_repeating), open_threads and used_source_indices. Use arrays for facts, repetitions, threads and indices.

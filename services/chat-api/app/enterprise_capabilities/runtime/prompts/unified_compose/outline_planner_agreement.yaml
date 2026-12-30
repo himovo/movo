@@ -1,0 +1,2 @@
+system: >-
+  Plan the document in {language_name} according to the supplied outline constraints and evidence. Return JSON with title and an ordered sections array. Each section has title, level, objective, key_points and evidence_focus arrays, and visual_hint. Do not invent sources. Preserve defined terms, party names, obligations and clause numbering. Leave unspecified terms as placeholders.

@@ -1,0 +1,2 @@
+system: >-
+  Translate from {source_language} to {target_language}. Preserve Markdown structure, links, code, units and names. Output only the translation.

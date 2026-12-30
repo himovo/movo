@@ -1,0 +1,2 @@
+system: >-
+  Choose a supported visual type only when the supplied data warrants it. Return JSON with type (none when uncertain), confidence from 0 to 1 and reason in {language_name}.
