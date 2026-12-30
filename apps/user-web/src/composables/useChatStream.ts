@@ -87,7 +87,7 @@ export function startChatStream(
 
   handle.done = (async () => {
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Approval-Response': 'accepted' }
       if (opts.authToken) headers.Authorization = `Bearer ${opts.authToken}`
       if (opts.userMessageId) headers['X-User-Message-Id'] = opts.userMessageId
       const resp = await fetch('/askai-api/api/chat/completions', {
@@ -97,7 +97,7 @@ export function startChatStream(
         signal: ctrl.signal,
       })
       notifyAuthExpiredFromResponse(resp, Boolean(opts.authToken))
-      if (!resp.ok) {
+      if (!resp.ok || resp.status === 202) {
         let errorMessage = `Request failed: ${resp.status}`
         let errorCode: string | null = null
         try {
@@ -105,6 +105,7 @@ export function startChatStream(
           if (contentType.includes('application/json')) {
             const payload = await resp.json()
             const detail = payload?.detail
+            if (typeof detail?.code === 'string' && detail.code.trim()) errorCode = detail.code
             if (typeof detail?.conversationId === 'string' && detail?.code === 'automation_pending') {
               handle.sessionId = detail.conversationId
               opts.onSessionId?.(detail.conversationId)
@@ -113,7 +114,6 @@ export function startChatStream(
               errorMessage = detail.trim()
             } else if (detail?.message) {
               errorMessage = String(detail.message)
-              if (typeof detail.code === 'string' && detail.code.trim()) errorCode = detail.code
             } else if (payload?.message) {
               errorMessage = String(payload.message)
               if (typeof payload?.code === 'string' && payload.code.trim()) errorCode = payload.code
@@ -127,7 +127,7 @@ export function startChatStream(
         }
         const {apiErrorPresentation}=await import('../api/errorPresentation')
         const presented=apiErrorPresentation({response:{data:{detail:{code:errorCode}}}})
-        throw new ChatStreamHttpError(resp.status, errorCode, presented?.message || errorMessage, presented?.disposition)
+        throw new ChatStreamHttpError(resp.status, errorCode, presented?.message || errorMessage, presented?.disposition ?? (resp.status === 202 && errorCode === 'automation_pending' ? 'deferred' : undefined))
       }
       const sid = resp.headers.get('X-Session-Id')
       if (sid) {

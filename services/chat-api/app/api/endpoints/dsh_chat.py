@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from app.dsh_runtime.profile.skills.selection import SelectedSkillError
 from app.dsh_runtime.desktop_rotation import DesktopSuccessor, rotate_desktop
+from app.api.approval_response import chat_approval_response
 from app.api.chat_turn_input import ChatRequest, Message
 
 import os
@@ -214,12 +215,16 @@ async def chat_completions(
     request: ChatRequest,
     authorization: str | None = Header(default=None),
     x_user_message_id: str | None = Header(default=None),
+    x_approval_response: str | None = Header(default=None),
 ):
-    return await _start_chat_completions(
-        request,
-        authorization,
-        user_message_id=_accepted_user_message_id(x_user_message_id),
-    )
+    try:
+        return await _start_chat_completions(
+            request,
+            authorization,
+            user_message_id=_accepted_user_message_id(x_user_message_id),
+        )
+    except HTTPException as exc:
+        return chat_approval_response(exc, x_approval_response)
 
 
 async def _start_chat_completions(
