@@ -64,7 +64,7 @@ export const messages = {
   'chat.question.answered': { zh: '已回答提问', en: 'Questions answered' },
   'code.permission.heading': { zh: '应如何批准 MOVO 操作？', en: 'How should MOVO approve actions?' },
   'code.permission.ask': { zh: '请求批准', en: 'Ask for approval' },
-  'code.permission.askHint': { zh: '编辑项目外文件等越界操作需要你批准', en: 'Ask before actions outside the project file sandbox' },
+  'code.permission.askHint': { zh: "\u9879\u76ee\u3001\u83b7\u6388\u6743\u7684\u76ee\u5f55\u548c\u7cfb\u7edf\u4e34\u65f6\u76ee\u5f55\u53ef\u76f4\u63a5\u5199\u5165\uff0c\u8d85\u51fa\u8303\u56f4\u65f6\u9700\u7533\u8bf7\u6279\u51c6\u3002", en: 'The project, granted folders and system temporary directories are writable. Other locations require approval.' },
   'code.permission.auto': { zh: '帮我批准', en: 'Auto review' },
   'code.permission.autoHint': { zh: '独立审查器逐项审查文件沙箱越界操作；不确定时拒绝', en: 'An independent reviewer checks each file sandbox exception and denies uncertainty' },
   'code.permission.full': { zh: '完全访问权限', en: 'Full access' },
