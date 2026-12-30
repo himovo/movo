@@ -52,6 +52,7 @@ import type { SessionShareCreated, SessionShareError, SessionShareMember } from 
 import { createSessionShare, leaveSession, listSessionParticipants, removeParticipant, revokeSessionShare } from '../../api/sessionSharing'
 import { t } from '../../composables/i18n'
 import { formatAppShortDateTime } from '../../composables/appTimezone'
+import { disableSideFork } from '../../composables/useChatRuntimeStore'
 import { copyTextToClipboard } from '../../utils/copyTextToClipboard'
 
 const props = defineProps<{ show: boolean; mode: 'owner' | 'participant'; sessionId: string | null; membersRevision?: number }>()
@@ -156,11 +157,14 @@ async function createLink() {
   if (!props.sessionId) return
   creating.value = true
   try {
-    const result = await createSessionShare(props.sessionId, expiresInDays.value)
+    const sessionId = props.sessionId
+    const result = await createSessionShare(sessionId, expiresInDays.value)
     if (result.ok === false) {
       message.error(shareErrorMessage(result.error))
       return
     }
+    disableSideFork(sessionId)
+    if (props.sessionId !== sessionId) return
     share.value = result.data
     shareSessionId.value = props.sessionId
   } finally {

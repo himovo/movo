@@ -117,6 +117,7 @@ class SessionSummary(BaseModel):
 
 
 class SessionDetail(SessionSummary):
+    side_fork_allowed: bool = False
     messages: List[MessageIn] = Field(default_factory=list)
     # Pinned by todo 9: the detail response captures the access fields that
     # _serialize_session emits — pydantic's extra='ignore' would otherwise
@@ -1152,6 +1153,10 @@ async def get_session(
         session_doc,
         access="owner" if role == "owner" else "shared",
         participant_count=participant_count,
+    )
+    data["side_fork_allowed"] = (
+        role == "owner" and not participant_count and not session_doc.get("side_origin")
+        and session_doc.get("share_token_hash") is None and session_doc.get("share_revoked_at") is None
     )
     # scheduled_unread is the OWNER's unread signal (todo 19 owns a
     # participant cursor): the user_id filter scopes the clear to the

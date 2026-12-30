@@ -20,7 +20,7 @@ import AddOutline from '@vicons/ionicons5/es/AddOutline'
 
 const props = defineProps<{
   sessionId: string; messages: readonly ChatMessage[]; locale: 'zh' | 'en'; running: boolean
-  workspace?: string; local: boolean; shared?: boolean; authToken?: string; userId?: string; mainId?: string
+  workspace?: string; local: boolean; shared?: boolean; sideForkAllowed?: boolean; authToken?: string; userId?: string; mainId?: string
 }>()
 const open = ref(false)
 const t = computed(() => sessionInspector[props.locale])
@@ -63,20 +63,21 @@ function choose(child: SideConversation, index: number) {
   if (!pinned.value) open.value = false
 }
 const launcher = inject(workspaceLauncher)
-watch(allowed, (enabled, _, cleanup) => {
+const canFork = computed(() => Boolean(allowed.value && props.sideForkAllowed))
+watch(canFork, (enabled, _, cleanup) => {
   if (!enabled || !launcher) return
   const entry = { sessionId: props.sessionId, busy, create: () => load(true, true) }
   launcher.fork.value = entry
   cleanup(() => { if (launcher.fork.value === entry) launcher.fork.value = undefined })
 }, { immediate: true })
 async function load(create = false, fromLauncher = false) {
-  if (!allowed.value || busy.value) return
+  if (!allowed.value || (create && !canFork.value) || busy.value) return
   busy.value = true
   error.value = false
   try {
     if (fromLauncher && !open.value) {
       children.value = await sideConversations(props.sessionId, props.authToken!, false)
-      if (disposed || !allowed.value) return
+      if (disposed || !canFork.value) return
     }
     const rows = await sideConversations(props.sessionId, props.authToken!, create)
     if (disposed) return
@@ -150,7 +151,7 @@ watch(open, (visible, _, cleanup) => {
           <button v-for="(child, i) in children" :key="child.id" class="child" @click="choose(child, children.length - i)">
             <small>{{ children.length - i }}</small><b :title="child.title">{{ child.title || t.side }}</b>
           </button>
-          <button class="fork" :disabled="busy" @click="load(true)"><AddOutline />{{ t.fork }}</button>
+          <button v-if="canFork" class="fork" :disabled="busy" @click="load(true)"><AddOutline />{{ t.fork }}</button>
         </section>
         <p v-else-if="!groups.length && !changes.length">{{ t.history }}</p>
       </div>

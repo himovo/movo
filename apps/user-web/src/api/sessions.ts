@@ -83,6 +83,7 @@ export type SessionSummary = {
   access?: 'owner' | 'shared'
   owner_user_id?: string
   participant_count?: number
+  side_fork_allowed?: boolean
   /** T19: the viewer's unread state on shared-scope rows only; owner rows keep
    *  scheduled_unread and never carry this field. */
   shared_unread?: boolean

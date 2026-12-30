@@ -92,6 +92,7 @@ const props = defineProps<{
    *  When true, user rows render author avatar + display name through the
    *  focused UserMessageAuthor child (architecture boundary above). */
   shared?: boolean
+  sideForkAllowed?: boolean
   codeWorkspace?: DshWorkspace | null
   codeWorkspaces?: readonly DshWorkspace[]
   codeWorkspacesLoading?: boolean
@@ -681,7 +682,7 @@ useChatWindowLifecycle({
     <SessionInspector v-if="props.active && !props.sideBranch && !isNewSessionView && props.sessionId" :key="props.sessionId" @open-side="emit('open-side-tab', $event)" :session-id="props.sessionId"
       :messages="messages" :locale="locale === 'en' ? 'en' : 'zh'" :running="!!(isLoading || props.foreignRun)"
       :workspace="props.codeWorkspace?.title" :local="!!(props.codeWorkspace || props.codeSession || props.nativeSession || props.codeHistoryLocation || props.codeHistoryProject)"
-      :shared="props.shared" :auth-token="props.authToken" :user-id="props.userId" :main-id="props.mainId" />
+      :shared="props.shared" :side-fork-allowed="props.sideForkAllowed" :auth-token="props.authToken" :user-id="props.userId" :main-id="props.mainId" />
     </ChatFileDropZone>
     <ProjectWorkspacePanel
       v-if="capabilities.codeInspector && (props.codeSession || props.codeHistoryProject) && hasDesktopCodeTabs"

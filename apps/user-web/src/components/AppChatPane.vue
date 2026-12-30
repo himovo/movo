@@ -67,6 +67,7 @@ const historyReadOnly = computed(() => {
     :model-instance-id="pane.modelInstanceId || undefined"
     :active="active"
     :shared="pane.shared"
+    :side-fork-allowed="pane.sideForkAllowed"
     :user-id="userId"
     :main-id="mainId"
     :auth-token="authToken"

@@ -813,3 +813,18 @@ def test_live_cursor_tracks_durable_active_stream_high_water(api_db, monkeypatch
     terminal_fields = parse_live_cursor(terminal.data["live_cursor"], session_id=session_id)
     assert terminal_fields["active_message_id"] is None
     assert terminal_fields["active_stream_seq"] is None
+
+
+def test_side_fork_unavailable_after_link_even_without_participants(api_db, monkeypatch):
+    owner = api_db.run(_seed_user(api_db.db, tenant_id=TENANT, name="Owner"))
+    sid = api_db.run(_seed_session(api_db.db, tenant_id=TENANT, owner_id=owner, title="Private"))
+
+    def allowed():
+        return _get(api_db, monkeypatch, session_id=sid, user_id=owner).data["side_fork_allowed"]
+
+    assert allowed()
+    for token, revoked in [("link", None), (None, True)]:
+        api_db.run(api_db.db.chat_sessions.update_one(
+            {"_id": ObjectId(sid)}, {"$set": {"share_token_hash": token, "share_revoked_at": revoked}},
+        ))
+        assert not allowed()

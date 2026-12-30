@@ -149,6 +149,7 @@ export type ChatRuntimePane = {
   /** T7: sequence guard for overlapping authoritative snapshot refreshes. */
   liveRefreshSeq: number
   /** T8/T9: authoritative shared-pane flag from detail.access/participant_count. */
+  sideForkAllowed: boolean
   shared: boolean
   /** T8: true while a local POST holds this pane's turn before its headers. */
   localPostPending: boolean
@@ -281,6 +282,7 @@ function createPane(input: { key?: string; sessionId: string | null; messages?: 
     liveGeneration: 0,
     liveAuth: null,
     liveRefreshSeq: 0,
+    sideForkAllowed: false,
     shared: false,
     localPostPending: false,
     localPostMessageId: null,
@@ -309,6 +311,11 @@ function findPaneByKey(key: string) {
 
 function findPaneBySessionId(sessionId: string) {
   return state.panes.find((pane) => pane.sessionId === sessionId) || null
+}
+
+export function disableSideFork(sessionId: string) {
+  const pane = findPaneBySessionId(sessionId)
+  if (pane) pane.sideForkAllowed = false
 }
 
 function activePane() {
@@ -435,6 +442,7 @@ async function refreshPaneLiveState(pane: ChatRuntimePane, generation: number, s
   if (detail.runtime_preset_id) pane.runtimePresetId = detail.runtime_preset_id
   if (detail.model_instance_id !== undefined && detail.model_instance_id !== null) pane.modelInstanceId = detail.model_instance_id
   if (detail.code_project !== undefined) pane.codeProject = detail.code_project
+  pane.sideForkAllowed = detail.side_fork_allowed === true
   pane.shared = detail.access === 'shared' || (detail.participant_count ?? 0) > 0
   pane.messages = mergeAuthoritativeMessages(pane.messages, detail.messages || []).messages
   for (const message of pane.messages) {
@@ -1113,6 +1121,7 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
     pane.modelInstanceId = detail.model_instance_id || ''
     pane.codeProject = detail.code_project || null
     updateForeignRun(pane, detail.active_run, userId)
+    pane.sideForkAllowed = detail.side_fork_allowed === true
     pane.shared = detail.access === 'shared' || (detail.participant_count ?? 0) > 0
     pane.liveAuth = { userId, mainId, authToken }
     state.panes = [...state.panes, pane]
@@ -1186,6 +1195,7 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
       if (pane.liveAuth && (pane.liveAuth.userId !== userId ||
           (pane.liveAuth.mainId || '') !== (mainId || '') || pane.liveAuth.authToken !== authToken)) return
       pane.headerDetail = sessionHeaderDetail(detail)
+      pane.sideForkAllowed = detail.side_fork_allowed === true
       pane.shared = detail.access === 'shared' || (detail.participant_count ?? 0) > 0
       const refreshed = normalizeMessages(detail.messages)
       if (pane.codeProject) preserveTaskChanges(pane.messages, refreshed)
