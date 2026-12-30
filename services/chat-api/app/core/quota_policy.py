@@ -241,6 +241,11 @@ async def assert_quota_available(main_id: str, user: dict[str, Any]) -> dict[str
         raise QuotaExceededError("当前空间额度策略未启用，请联系管理员。")
     if int(summary.get("remainingPoints") or 0) <= 0:
         if summary.get("spaceType") == "enterprise":
+            if int(summary.get("orgRemainingPoints") or 0) > 0:
+                department = summary.get("departmentQuota") or {}
+                if int(department.get("remainingTokens", 1)) <= 0:
+                    raise QuotaExceededError("\u90e8\u95e8\u989d\u5ea6\u5df2\u7528\u5c3d\uff0c\u8bf7\u8054\u7cfb\u7ba1\u7406\u5458\u8c03\u6574\u989d\u5ea6\u3002")
+                raise QuotaExceededError("\u4e2a\u4eba\u5206\u914d\u989d\u5ea6\u5df2\u7528\u5c3d\uff0c\u8bf7\u8054\u7cfb\u7ba1\u7406\u5458\u8c03\u6574\u989d\u5ea6\u3002")
             raise QuotaExceededError("当前企业分派额度已用尽，请联系企业管理员调整额度。")
         raise QuotaExceededError("个人赠送额度已用尽，请升级或切换到有可用额度的空间。")
     return summary

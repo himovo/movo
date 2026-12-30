@@ -56,7 +56,7 @@ const terminalDetail = computed(() => {
   if (!message) return ''
   if (props.quotaNotice && failedEvent?.payload?.code === 'MODEL_GATEWAY_UNAUTHORIZED'
     && /token has expired/i.test(message)) {
-    return t(props.quotaNotice === 'enterprise' ? 'chat.quota.enterprise_interrupted' : 'chat.quota.personal_interrupted')
+    return t(props.quotaNotice !== 'personal' ? 'chat.quota.enterprise_interrupted' : 'chat.quota.personal_interrupted')
   }
   const key = failureMessageKey(message)
   return key ? t(key) : message

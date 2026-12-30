@@ -266,6 +266,8 @@ export const messages = {
   'execution.v3.model_switch_failed': { zh: '切换模型时无法准备历史上下文。请切回原模型，或请管理员检查目标模型的上下文容量和输出上限。', en: 'Could not prepare history for this model. Switch back or ask an administrator to check its context and output limits.' },
   'execution.v3.provider_quota': { zh: '模型供应商额度已用尽，请更换模型或联系管理员。', en: 'Provider quota exhausted. Switch models or contact your administrator.' },
   'execution.v3.failed': { zh: '任务未正常完成', en: 'The task did not complete' },
+  'chat.quota.department_title': { zh: "\u90e8\u95e8\u989d\u5ea6\u5df2\u7528\u5c3d", en: 'Department allocation exhausted' },
+  'chat.quota.member_title': { zh: "\u4e2a\u4eba\u5206\u914d\u989d\u5ea6\u5df2\u7528\u5c3d", en: 'Your assigned allocation is exhausted' },
   'chat.quota.enterprise_title': { zh: '\u4f01\u4e1a\u989d\u5ea6\u5df2\u7528\u5c3d', en: 'Enterprise allocation exhausted' },
   'chat.quota.enterprise_action': { zh: '\u8bf7\u8054\u7cfb\u4f01\u4e1a\u7ba1\u7406\u5458\u8c03\u6574\u989d\u5ea6\u540e\u53d1\u9001\u3002', en: 'Contact your enterprise administrator to adjust the allocation before sending.' },
   'chat.quota.enterprise_running': { zh: '\u4f01\u4e1a\u989d\u5ea6\u5df2\u7528\u5c3d\uff0c\u5f53\u524d\u4efb\u52a1\u53ef\u80fd\u65e0\u6cd5\u7ee7\u7eed\u3002\u8bf7\u8054\u7cfb\u4f01\u4e1a\u7ba1\u7406\u5458\u3002', en: 'The enterprise allocation is exhausted. This task may stop. Contact your enterprise administrator.' },

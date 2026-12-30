@@ -1,3 +1,4 @@
+import { exhaustedScope, type QuotaNotice } from './quotaScope'
 import { skillSelectionError } from '../locales/skillSelectionErrors'
 import { preserveTaskChanges } from './code/taskChangeHistory'
 import { desktopTurnBinding } from './code/desktopTurnBinding'
@@ -160,7 +161,7 @@ export type ChatRuntimePane = {
   /** T8: transient top-of-conversation notice for a manual-only 409; the ONLY
    *  writer is notifySessionBusy. Never appended to `messages`. */
   busyNotice: string | null
-  quotaNotice: 'enterprise' | 'personal' | null
+  quotaNotice: QuotaNotice
   /** T8: monotonic token so a re-trigger resets the auto-dismiss timer. */
   busyNoticeToken: number
   /** T8: pre-header session execution buffer (200 rows / 256 KiB caps). */
@@ -747,8 +748,7 @@ async function sendMessage(key: string, input: SendInput, callbacks: RuntimeCall
         setPaneRunning(pane, false)
         return
       }
-      const isEnterprise = quota.data?.spaceType === 'enterprise'
-      pane.quotaNotice = isEnterprise ? 'enterprise' : 'personal'
+      pane.quotaNotice = exhaustedScope(quota.data)
       setPaneRunning(pane, false)
       return
     }

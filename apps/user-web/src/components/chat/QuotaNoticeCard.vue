@@ -4,10 +4,12 @@ import { t } from '../../composables/i18n'
 import type { QuotaNotice } from '../../composables/useQuotaNotice'
 
 const props = defineProps<{ kind: Exclude<QuotaNotice, null>; interrupted?: boolean; running?: boolean }>()
-const title = computed(() => t(props.kind === 'enterprise' ? 'chat.quota.enterprise_title' : 'chat.quota.personal_title'))
-const detail = computed(() => t(props.kind === 'enterprise'
-  ? (props.interrupted ? 'chat.quota.enterprise_interrupted' : props.running ? 'chat.quota.enterprise_running' : 'chat.quota.enterprise_action')
-  : (props.interrupted ? 'chat.quota.personal_interrupted' : props.running ? 'chat.quota.personal_running' : 'chat.quota.personal_action')))
+const title = computed(() => t(`chat.quota.${props.kind}_title`))
+const detail = computed(() => {
+  const group = props.kind === 'personal' ? 'personal' : 'enterprise'
+  if (props.running && props.kind !== 'enterprise' && props.kind !== 'personal') return t('chat.quota.enterprise_action')
+  return t(`chat.quota.${group}_${props.interrupted ? 'interrupted' : props.running ? 'running' : 'action'}`)
+})
 </script>
 
 <template>

@@ -3,7 +3,8 @@ import { fetchOrgBilling } from '../api/auth'
 import type { ChatMessage } from '../components/chat/chatMessage'
 import { isExecutionEventV3 } from '../features/execution-v3/domain/protocol'
 
-export type QuotaNotice = 'enterprise' | 'personal' | null
+import { exhaustedScope, type QuotaNotice } from './quotaScope'
+export type { QuotaNotice }
 
 export function useQuotaNotice(
   messages: Ref<ChatMessage[]>,
@@ -32,7 +33,7 @@ export function useQuotaNotice(
     const result = await fetchOrgBilling(token)
     if (current !== requestId || !result.ok) return
     if (Number(result.data?.remainingPoints || 0) <= 0) {
-      verifiedNotice.value = result.data?.spaceType === 'enterprise' ? 'enterprise' : 'personal'
+      verifiedNotice.value = exhaustedScope(result.data)
     }
   }, { immediate: true })
 
@@ -44,7 +45,7 @@ export function useQuotaNotice(
       const result = await fetchOrgBilling(token)
       if (cancelled || !result.ok) return
       verifiedNotice.value = Number(result.data?.remainingPoints || 0) <= 0
-        ? (result.data?.spaceType === 'enterprise' ? 'enterprise' : 'personal')
+        ? (exhaustedScope(result.data))
         : null
     }
     const timer = window.setInterval(() => { void check() }, 60_000)
