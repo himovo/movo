@@ -62,8 +62,8 @@ class FakeProfileStore:
 
 def _write_tool() -> ToolProfileDefinition:
     return ToolProfileDefinition(
-        name="askai_mcp_write", version="v-write", source_type="mcp",
-        external_tool_id="id-write", mcp_tool_name="native", description="write",
+        name="reviewed_write", version="v-write", source_type="internal",
+        external_tool_id="test.write@v1", capability_ref="test.write@v1", description="write",
         input_schema={"type": "object"}, output_schema={}, risk_level="write",
         approval_required=True, required_scopes=("tools:write",),
         timeout_ms=1000,
@@ -124,10 +124,25 @@ def _approval_row(harness, action_id: str):
     return harness.db.enterprise_tool_approvals.find_one({"action_id": action_id})
 
 
+async def _wait_for_pending(harness, pending):
+    async def wait():
+        while await _approval_row(harness, "action-1") is None:
+            if pending.done():
+                pytest.fail(f"Approval ended before persistence: {pending.result()}")
+            await asyncio.sleep(0.01)
+
+    await asyncio.wait_for(wait(), timeout=5)
+
+
+def test_mcp_uses_automation_instead_of_per_call_approvals():
+    tool = _write_tool().model_copy(update={"source_type": "mcp", "capability_ref": ""})
+    assert not EnterpriseToolService._approval_required(tool, {})
+
+
 def _ask(action_id: str) -> ApprovalAskRequest:
     return ApprovalAskRequest(
         profileVersion=PROFILE_VERSION, sessionId=KERNEL_SESSION,
-        toolName="askai_mcp_write", actionId=action_id, reason="write",
+        toolName="reviewed_write", actionId=action_id, reason="write",
         timeoutSeconds=2,
     )
 
@@ -135,7 +150,7 @@ def _ask(action_id: str) -> ApprovalAskRequest:
 def _execute_request() -> ToolExecuteRequest:
     return ToolExecuteRequest(
         profileVersion=PROFILE_VERSION, sessionId=KERNEL_SESSION,
-        toolName="askai_mcp_write", actionId="action-exec",
+        toolName="reviewed_write", actionId="action-exec",
         idempotencyKey="idem-exec", arguments={"id": 1},
     )
 
@@ -181,8 +196,7 @@ def test_approval_is_stamped_with_the_tool_token_subject(
     async def scenario():
         await _seed_binding(harness)
         pending = asyncio.create_task(service.request_approval(_ask("action-1"), _claims()))
-        while await _approval_row(harness, "action-1") is None:
-            await asyncio.sleep(0)
+        await _wait_for_pending(harness, pending)
         await service.decide(
             "action-1", decision="approved", actor_id=INITIATOR,
             tenant_id=TENANT, subject_user_id=INITIATOR,
@@ -213,8 +227,7 @@ def test_approval_stamp_prefers_the_claimed_turn_initiator_metadata(
     async def scenario():
         await _seed_binding(harness, turn_metadata={"initiator_user_id": TURN_METADATA_INITIATOR})
         pending = asyncio.create_task(service.request_approval(_ask("action-1"), _claims()))
-        while await _approval_row(harness, "action-1") is None:
-            await asyncio.sleep(0)
+        await _wait_for_pending(harness, pending)
         await service.decide(
             "action-1", decision="approved", actor_id=TURN_METADATA_INITIATOR,
             tenant_id=TENANT, subject_user_id=TURN_METADATA_INITIATOR,
@@ -237,8 +250,7 @@ def test_initiator_sees_and_decides_their_own_pending_approval(
     async def scenario():
         await _seed_binding(harness)
         pending = asyncio.create_task(service.request_approval(_ask("action-1"), _claims()))
-        while await _approval_row(harness, "action-1") is None:
-            await asyncio.sleep(0)
+        await _wait_for_pending(harness, pending)
         listed = await dsh_tool_gateway.pending_approvals(
             conversation_id=CONVERSATION, authorization=f"Bearer {INITIATOR}"
         )
@@ -268,8 +280,7 @@ def test_other_participants_pending_lists_exclude_the_initiators_approval(
     async def scenario():
         await _seed_binding(harness)
         pending = asyncio.create_task(service.request_approval(_ask("action-1"), _claims()))
-        while await _approval_row(harness, "action-1") is None:
-            await asyncio.sleep(0)
+        await _wait_for_pending(harness, pending)
         participant_view = await dsh_tool_gateway.pending_approvals(
             conversation_id=CONVERSATION, authorization=f"Bearer {OTHER_PARTICIPANT}"
         )
@@ -297,8 +308,7 @@ def test_second_participants_decide_attempt_returns_403(
     async def scenario():
         await _seed_binding(harness)
         pending = asyncio.create_task(service.request_approval(_ask("action-1"), _claims()))
-        while await _approval_row(harness, "action-1") is None:
-            await asyncio.sleep(0)
+        await _wait_for_pending(harness, pending)
         try:
             await dsh_tool_gateway.decide_approval(
                 "action-1",
@@ -332,8 +342,7 @@ def test_owner_cannot_decide_a_participants_approval(
     async def scenario():
         await _seed_binding(harness)
         pending = asyncio.create_task(service.request_approval(_ask("action-1"), _claims()))
-        while await _approval_row(harness, "action-1") is None:
-            await asyncio.sleep(0)
+        await _wait_for_pending(harness, pending)
         try:
             await dsh_tool_gateway.decide_approval(
                 "action-1",
@@ -372,8 +381,7 @@ def test_second_participant_cannot_see_or_decide_the_owners_approval(
         pending = asyncio.create_task(
             service.request_approval(_ask("action-1"), _claims(user_id=OWNER))
         )
-        while await _approval_row(harness, "action-1") is None:
-            await asyncio.sleep(0)
+        await _wait_for_pending(harness, pending)
         participant_view = await dsh_tool_gateway.pending_approvals(
             conversation_id=CONVERSATION, authorization=f"Bearer {OTHER_PARTICIPANT}"
         )
@@ -463,7 +471,7 @@ def test_an_expired_approval_is_not_listable_or_decidable(
         seeded = EnterpriseApproval(
             action_id="action-exp", tenant_id=TENANT, user_id=INITIATOR,
             conversation_id=CONVERSATION, kernel_session_id=KERNEL_SESSION,
-            profile_version=PROFILE_VERSION, tool_name="askai_mcp_write",
+            profile_version=PROFILE_VERSION, tool_name="reviewed_write",
             message_id="message-a",
         )
         await service._repository.ensure_approval(seeded)
@@ -487,13 +495,13 @@ def test_malformed_approval_payloads_are_rejected_at_the_boundary() -> None:
     with pytest.raises(ValidationError):
         ApprovalAskRequest(
             profileVersion=PROFILE_VERSION, sessionId=KERNEL_SESSION,
-            toolName="askai_mcp_write", actionId="action-x",
+            toolName="reviewed_write", actionId="action-x",
             timeoutSeconds=901,  # max is 900
         )
     with pytest.raises(ValidationError):
         ApprovalAskRequest(
             profileVersion=PROFILE_VERSION, sessionId=KERNEL_SESSION,
-            toolName="askai_mcp_write", actionId="action-x",
+            toolName="reviewed_write", actionId="action-x",
             unknownField="x",  # extra="forbid"
         )
     with pytest.raises(ValidationError):
