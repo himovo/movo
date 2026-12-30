@@ -294,7 +294,8 @@ class DshChatService:
                 active_status = str((binding.get("active_turn") or {}).get("status") or "")
             elif active_status in {"completed", "failed", "cancelled"}:
                 terminal_message_id = str((binding.get("active_turn") or {}).get("message_id") or "")
-                if terminal_message_id:
+                # A rejected admission has no assistant row to finalize.
+                if terminal_message_id and not binding["active_turn"].get("admission_aborted"):
                     await self._finalizer.finalize(
                         binding=binding,
                         message_id=terminal_message_id,
@@ -426,7 +427,7 @@ class DshChatService:
                 )
             except SessionReadDeniedError:
                 await self._bindings.finish_turn(
-                    str(binding["binding_id"]), message_id=message_id, status="failed"
+                    str(binding["binding_id"]), message_id=message_id, status="failed", admission_aborted=True
                 )
                 raise
         existing_message_id = str((claimed.get("active_turn") or {}).get("message_id") or "")
@@ -447,6 +448,7 @@ class DshChatService:
                 binding_id=str(binding["binding_id"]),
                 user_message_id=user_message_id or recovered_user_message_id,
             )
+        assistant_written = False
         try:
             from app.product.operations import accepts_runtime_execution_context
             continuation = bool(accepts_runtime_execution_context() and
@@ -472,6 +474,7 @@ class DshChatService:
                 content="",
                 message_id=message_id,
             )
+            assistant_written = True
             await self._conversations.mark_active_run(
                 conversation_id=conversation_id,
                 tenant_id=tenant_id,
@@ -481,7 +484,8 @@ class DshChatService:
             )
         except Exception:
             await self._bindings.finish_turn(
-                str(binding["binding_id"]), message_id=message_id, status="failed"
+                str(binding["binding_id"]), message_id=message_id, status="failed",
+                admission_aborted=not assistant_written,
             )
             raise
         live_stream = LiveTurnStream()

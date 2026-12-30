@@ -710,6 +710,7 @@ class _CompletingRunner:
         text,
         temporal_context,
         turn_context,
+        image_owner_user_id,
         live_stream,
     ):
         await self.release.wait()
@@ -847,6 +848,7 @@ def test_barrier_removal_between_precheck_and_claim_rolls_back_without_orphans(
     binding = _binding_row(harness, lane.session_id)
     assert binding["status"] == "failed"
     assert binding["active_turn"]["status"] == "failed"
+    assert binding["active_turn"]["admission_aborted"] is True
 
     lane.runner.release.set()
     owner_turn = _prepare(lane.chat, harness, lane.session_id, user_id=lane.owner_id)

@@ -334,7 +334,9 @@ class KernelBindingRepository:
             {"$set": {"context_usage": usage}},
         )
 
-    async def finish_turn(self, binding_id: str, *, message_id: str, status: str) -> bool:
+    async def finish_turn(
+        self, binding_id: str, *, message_id: str, status: str, admission_aborted: bool = False,
+    ) -> bool:
         if status not in {"completed", "failed", "cancelled"}:
             raise ValueError(f"unsupported terminal turn status: {status}")
         now = datetime.utcnow()
@@ -353,6 +355,7 @@ class KernelBindingRepository:
                     # predicate {"claim_state": "running"} agrees with this
                     # write and a finished binding is never re-swept.
                     "active_turn.claim_state": "finished",
+                    **({"active_turn.admission_aborted": True} if admission_aborted else {}),
                     "active_turn.finished_at": now,
                     "updated_at": now,
                 }
