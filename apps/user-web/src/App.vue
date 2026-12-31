@@ -502,6 +502,10 @@ const chatPaneActions = {
   openDesktopDiffTab,
   openDesktopPreviewTab, openSideTab,
   codeWorkspaceChange: (taskId?: string) => {
+    if (taskId && desktopCodeReviewChanges.value?.task_id === taskId) {
+      desktopCodeReviewChanges.value = null
+      desktopCodeReviewPath.value = ''
+    }
     if (taskId) for (const tab of desktopToolTabs.value) {
       if (tab.resource?.taskChanges?.task_id === taskId) closeDesktopTool(tab.id)
     }
