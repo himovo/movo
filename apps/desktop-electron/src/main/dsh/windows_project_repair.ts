@@ -2,7 +2,10 @@ import type { DshNativeEvent } from '../../shared/contracts'
 import { readNativeToolResult } from './native_tool_result'
 import { projectRights } from './windows_project_rights'
 
-export type OfferProjectRepair = (resolveRoot: () => Promise<string>, failure?: string) => Promise<void>
+export type OfferProjectRepair = {
+  (resolveRoot: () => Promise<string>, failure?: string): Promise<void>
+  fileDenied?: (resolveRoot: () => Promise<string>) => Promise<void>
+}
 
 // Observe only the live execution stream. A model message or ordinary tool
 // output must never be treated as a sandbox preparation error.

@@ -1,5 +1,10 @@
 {
   "en": {
+    "selectFile": "Select a project file to check after access was denied",
+    "inherit": "Enable inheritance",
+    "fileDetail": "This file has permission inheritance disabled. Enabling it permanently adds applicable parent permissions, potentially granting other accounts access. Explicit permissions remain. Only proceed if intended.",
+    "fileReady": "Inheritance enabled. Retry the operation to check access.",
+    "fileFailed": "Could not restore inheritance. Select a protected file you own in this project or check Windows security settings.",
     "title": "Windows blocked command setup",
     "detail": "Allow your current Windows account to take ownership of this project folder? You already own it, but Windows requires this additional right to set the sandbox integrity label. The permission persists on this folder only. No change to ownership, parent or child permissions. No command will be replayed.",
     "allow": "Grant folder permission",
@@ -8,6 +13,11 @@
     "failed": "Could not verify the permission. Check the project folder security settings before retrying."
   },
   "zh": {
+    "selectFile": "访问被拒绝，选择项目文件检查权限",
+    "inherit": "启用继承",
+    "fileDetail": "此文件已禁用权限继承。启用后会持续继承父目录的适用权限，可能让其他账号获得访问权。原有显式权限将保留。请确认符合预期。",
+    "fileReady": "已启用权限继承，请重试操作以确认访问权限。",
+    "fileFailed": "无法恢复继承。请检查 Windows 安全设置，或选择项目内由你拥有且禁用继承的文件。",
     "title": "Windows 阻止了沙箱初始化",
     "detail": "是否给当前 Windows 账号添加此项目文件夹的“取得所有权”权限？你已是所有者，但沙箱设置完整性标签还需要这项权限。权限会保留，仅限此文件夹，不更改所有者、父目录和子项权限。不会自动重跑命令。",
     "allow": "授予此目录权限",

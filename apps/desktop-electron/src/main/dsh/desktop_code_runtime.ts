@@ -4,6 +4,7 @@ import { recoverDesktopTurn, type RecoveryRequest } from './desktop_turn_recover
 import { followDesktopEvents } from './desktop_event_stream'
 import { cancelTrackedTurn, persistTerminal, settled } from './desktop_turn_control'
 import { requireSelectedSkill } from './selected_skill'
+import { shellAccessDenied } from './windows_file_repair'
 import { sandboxFailure, type OfferProjectRepair } from './windows_project_repair'
 import { PendingDesktopTurns } from './pending_desktop_turns'
 import { handoff, SessionPreparations } from './session_handoff'
@@ -763,6 +764,8 @@ export class DesktopCodeRuntime {
   ): () => void {
     const epoch = this.identityEpoch
     let failure = ''
+    let fileCheckOffered = false
+    const boundSession = this.sessions.get(sessionId)
     const controller = new AbortController()
     const projector = new NativeTurnProjection(sessionId)
     void followDesktopEvents(this.api, runtimeId, sessionId, after,
@@ -771,6 +774,14 @@ export class DesktopCodeRuntime {
         if (active?.turn === projection) active.cursor = Math.max(active.cursor, native.cursor)
         if (native.nativeType === 'tool/result' && active?.turn === projection) this.taskChanges?.recordResult(sessionId, native.data)
         if (this.offerRepair) failure = sandboxFailure(native) || failure
+        if (!failure && !fileCheckOffered && boundSession && this.offerRepair?.fileDenied && active?.turn === projection && shellAccessDenied(native)) {
+          fileCheckOffered = true
+          void this.offerRepair.fileDenied(async () => {
+            this.assertCurrentIdentity(epoch)
+            if (this.sessions.get(sessionId) !== boundSession) throw new Error('Session changed')
+            return this.workspaceRoot(sessionId)
+          }).catch(() => console.warn('[desktop-code] file access check unavailable'))
+        }
         for (const event of projector.accept(native)) {
           projection.accept(event)
           if (['run.completed', 'run.failed', 'run.cancelled'].includes(event.type)) {
