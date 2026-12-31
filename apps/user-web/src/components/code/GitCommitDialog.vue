@@ -5,7 +5,7 @@ import CloseOutline from '@vicons/ionicons5/es/CloseOutline'
 
 const props = defineProps<{
   show: boolean
-  fileCount: number
+  paths: string[]
   busy?: boolean
   blocked?: boolean
   pushAvailable?: boolean
@@ -18,14 +18,20 @@ const props = defineProps<{
 const copy = (key: keyof typeof gitCommitMessages) => gitCommitMessages[key][props.locale === 'en' ? 'en' : 'zh']
 const emit = defineEmits<{
   (event: 'close'): void
-  (event: 'commit', message: string, push: boolean, branchName?: string): void
+  (event: 'commit', message: string, push: boolean, branchName: string | undefined, paths: string[]): void
 }>()
+const chosen = ref<string[]>([])
 const message = ref('')
 const branchName = ref('')
 const textarea = ref<HTMLTextAreaElement | null>(null)
 
+watch(() => props.paths, paths => {
+  const available = new Set(paths)
+  chosen.value = chosen.value.filter(path => available.has(path))
+})
 watch(() => props.show, async show => {
   if (!show) return
+  chosen.value = [...props.paths]
   message.value = ''
   branchName.value = props.branchSuggestion || ''
   await nextTick()
@@ -36,8 +42,9 @@ function close() {
   if (!props.busy) emit('close')
 }
 function submit(push: boolean) {
+  if (!chosen.value.length) return
   if (props.detached && !branchName.value.trim()) return
-  if (!props.busy && !props.blocked && (!push || props.pushAvailable)) emit('commit', message.value.trim(), push, branchName.value.trim() || undefined)
+  if (!props.busy && !props.blocked && (!push || props.pushAvailable)) emit('commit', message.value.trim(), push, branchName.value.trim() || undefined, [...chosen.value])
 }
 </script>
 
@@ -48,11 +55,14 @@ function submit(push: boolean) {
         <header>
           <div>
             <strong>{{ copy('title') }}</strong>
-            <span>{{ copy('fileCount').replace('{count}', String(fileCount)) }}</span>
+            <span>{{ copy('fileCount').replace('{count}', String(chosen.length)) }}</span>
           </div>
           <button type="button" class="icon-button" :disabled="busy" :aria-label="copy('close')" @click="close"><CloseOutline /></button>
         </header>
         <div class="commit-body">
+          <div class="commit-files">
+            <label v-for="path in paths" :key="path"><input v-model="chosen" type="checkbox" :value="path" :disabled="busy" /> {{ path }}</label>
+          </div>
           <div v-if="detached" class="branch-field">
             <label for="git-commit-branch">{{ copy('branch') }}</label>
             <input id="git-commit-branch" v-model="branchName" :disabled="busy" maxlength="240" placeholder="feature/example" />
@@ -68,8 +78,8 @@ function submit(push: boolean) {
         <footer>
           <button type="button" class="cancel" :disabled="busy" @click="close">{{ copy('cancel') }}</button>
           <span class="footer-spacer"></span>
-          <button type="button" class="secondary" :disabled="busy || blocked || (detached && !branchName.trim())" @click="submit(false)">{{ busy && busyAction === 'commit' ? (copy('committing')) : (copy('commit')) }}</button>
-          <button type="button" class="primary" :disabled="busy || blocked || !pushAvailable || (detached && !branchName.trim())" :title="!pushAvailable ? (copy('noRemote')) : ''" @click="submit(true)">{{ busy && busyAction === 'commit-push' ? (copy('pushing')) : (copy('commitPush')) }}</button>
+          <button type="button" class="secondary" :disabled="busy || !chosen.length || blocked || (detached && !branchName.trim())" @click="submit(false)">{{ busy && busyAction === 'commit' ? (copy('committing')) : (copy('commit')) }}</button>
+          <button type="button" class="primary" :disabled="busy || !chosen.length || blocked || !pushAvailable || (detached && !branchName.trim())" :title="!pushAvailable ? (copy('noRemote')) : ''" @click="submit(true)">{{ busy && busyAction === 'commit-push' ? (copy('pushing')) : (copy('commitPush')) }}</button>
         </footer>
       </section>
     </div>
@@ -77,6 +87,7 @@ function submit(push: boolean) {
 </template>
 
 <style scoped>
+.commit-files{max-height:24vh;overflow:auto}.commit-files label{display:block;overflow-wrap:anywhere;font-size:13px;padding:3px 0}
 .commit-backdrop{position:fixed;z-index:1000;inset:0;display:grid;place-items:center;background:#0f172a52;padding:24px;backdrop-filter:blur(2px)}
 .commit-dialog{width:min(520px,100%);overflow:hidden;border:1px solid #dbe3ee;border-radius:14px;background:#fff;box-shadow:0 24px 64px #0f172a38;color:#1e293b}
 header{display:flex;align-items:flex-start;justify-content:space-between;border-bottom:1px solid #e8edf3;padding:18px 18px 14px}

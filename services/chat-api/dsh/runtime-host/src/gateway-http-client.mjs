@@ -48,8 +48,11 @@ export function postGatewayJson(urlValue, body, { headers = {}, signal } = {}) {
         try {
           payload = text ? JSON.parse(text) : {}
         } catch {
-          finish(reject, new Error('MOVO Tool Gateway returned invalid JSON'))
-          return
+          // Proxies can return HTML on upstream errors. Preserve the status, never the body.
+          if (response.statusCode >= 200 && response.statusCode < 300) {
+            finish(reject, new Error('MOVO Tool Gateway returned invalid JSON'))
+            return
+          }
         }
         finish(resolve, {
           ok: response.statusCode >= 200 && response.statusCode < 300,
@@ -58,7 +61,10 @@ export function postGatewayJson(urlValue, body, { headers = {}, signal } = {}) {
         })
       })
     })
-    const onAbort = () => request.destroy(abortError(signal))
+    const onAbort = () => {
+      finish(reject, abortError(signal))
+      request.destroy()
+    }
     signal?.addEventListener('abort', onAbort, { once: true })
     request.on('error', error => finish(reject, error))
     request.end(encoded)

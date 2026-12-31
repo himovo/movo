@@ -1,3 +1,4 @@
+import { fetchChatMessageEvents } from '../../composables/useChatStream'
 import { ref } from 'vue'
 import { sourceViewerSelection } from './knowledgeSourceSelection'
 import type { EvidenceBundleItem, EvidenceSourceItem } from '../../features/execution-v3/domain/delivery'
@@ -8,7 +9,8 @@ import { t, useLocale } from '../../composables/i18n'
 import { chatChromeMessages } from '../../locales/chatChromeMessages'
 import { answerEvidenceBundle, sourceMatchesCitation } from '../../features/execution-v3/domain/evidenceCitations'
 
-export function useEvidenceViewer<Message extends { content: string }>(options: {
+export function useEvidenceViewer<Message extends { content: string; message_id?: string }>(options: {
+  authToken?: () => string | undefined
   store: (message: Message) => ExecutionStoreV3
   isGenerating: (index: number, message: Message) => boolean
 }) {
@@ -48,8 +50,21 @@ export function useEvidenceViewer<Message extends { content: string }>(options: 
     evidenceDrawerOpen.value = false
   }
 
-  function openCitation(message: Message, reference: string): void {
-    const bundle = latestEvidenceBundle(message)
+  let selection = 0
+  async function openCitation(message: Message, reference: string) {
+    const current = ++selection
+    let bundle = latestEvidenceBundle(message)
+    const id = message.message_id
+    const authToken = options.authToken?.()
+    // Desktop streams local tool output. Only its server snapshot carries trusted source IDs.
+    if (id?.startsWith('desktop-msg-') && authToken && !bundle?.sources.some(item => sourceMatchesCitation(item, reference))) {
+      const snapshot = await fetchChatMessageEvents(id, 0, { authToken }).catch(() => null)
+      if (!snapshot || current !== selection || id !== message.message_id || authToken !== options.authToken?.()) return
+      for (const event of snapshot.events) {
+        if (event.item_kind === 'evidence') options.store(message).applyEvent(event)
+      }
+      bundle = latestEvidenceBundle(message)
+    }
     const source = bundle?.sources.find(item => sourceMatchesCitation(item, reference))
     if (!bundle || !source) return
     activeEvidenceBundle.value = bundle

@@ -1,9 +1,10 @@
+import { TaskScope } from './task_scope'
 import { TaskObjectCache } from './task_object_cache'
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import type { DshTaskChangeSet, DshTaskFileChange, DshTaskFileDiff } from '../../shared/contracts'
 import {
@@ -18,13 +19,14 @@ const runFile = promisify(execFile)
 const MAX_PATCH_BYTES = 50_000_000
 
 interface Snapshot { tree: string; topRoot: string; workspacePrefix: string }
-interface ActiveTask { taskId: string; sessionId: string; root: string; before: Snapshot; context: TaskSnapshotContext }
+interface ActiveTask { scope: TaskScope; taskId: string; sessionId: string; root: string; before: Snapshot; context: TaskSnapshotContext }
 interface StoredTask extends DshTaskChangeSet {
   before_tree: string
   after_tree: string
   patch_file: string
   workspace_prefix: string
   file_diffs: Record<string, string>
+  isolated?: boolean
   non_git?: boolean
 }
 
@@ -88,28 +90,40 @@ async function applyReversePatch(cwd: string, patch: string, check: boolean, non
 
 /** Tracks the exact working-tree delta produced by one DSH Code turn. */
 export class TaskChangeTracker {
+  private readonly scopes = new Set<TaskScope>()
+
+  recordResult(sessionId: string, data: Record<string, unknown>) {
+    this.active.get(sessionId)?.scope.record(data)
+  }
+
   private readonly objects = new TaskObjectCache()
   private readonly active = new Map<string, ActiveTask>()
 
   constructor(private readonly storageRoot: string) {}
 
   clearObjectCache() {
+    this.scopes.clear()
     this.objects.clear()
     for (const task of this.active.values()) this.discard(task.sessionId, task.taskId)
   }
 
   async begin(sessionId: string, taskId: string, root: string, admitted?: () => Promise<boolean>): Promise<void> {
-    const context = await this.objects.acquire(root)
+    const scope = new TaskScope(root, this.scopes)
+    this.scopes.add(scope)
+    const context = await this.objects.acquire(root).catch(error => { this.scopes.delete(scope); throw error })
     try {
       const before = await this.snapshot(context)
       if (admitted && !await admitted()) {
+        this.scopes.delete(scope)
         await disposeTaskSnapshotContext(context)
         return
       }
       const previous = this.active.get(sessionId)
+      if (previous) this.scopes.delete(previous.scope)
       if (previous) void disposeTaskSnapshotContext(previous.context)
-      this.active.set(sessionId, { sessionId, taskId, root, before, context })
+      this.active.set(sessionId, { sessionId, taskId, root, before, context, scope })
     } catch (error) {
+      this.scopes.delete(scope)
       await disposeTaskSnapshotContext(context)
       throw error
     }
@@ -118,6 +132,7 @@ export class TaskChangeTracker {
   discard(sessionId: string, taskId: string): void {
     const active = this.active.get(sessionId)
     if (active?.taskId === taskId) {
+      this.scopes.delete(active.scope)
       this.active.delete(sessionId)
       void disposeTaskSnapshotContext(active.context)
     }
@@ -147,6 +162,9 @@ export class TaskChangeTracker {
   async undo(sessionId: string, taskId: string, root: string): Promise<DshTaskChangeSet> {
     const stored = await this.loadStoredTask(sessionId, taskId)
     if (stored.undone) return this.publicResult(stored)
+    if (!stored.isolated || !stored.undo_available || [...this.scopes].some(scope => scope.overlaps(root))) {
+      throw new Error('Review overlapping workspace changes before undoing')
+    }
     const context = await taskSnapshotContext(root, stored.non_git === true)
     let current: Snapshot
     try { current = await this.snapshot(context) }
@@ -172,12 +190,14 @@ export class TaskChangeTracker {
   private async finalize(active: ActiveTask, root: string): Promise<DshTaskChangeSet> {
     if (active.root !== root) throw new Error('Code Session Workspace changed during the task')
     const after = await this.snapshot(active.context)
+    this.scopes.delete(active.scope)
     const [nameStatus, numstat, patch] = await Promise.all([
       git(after.topRoot, ['diff', '--name-status', '-z', '--no-renames', active.before.tree, after.tree], active.context.gitEnv),
       git(after.topRoot, ['diff', '--numstat', '-z', '--no-renames', active.before.tree, after.tree], active.context.gitEnv),
-      git(after.topRoot, ['diff', '--binary', '--full-index', '--no-renames', active.before.tree, after.tree], active.context.gitEnv),
+      active.scope.shared ? '' : git(after.topRoot, ['diff', '--binary', '--full-index', '--no-renames', active.before.tree, after.tree], active.context.gitEnv),
     ])
     const files = parseTaskChanges(nameStatus, numstat, after.workspacePrefix)
+      .filter(file => active.scope.includes(resolve(root, file.path)))
     const directory = this.sessionDir(active.sessionId)
     await mkdir(directory, { recursive: true })
     const patchFile = `${active.taskId.replace(/[^a-zA-Z0-9_-]/g, '_')}.patch`
@@ -186,7 +206,7 @@ export class TaskChangeTracker {
     for (const file of files) {
       const repoPath = after.workspacePrefix ? `${after.workspacePrefix}/${file.path}` : file.path
       const content = await git(after.topRoot, [
-        'diff', '--binary', '--unified=3', '--no-renames', active.before.tree, after.tree, '--', repoPath,
+        'diff', '--binary', '--unified=3', '--no-renames', active.before.tree, after.tree, '--', `:(top,literal)${repoPath}`,
       ], active.context.gitEnv)
       const filename = `${active.taskId.replace(/[^a-zA-Z0-9_-]/g, '_')}-${createHash('sha256').update(file.path).digest('hex')}.diff`
       await writeFile(join(directory, filename), content, 'utf8')
@@ -196,10 +216,10 @@ export class TaskChangeTracker {
       task_id: active.taskId, session_id: active.sessionId, created_at: Date.now(), files,
       additions: files.reduce((sum, item) => sum + (item.additions || 0), 0),
       deletions: files.reduce((sum, item) => sum + (item.deletions || 0), 0),
-      undo_available: files.length > 0, undone: false,
+      undo_available: !active.scope.shared && files.length > 0, undone: false,
       before_tree: active.before.tree, after_tree: after.tree, patch_file: patchFile,
       workspace_prefix: after.workspacePrefix, file_diffs: fileDiffs,
-      non_git: Boolean(active.context.temporaryGitDir),
+      isolated: !active.scope.shared, non_git: Boolean(active.context.temporaryGitDir),
     }
     const metadata = JSON.stringify(stored, null, 2)
     await Promise.all([
@@ -261,8 +281,8 @@ export class TaskChangeTracker {
   private publicResult(value: StoredTask): DshTaskChangeSet {
     const {
       before_tree: _before, after_tree: _after, patch_file: _patch,
-      workspace_prefix: _prefix, file_diffs: _diffs, non_git: _nonGit, ...result
+      workspace_prefix: _prefix, file_diffs: _diffs, non_git: _nonGit, isolated, ...result
     } = value
-    return result
+    return { ...result, undo_available: isolated === true && result.undo_available }
   }
 }

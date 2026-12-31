@@ -17,8 +17,10 @@ import type { NativeBindingAdapter } from './native_binding_adapter'
 import type { NativeRuntimePool } from './native_runtime_pool'
 import { NativeTurnCoordinator } from './native_turn_coordinator'
 import type { SessionSandboxRegistry } from './session_sandbox_dir'
+import { prepareManagedWorkspace } from '../windows_managed_workspace'
 
 interface BoundSessionRecord {
+  rightsChecked?: boolean
   runtimeId: string; profileVersion: string; modelId?: string; conversationId?: string; sandboxDir: string
 }
 
@@ -136,6 +138,12 @@ export class DesktopNativeRuntime {
     const bound = this.requireSession(sessionId)
     const runtime = await this.pool.ensureRuntime(bound.modelId, bound.profileVersion)
     requireSelectedSkill(runtime.profile, selectedSkillId)
+    if (process.platform === 'win32' && this.pool.storageRoot && !bound.rightsChecked && !signal.aborted) {
+      bound.rightsChecked = await prepareManagedWorkspace(this.pool.storageRoot, bound.sandboxDir)
+        .catch(() => { console.warn('[desktop-native] workspace permission check unavailable'); return false })
+      this.assertEpoch(epoch)
+      if (signal.aborted) return { accepted: false, messageId: '' }
+    }
     await this.pool.refreshCredentials(runtime.runtimeId, runtime.profile)
     const previous = await this.events(sessionId)
     const policy = await resolveCodePermissionMode(permissionMode)

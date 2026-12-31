@@ -1295,7 +1295,7 @@ export function useChatRuntimeStore(callbacks: RuntimeCallbacks = {}) {
         if (pane.activeAssistantMessageId !== assistant._id) return
         pane.activeAssistantMessageId = null
         setPaneRunning(pane, false)
-        if (reconcile) void reconcileFinishedMessage(pane, sessionId)
+        if (reconcile || current().content?.includes('#knowledge-source=')) void reconcileFinishedMessage(pane, sessionId)
         void refreshAfterRun(callbacks, pane.sessionId)
       },
       setCodeChanges(changes: DshTaskChangeSet) {

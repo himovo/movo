@@ -13,11 +13,11 @@ function labels(language: 'zh' | 'en'): Labels {
 
 export function windowsRepairDialog(window: BrowserWindow, language: () => 'zh' | 'en') {
   return createProjectRepair({
-    async confirm(root) {
+    async confirm(root, preflight) {
       if (window.isDestroyed()) return false
       const t = labels(language())
       const choice = await dialog.showMessageBox(window, {
-        type: 'warning', message: t.title, detail: root + '\n\n' + t.detail,
+        type: 'warning', message: preflight ? root : t.title, detail: preflight ? t.detail : root + '\n\n' + t.detail,
         buttons: [t.cancel, t.allow], cancelId: 0, defaultId: 0, noLink: true,
       })
       return choice.response === 1 && !window.isDestroyed()

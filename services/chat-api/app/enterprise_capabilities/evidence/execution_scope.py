@@ -69,7 +69,11 @@ class ExecutionEvidenceRepository:
             },
             {"active_turn.evidence_bundles": 1},
         )
-        entries = list(((row or {}).get("active_turn") or {}).get("evidence_bundles") or [])
+        return self.from_turn((row or {}).get("active_turn") or {})
+
+    @staticmethod
+    def from_turn(turn: dict[str, Any]) -> dict[str, Any]:
+        entries = list(turn.get("evidence_bundles") or [])
         if not entries:
             return {}
 

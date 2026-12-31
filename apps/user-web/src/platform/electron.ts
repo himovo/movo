@@ -53,7 +53,7 @@ interface ElectronApi {
     listDirectory(sessionId: string, path?: string): Promise<DshDirectoryEntry[]>
     previewFile(sessionId: string, path: string): Promise<DshFilePreview>
     fileDiff(sessionId: string, path: string): Promise<DshFileDiff>
-    commit(sessionId: string, message: string, push?: boolean, branchName?: string): Promise<DshGitCommitResult>
+    commit(sessionId: string, message: string, push?: boolean, branchName?: string, paths?: string[]): Promise<DshGitCommitResult>
     push(sessionId: string, expectedCommitHash?: string): Promise<DshGitPushResult>
     latestTaskChanges(sessionId: string): Promise<DshTaskChangeSet | null>
     undoTaskChanges(sessionId: string, taskId: string): Promise<DshTaskChangeSet>
@@ -159,7 +159,7 @@ export const getDshWorkspaceSummary = (sessionId: string) => api().dshCodeSessio
 export const listDshWorkspaceDirectory = (sessionId: string, path = '') => api().dshCodeSession.listDirectory(sessionId, path)
 export const previewDshWorkspaceFile = (sessionId: string, path: string) => api().dshCodeSession.previewFile(sessionId, path)
 export const getDshWorkspaceFileDiff = (sessionId: string, path: string) => api().dshCodeSession.fileDiff(sessionId, path)
-export const commitDshWorkspaceChanges = (sessionId: string, message: string, push = false, branchName?: string) => api().dshCodeSession.commit(sessionId, message, push, branchName)
+export const commitDshWorkspaceChanges = (sessionId: string, message: string, push = false, branchName?: string, paths?: string[]) => api().dshCodeSession.commit(sessionId, message, push, branchName, paths)
 export const pushDshWorkspaceChanges = (sessionId: string, expectedCommitHash?: string) => api().dshCodeSession.push(sessionId, expectedCommitHash)
 export const getLatestDshTaskChanges = (sessionId: string) => api().dshCodeSession.latestTaskChanges(sessionId)
 export const undoDshTaskChanges = (sessionId: string, taskId: string) => api().dshCodeSession.undoTaskChanges(sessionId, taskId)

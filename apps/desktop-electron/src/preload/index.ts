@@ -122,8 +122,8 @@ contextBridge.exposeInMainWorld('__ASKAI_ELECTRON__', {
       ipcRenderer.invoke('desktop:dsh-code-file-preview', { session_id, path }),
     fileDiff: (session_id: string, path: string): Promise<DshFileDiff> =>
       ipcRenderer.invoke('desktop:dsh-code-file-diff', { session_id, path }),
-    commit: (session_id: string, message: string, push = false, branch_name?: string): Promise<DshGitCommitResult> =>
-      ipcRenderer.invoke('desktop:dsh-code-workspace-commit', { session_id, message, push, branch_name }),
+    commit: (session_id: string, message: string, push = false, branch_name?: string, paths?: string[]): Promise<DshGitCommitResult> =>
+      ipcRenderer.invoke('desktop:dsh-code-workspace-commit', { session_id, message, push, branch_name, paths }),
     push: (session_id: string, expected_commit_hash?: string): Promise<DshGitPushResult> =>
       ipcRenderer.invoke('desktop:dsh-code-workspace-push', { session_id, expected_commit_hash }),
     latestTaskChanges: (session_id: string): Promise<DshTaskChangeSet | null> =>

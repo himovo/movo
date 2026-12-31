@@ -58,7 +58,7 @@ export const getDshWorkspaceSummary: (sessionId: string) => Promise<DshWorkspace
 export const listDshWorkspaceDirectory: (sessionId: string, path?: string) => Promise<DshDirectoryEntry[]> = impl.listDshWorkspaceDirectory
 export const previewDshWorkspaceFile: (sessionId: string, path: string) => Promise<DshFilePreview> = impl.previewDshWorkspaceFile
 export const getDshWorkspaceFileDiff: (sessionId: string, path: string) => Promise<DshFileDiff> = impl.getDshWorkspaceFileDiff
-export const commitDshWorkspaceChanges: (sessionId: string, message: string, push?: boolean, branchName?: string) => Promise<DshGitCommitResult> = impl.commitDshWorkspaceChanges
+export const commitDshWorkspaceChanges: (sessionId: string, message: string, push?: boolean, branchName?: string, paths?: string[]) => Promise<DshGitCommitResult> = impl.commitDshWorkspaceChanges
 export const pushDshWorkspaceChanges: (sessionId: string, expectedCommitHash?: string) => Promise<DshGitPushResult> = impl.pushDshWorkspaceChanges
 export const getLatestDshTaskChanges: (sessionId: string) => Promise<DshTaskChangeSet | null> = impl.getLatestDshTaskChanges
 export const undoDshTaskChanges: (sessionId: string, taskId: string) => Promise<DshTaskChangeSet> = impl.undoDshTaskChanges

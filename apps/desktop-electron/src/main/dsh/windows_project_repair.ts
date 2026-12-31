@@ -2,7 +2,7 @@ import type { DshNativeEvent } from '../../shared/contracts'
 import { readNativeToolResult } from './native_tool_result'
 import { projectRights } from './windows_project_rights'
 
-export type OfferProjectRepair = (resolveRoot: () => Promise<string>, failure: string) => Promise<void>
+export type OfferProjectRepair = (resolveRoot: () => Promise<string>, failure?: string) => Promise<void>
 
 // Observe only the live execution stream. A model message or ordinary tool
 // output must never be treated as a sandbox preparation error.
@@ -16,25 +16,34 @@ export function sandboxFailure(event: DshNativeEvent): string {
 }
 
 interface RepairUI {
-  confirm(root: string): Promise<boolean>
+  confirm(root: string, preflight: boolean): Promise<boolean>
   notify(root: string, verified: boolean): Promise<void>
 }
 
 export function createProjectRepair(ui: RepairUI, rights = projectRights): OfferProjectRepair {
-  const pending = new Set<string>()
+  const pending = new Map<string, Promise<void>>()
+  const declined = new Set<string>()
   return async (resolveRoot, failure) => {
     const root = await resolveRoot()
     const key = root.toLowerCase()
-    if (pending.has(key) || !failure.toLowerCase().includes('(' + key + ')')) return
-    pending.add(key)
-    try {
+    const preflight = failure === undefined
+    if (!preflight && (!failure.toLowerCase().includes('(' + key + ')') || declined.has(key))) return
+    const existing = pending.get(key)
+    if (existing) return existing
+    const check = async () => {
       const identity = await rights(root)
-      if (!/^\d+-\d+-\d+$/.test(identity) || !(await ui.confirm(root))) return
+      if (!/^\d+-\d+-\d+$/.test(identity)) return
+      if (!await ui.confirm(root, preflight)) {
+        declined.add(key)
+        return
+      }
+      declined.delete(key)
       if (await resolveRoot() !== root) return
       const verified = await rights(root, identity).then(value => value === 'ready', () => false)
-      await ui.notify(root, verified)
-    } finally {
-      pending.delete(key)
+      if (!preflight || !verified) await ui.notify(root, verified)
     }
+    const task = check().finally(() => pending.delete(key))
+    pending.set(key, task)
+    return task
   }
 }

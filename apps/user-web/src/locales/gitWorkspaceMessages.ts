@@ -1,6 +1,6 @@
 export const gitCommitMessages = {
   title: { zh: '提交代码变更', en: 'Commit changes' },
-  fileCount: { zh: '将提交当前工作区的全部 {count} 个变更文件', en: 'All {count} changed files will be committed' },
+  fileCount: { zh: '\u5c06\u63d0\u4ea4\u5df2\u9009\u7684 {count} \u4e2a\u6587\u4ef6', en: '{count} selected files will be committed' },
   close: { zh: '关闭', en: 'Close' },
   branch: { zh: '保存到新分支', en: 'Branch for these changes' },
   branchHint: { zh: '当前隔离 Worktree 尚无分支；提交时才会创建。', en: 'This isolated Worktree has no branch yet. It will be created when you commit.' },

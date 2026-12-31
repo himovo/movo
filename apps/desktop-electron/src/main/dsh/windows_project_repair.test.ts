@@ -52,3 +52,24 @@ test('recheck binding after consent and coalesce simultaneous requests', async (
   await Promise.all([repair(async () => root, text), repair(async () => root, text)])
   assert.deepEqual([prompts, writes, notices], [2, 1, 1])
 })
+
+test('preflight requests consent before the first turn without a retry notice', async () => {
+  const calls: string[] = []
+  const repair = createProjectRepair({
+    async confirm(path, early) { assert.equal(path, root); assert.ok(early); calls.push('ask'); return true },
+    async notify() { assert.fail('no command has failed') },
+  }, async (_, id) => { calls.push(id ?? 'inspect'); return id ? 'ready' : '1-2-3' })
+  await Promise.all([repair(async () => root), repair(async () => root)])
+  assert.deepEqual(calls, ['inspect', 'ask', '1-2-3'])
+})
+
+test('declined preflight never writes or immediately prompts again on failure', async () => {
+  let prompts = 0
+  const repair = createProjectRepair({
+    async confirm() { prompts++; return false },
+    async notify() { assert.fail() },
+  }, async (_, id) => { assert.equal(id, undefined); return '1-2-3' })
+  await repair(async () => root)
+  await repair(async () => root, text)
+  assert.equal(prompts, 1)
+})

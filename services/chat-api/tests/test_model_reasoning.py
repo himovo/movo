@@ -65,6 +65,14 @@ def test_scoped_turn_selection_and_catalog(monkeypatch):
         assert await reasoning.resolve_turn_config(locked, *args) == (locked, "reply-2")
         collection.find_one.return_value = None
         assert await reasoning.resolve_turn_config(config, *args) == (config, "")
+        for source in ("desktop_dsh_native", "desktop_dsh_code", "web"):
+            scope = {}
+            collection.find_one.return_value = {"active_turn": {"turn_metadata": {
+                "source": source, "local_attachments": True,
+            }}}
+            await reasoning.resolve_turn_config(config, *args, metadata=scope)
+            expected = {"desktop_code": True, "local_attachments": True} if source == "desktop_dsh_code" else {}
+            assert scope == expected
         for level in ("off", "forged", None):
             collection.find_one.return_value = {"active_turn": {"turn_metadata": {"reasoning_level": level}}}
             result, _ = await reasoning.resolve_turn_config(config, *args)

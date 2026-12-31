@@ -45,6 +45,7 @@ class ModelGatewayRequest(BaseModel):
     knowledgeQaEnabled: bool = False
     imageRefs: bool = False
     _input_budget: int = PrivateAttr(default=0)
+    _turn_scope: dict = PrivateAttr(default_factory=dict)
 
 
 class ModelGatewayResponse(BaseModel):
@@ -82,7 +83,7 @@ class ModelGatewayService:
             tools = await visible_tools(
                 request.tools, session_id=request.sessionId or "", tenant_id=claims.tenant_id,
                 messages=request.messages,
-                knowledge_only=request.knowledgeQaEnabled,
+                knowledge_only=request.knowledgeQaEnabled, local_attachments=bool(request._turn_scope.get("local_attachments")),
             )
             if tools:
                 kwargs["tools"] = to_openai_chat_tools(tools)
@@ -147,7 +148,7 @@ class ModelGatewayService:
         tools = await visible_tools(
             request.tools, session_id=request.sessionId or "", tenant_id=claims.tenant_id,
             messages=request.messages,
-            knowledge_only=request.knowledgeQaEnabled,
+            knowledge_only=request.knowledgeQaEnabled, local_attachments=bool(request._turn_scope.get("local_attachments")),
         )
         if tools:
             kwargs["tools"] = to_openai_chat_tools(tools)
@@ -231,7 +232,7 @@ class ModelGatewayService:
             raise ModelConfigError("模型配置不存在")
         if config.get("model_name"):
             request._input_budget = input_budget(config, request.maxTokens)
-        config, message_id = await resolve_turn_config(config, tenant_id, user_id, request.sessionId, model_instance_id)
+        config, message_id = await resolve_turn_config(config, tenant_id, user_id, request.sessionId, model_instance_id, metadata=request._turn_scope)
         return build_llm_client_from_config(
             config,
             streaming=True,
@@ -262,6 +263,14 @@ class ModelGatewayService:
     ) -> list[Message]:
         result: list[Message] = []
         system = request.system or ""
+        if request._turn_scope.get("desktop_code"):
+            system += (
+                "\nDesktop project files and local attachments are only accessible to native desktop tools. "
+                "For tasks reading these files use the local shell or file tools, including for follow-ups. "
+                "Do not reconstruct input data or send it to remote scripts. If blocked, report the limitation. "
+                "run_script executes on a separate server. Its returned downloads are already delivered "
+                "and cannot be opened by local tools or presented as local files."
+            )
         if any(tool["function"]["name"] == "run_script" for tool in provider_tools or []):
             system = "\n\n".join(filter(None, (system, SCRIPT_WORKSPACE_SYSTEM_INSTRUCTION)))
         if system:

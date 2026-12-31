@@ -108,8 +108,8 @@ export function registerDshWorkspaceIpc(window: BrowserWindow, runtime: DesktopC
     runtime.previewFile(input.session_id, input.path))
   ipcMain.handle('desktop:dsh-code-file-diff', (_event, input: { session_id: string; path: string }) =>
     runtime.fileDiff(input.session_id, input.path))
-  ipcMain.handle('desktop:dsh-code-workspace-commit', (_event, input: { session_id: string; message: string; push?: boolean; branch_name?: string }) =>
-    runtime.commitChanges(input.session_id, input.message, input.push === true, input.branch_name))
+  ipcMain.handle('desktop:dsh-code-workspace-commit', (_event, input: { session_id: string; message: string; push?: boolean; branch_name?: string; paths?: string[] }) =>
+    runtime.commitChanges(input.session_id, input.message, input.push === true, input.branch_name, input.paths))
   ipcMain.handle('desktop:dsh-code-workspace-push', (_event, input: { session_id: string; expected_commit_hash?: string }) =>
     runtime.pushChanges(input.session_id, input.expected_commit_hash))
   ipcMain.handle('desktop:dsh-code-task-changes-latest', (_event, input: { session_id: string }) =>

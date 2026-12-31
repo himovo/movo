@@ -96,3 +96,17 @@ test('a push failure preserves the successful local commit for a later retry', a
   assert.equal(pushed.commit_hash, committed.commit_hash)
   assert.equal(pushed.remote, 'origin')
 })
+
+test('commits only requested literal files and preserves other staged entries', async () => {
+  const root = await repository()
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
+  const service = new GitCommitService()
+  await writeFile(join(root, 'tracked.txt'), 'staged other file')
+  git('add', 'tracked.txt')
+  await writeFile(join(root, '[one].txt'), 'new')
+  await assert.rejects(service.commitAll(root, 'bad', false, undefined, ['../other']), /no longer/)
+  await assert.rejects(service.commitAll(root, 'none', false, undefined, []), /Select/)
+  await service.commitAll(root, 'only one', false, undefined, ['[one].txt'])
+  assert.equal(git('diff', '--name-only', 'HEAD~', 'HEAD'), '[one].txt')
+  assert.equal(git('diff', '--cached', '--name-only'), 'tracked.txt')
+})

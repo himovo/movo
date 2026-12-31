@@ -36,3 +36,15 @@ test('gateway transport follows the DSH cancellation signal', async t => {
 
   await assert.rejects(pending, /cancelled by DSH/)
 })
+
+test('non-JSON proxy errors preserve HTTP status without exposing the body', async t => {
+  const server = createServer((request, response) => {
+    response.writeHead(Number(request.url.slice(1)))
+    response.end('<html>private</html>')
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise(resolve => server.close(resolve)))
+  const url = 'http://127.0.0.1:' + server.address().port
+  assert.deepEqual(await postGatewayJson(url + '/502', {}), { ok: false, status: 502, payload: {} })
+  await assert.rejects(postGatewayJson(url + '/200', {}), /invalid JSON/)
+})

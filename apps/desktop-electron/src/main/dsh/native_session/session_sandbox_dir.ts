@@ -2,6 +2,12 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 
+// Callers must resolve both paths before checking the runtime's storage layout.
+export function isNativeWorkspace(storage: string, workspace: string) {
+  const location = relative(storage, workspace).split(sep).join('/')
+  return /^[a-f0-9]{64}\/desktop-session-workspaces\/[a-zA-Z0-9_-]{1,48}-[a-f0-9]{12}$/.test(location)
+}
+
 export class SessionSandboxRegistry {
   private readonly sessionToConversation = new Map<string, string>()
 

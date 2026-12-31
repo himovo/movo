@@ -160,7 +160,7 @@ const emit = defineEmits<{
   (e: 'open-side-tab', child: { id: string; title: string }): void
   (e: 'open-desktop-preview-tab', document: DocumentInfo): void
   (e: 'open-desktop-diff-tab', path: string, changes?: DshTaskChangeSet): void
-  (e: 'code-workspace-change'): void
+  (e: 'code-workspace-change', taskId?: string): void
   (e: 'review-code-changes', changes: DshTaskChangeSet, path?: string): void
   (e: 'open-code-file', path: string): void
   (e: 'schedule-message', payload: { prompt: string; sessionId?: string }): void
@@ -185,6 +185,7 @@ const {
   closeKnowledgeSourceViewer,
   openKnowledgeSourceFromDrawer,
 } = useEvidenceViewer<Message>({
+  authToken: () => props.authToken,
   store: ensureExecV3,
   isGenerating: (index, message) => isAssistantGenerating(index, message),
 })
@@ -505,7 +506,7 @@ useChatWindowLifecycle({
               @image-preview="({ src, alt }) => openImagePreview(src, alt, msg)"
               @change-preview="openDocumentPreview"
               @review-code-changes="(changes, path) => emit('review-code-changes', changes, path)"
-              @changes-undone="changes => { msg._codeChanges = changes; emit('code-workspace-change') }"
+              @changes-undone="changes => { msg._codeChanges = changes; emit('code-workspace-change', changes.task_id) }"
               @artifact-open="artifact => onArtifactOpen(artifact, msg, idx)"
               @artifact-edit="artifact => onArtifactEditPresentation(artifact, msg)"
               @artifact-export="artifact => onArtifactExportPresentation(artifact, msg)"

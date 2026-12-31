@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
-import { realpath } from 'node:fs/promises'
-import { relative } from 'node:path'
+import { tmpdir } from 'node:os'
+import { realpath, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { join, relative } from 'node:path'
 import { promisify } from 'node:util'
 import type { DshGitCommitResult, DshGitPushResult } from '../../shared/contracts'
 import { sourceChangePathsFromStatus, sourceStageBatches } from './workspace_artifacts'
@@ -41,11 +42,11 @@ function validateMessage(value: string): string {
   return message
 }
 
-/** Commits all changes in one session-bound Git workspace. */
+/** Commits selected changes in one session-bound Git workspace. */
 export class GitCommitService {
   private readonly activeRoots = new Set<string>()
 
-  async commitAll(root: string, rawMessage: string, push = false, rawBranchName?: string): Promise<DshGitCommitResult> {
+  async commitAll(root: string, rawMessage: string, push = false, rawBranchName?: string, paths?: string[]): Promise<DshGitCommitResult> {
     const message = validateMessage(rawMessage)
     if (this.activeRoots.has(root)) throw new Error('A Git commit is already in progress for this workspace')
     this.activeRoots.add(root)
@@ -58,7 +59,13 @@ export class GitCommitService {
       const status = await git(topRoot, [
         'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames', '--', scope,
       ])
-      const sourcePaths = sourceChangePathsFromStatus(status, workspacePrefix)
+      const available = sourceChangePathsFromStatus(status, workspacePrefix)
+      const allowed = new Set(available)
+      if (paths !== undefined && (!Array.isArray(paths) || !paths.length || paths.some(path => typeof path !== 'string'))) {
+        throw new Error('Select changes to commit')
+      }
+      const sourcePaths = paths === undefined ? available : [...new Set(paths.map(path => workspacePrefix ? workspacePrefix + '/' + path : path))]
+      if (sourcePaths.some(path => !allowed.has(path))) throw new Error('Selected changes are no longer available')
       const changedFiles = sourcePaths.length
       if (!changedFiles) throw new Error('There are no changes to commit')
 
@@ -73,7 +80,15 @@ export class GitCommitService {
       for (const batch of sourceStageBatches(sourcePaths)) {
         await git(topRoot, ['add', '--all', '--', ...batch])
       }
-      await git(root, ['commit', '--message', message], COMMIT_TIMEOUT_MS)
+      // Restrict the commit itself too. Other files may already be staged.
+      const temp = await mkdtemp(join(tmpdir(), 'movo-commit-'))
+      try {
+        const file = join(temp, 'paths')
+        await writeFile(file, sourcePaths.map(path => ':(top,literal)' + path + '\0').join(''))
+        await git(topRoot, ['commit', '--only', '--message', message, '--pathspec-from-file=' + file, '--pathspec-file-nul'], COMMIT_TIMEOUT_MS)
+      } finally {
+        await rm(temp, { recursive: true, force: true })
+      }
 
       const commitHash = (await git(root, ['rev-parse', 'HEAD'])).trim()
       const branch = (await git(root, ['branch', '--show-current'])).trim()

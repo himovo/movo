@@ -122,7 +122,9 @@ def test_desktop_turn_projection_persists_ordered_v3_history_and_terminal_state(
         await service.start_turn(
             tenant_id="tenant-a", user_id="user-a", device_id="device-a",
             kernel_session_id="session-a", text="fix it", message_id="desktop-msg-a", reasoning_level="low",
+            local_files=[{"name": "sales.csv", "size": 31}],
         )
+        assert existing["active_turn"]["turn_metadata"]["local_attachments"] is True
         assert existing["active_turn"]["turn_metadata"]["reasoning_level"] == "low"
         await service.project_events(
             tenant_id="tenant-a", user_id="user-a", device_id="device-a",
@@ -338,4 +340,35 @@ def test_historical_artifact_binding_requires_device_and_owned_conversation():
         c.owned.side_effect = LookupError()
         with pytest.raises(LookupError):
             await service.artifact_binding(device_id="d", **scope)
+    asyncio.run(run())
+
+
+def test_desktop_projects_authorized_citations_before_terminal(monkeypatch):
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr("app.dsh_runtime.desktop_terminal.finish_memory", AsyncMock())
+    async def run():
+        turn = {"message_id": "desktop-msg-a", "status": "running", "evidence_bundles": [
+            {"bundle": {"results": [{"tool": "knowledge_search", "content": "Source passage", "meta": {
+                "document_id": "doc", "chunk_id": "chunk", "citation_id": "e:abc",
+                "retrieval_channels": ["original"], "provenance": "unified_knowledge_retrieval",
+            }}]}}
+        ]}
+        binding = {"binding_id": "b", "conversation_id": "c", "execution_location": "desktop",
+                   "device_id": "device-a", "active_turn": turn}
+        conversations = Conversations()
+        conversations.messages["desktop-msg-a"] = {"execution_events": []}
+        service = DesktopCodeBindingService(conversations, Bindings(binding), Profiles(), kernel_version="v")
+        events = [
+            {"event_id": "a", "type": "item.completed", "item_kind": "final_answer",
+             "stream_seq": 1, "payload": {"text": "[source](#knowledge-source=e%3Aabc)"}},
+            {"event_id": "b", "type": "run.completed", "stream_seq": 2},
+        ]
+        await service.project_events(tenant_id="tenant-a", user_id="user-a", device_id="device-a",
+                                     kernel_session_id="session-a", message_id="desktop-msg-a", events=events)
+        saved = conversations.projection
+        evidence = saved["execution_events"][-2]
+        assert evidence["item_kind"] == "evidence"
+        assert saved["evidence_bundles"] == [evidence["payload"]]
+        source = evidence["payload"]["sources"][0]
+        assert (source["document_id"], source["chunk_id"], source["citation_id"]) == ("doc", "chunk", "e:abc")
     asyncio.run(run())

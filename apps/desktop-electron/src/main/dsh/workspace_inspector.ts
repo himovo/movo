@@ -105,7 +105,7 @@ export async function inspectWorkspaceSummary(root: string): Promise<WorkspaceIn
   try {
     const [branch, status, numstat] = await Promise.all([
       git(root, ['branch', '--show-current']),
-      git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...SOURCE_CHANGE_PATHSPECS]),
+      git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames', '--', ...SOURCE_CHANGE_PATHSPECS]),
       git(root, ['diff', '--numstat', 'HEAD', '--', ...SOURCE_CHANGE_PATHSPECS]),
     ])
     return { generated_at: Date.now(), branch: branch.trim(), changes: parseChanges(status, numstat), git_available: true, ...await trackingState(root) }
@@ -121,7 +121,7 @@ export async function inspectWorkspace(root: string): Promise<WorkspaceInspectio
   try {
     const [branch, status, numstat] = await Promise.all([
       git(root, ['branch', '--show-current']),
-      git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...SOURCE_CHANGE_PATHSPECS]),
+      git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames', '--', ...SOURCE_CHANGE_PATHSPECS]),
       git(root, ['diff', '--numstat', 'HEAD', '--', ...SOURCE_CHANGE_PATHSPECS]),
     ])
     let diff = ''

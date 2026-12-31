@@ -501,7 +501,12 @@ const chatPaneActions = {
   openDesktopFileTab,
   openDesktopDiffTab,
   openDesktopPreviewTab, openSideTab,
-  codeWorkspaceChange: refreshDesktopWorkspaceSummary,
+  codeWorkspaceChange: (taskId?: string) => {
+    if (taskId) for (const tab of desktopToolTabs.value) {
+      if (tab.resource?.taskChanges?.task_id === taskId) closeDesktopTool(tab.id)
+    }
+    return refreshDesktopWorkspaceSummary()
+  },
   reviewCodeChanges,
   openCodeFile,
 } satisfies AppChatPaneActions

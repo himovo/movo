@@ -39,7 +39,7 @@ const selectedChange = computed(() => summary.value?.changes.find(item => item.p
 const selectedName = computed(() => selected.value.split('/').pop() || selected.value)
 const selectedDirectory = computed(() => selected.value.includes('/') ? selected.value.slice(0, selected.value.lastIndexOf('/')) : '')
 const selectedStatus = computed(() => changeStatusPresentation(selectedChange.value?.status || '', props.locale))
-const commitSuggestion = computed(() => summary.value ? suggestCommitMessage(summary.value, props.locale) : '')
+const commitPaths = computed(() => summary.value?.changes.map(change => change.path) ?? [])
 const detached = computed(() => Boolean(summary.value?.git_available && !summary.value.branch))
 const branchSuggestion = computed(() => {
   const suffix = props.sessionId.replace(/^dsh-code-/, '').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 32)
@@ -70,7 +70,7 @@ function openCommitDialog() {
   commitError.value = ''
   commitDialogOpen.value = true
 }
-async function commit(message: string, push: boolean, branchName?: string) {
+async function commit(message: string, push: boolean, branchName: string | undefined, paths: string[]) {
   if (props.running) {
     commitError.value = copy('waitToCommit')
     return
@@ -80,8 +80,10 @@ async function commit(message: string, push: boolean, branchName?: string) {
   commitError.value = ''
   pushError.value = ''
   try {
-    const effectiveMessage = message.trim() || commitSuggestion.value
-    const result = await commitDshWorkspaceChanges(props.sessionId, effectiveMessage, push, branchName)
+    const selection = new Set(paths)
+    const changes = summary.value!.changes.filter(item => selection.has(item.path))
+    const effectiveMessage = message.trim() || suggestCommitMessage({ ...summary.value!, changes }, props.locale)
+    const result = await commitDshWorkspaceChanges(props.sessionId, effectiveMessage, push, branchName, paths)
     lastCommit.value = result
     lastPush.value = result.push || null
     commitDialogOpen.value = false
@@ -120,7 +122,7 @@ async function select(path: string) {
   catch (value) { error.value = String(value); fileDiff.value = null }
   finally { loading.value = false }
 }
-watch(() => props.sessionId, refresh)
+watch(() => props.sessionId, () => { commitDialogOpen.value = false; void refresh() })
 watch(() => props.requestedPath, path => { if (path && summary.value?.changes.some(item => item.path === path)) void select(path) })
 onMounted(refresh)
 </script>
@@ -161,7 +163,7 @@ onMounted(refresh)
       <div v-else class="empty">{{ copy('selectFile') }}</div>
       <div v-if="fileDiff?.truncated" class="notice">{{ copy('diffTruncated') }}</div>
     </main>
-    <GitCommitDialog :show="commitDialogOpen" :file-count="summary?.changes.length || 0" :busy="committing" :busy-action="commitAction" :blocked="running" :push-available="Boolean(summary?.remote_names.length)" :detached="detached" :branch-suggestion="branchSuggestion" :error="commitError" :locale="locale" @close="commitDialogOpen = false" @commit="commit" />
+    <GitCommitDialog :show="commitDialogOpen" :paths="commitPaths" :busy="committing" :busy-action="commitAction" :blocked="running" :push-available="Boolean(summary?.remote_names.length)" :detached="detached" :branch-suggestion="branchSuggestion" :error="commitError" :locale="locale" @close="commitDialogOpen = false" @commit="commit" />
   </div>
 </template>
 

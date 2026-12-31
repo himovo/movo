@@ -27,6 +27,7 @@ assert.deepEqual(evidenceSourceStats(sources), {
   total: 1,
   web: 0,
   internal: 1,
+  external: 0,
   fragments: 4,
 })
 

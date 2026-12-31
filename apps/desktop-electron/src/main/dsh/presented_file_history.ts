@@ -2,7 +2,8 @@ import { coldReplacements } from './steering/deliveries'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, readdir, realpath } from 'node:fs/promises'
-import { basename, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
+import { isNativeWorkspace } from './native_session/session_sandbox_dir'
 import { createInterface } from 'node:readline'
 import type { DshNativeEvent } from '../../shared/contracts'
 import type { DesktopBindingClient } from './desktop_binding_client'
@@ -83,8 +84,7 @@ export async function historicalPresentedFile(
     // A profile handoff can retain the predecessor's sandbox.
     const suffix = id.slice(0, 48) + '-' + createHash('sha256').update(id).digest('hex').slice(0, 12)
     if (!inherited && basename(cwd) !== suffix) throw new Error('ARTIFACT_DENIED')
-    const location = relative(base, cwd).split(sep).join('/')
-    if (!/^[a-f0-9]{64}\/desktop-session-workspaces\/[a-zA-Z0-9_-]{1,48}-[a-f0-9]{12}$/.test(location)) {
+    if (!isNativeWorkspace(base, cwd)) {
       throw new Error('ARTIFACT_DENIED')
     }
   }

@@ -182,6 +182,7 @@ class DesktopCodeBindingService:
         claimed = await self._bindings.claim_turn(
             str(binding["binding_id"]), message_id=message_id, request_id=request_id,
             turn_metadata={"source": source_tag, "initiator_user_id": user_id,
+                           **({"local_attachments": True} if local_files else {}),
                            **({"after_cursor": after_cursor} if after_cursor is not None else {}),
                            **({"reasoning_level": reasoning_level} if reasoning_level else {})},
             turn_context={"is_command": True} if text.lstrip().startswith("/") else {},
@@ -239,9 +240,23 @@ class DesktopCodeBindingService:
         if first_end is not None:
             merged = merged[:first_end + 1]
         content = self._final_content(merged)
+        public = {}
+        if first_end is not None and active.get("evidence_bundles"):
+            from app.enterprise_capabilities.evidence import ExecutionEvidenceRepository
+            from .evidence_projection import build_execution_evidence_event, project_execution_evidence
+
+            public = project_execution_evidence(
+                ExecutionEvidenceRepository.from_turn(active), evidence_id=f"evidence-{message_id}", answer=content,
+            )
+            if public:
+                evidence = build_execution_evidence_event(message_id=message_id, payload=public)
+                cursor = event_cursor(merged[first_end])
+                evidence.update(stream_seq=cursor, stream_seq_end=cursor)
+                merged.insert(first_end, evidence)
         await self._conversations.update_assistant_projection(
             message_id=message_id, tenant_id=tenant_id, user_id=user_id,
             content=content, execution_events=merged, desktop_revision=int(current.get("desktop_revision") or 0),
+            **({"evidence_bundles": [public]} if public else {}),
         )
         approval_state: dict[str, bool] = {}
         for event in merged:

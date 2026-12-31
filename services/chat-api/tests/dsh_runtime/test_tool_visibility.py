@@ -39,3 +39,15 @@ def test_internal_mode_does_not_expose_other_tools_when_search_is_absent() -> No
         knowledge_only=True,
     ))
     assert result == []
+
+
+def test_desktop_local_inputs_stay_with_native_tools():
+    tools = [*TOOLS, {"name": "pwsh"}, {"name": "read"}]
+    async def run():
+        async def names(**options):
+            result = await visible_tools(tools, session_id="s", tenant_id="t", **options)
+            return [tool["name"] for tool in result]
+        assert await names(local_attachments=True) == ["knowledge_search", "knowledge_read_document", "web_search", "pwsh", "read"]
+        assert await names(local_attachments=True, knowledge_only=True) == ["knowledge_search", "knowledge_read_document"]
+        assert "run_script" in await names()
+    asyncio.run(run())

@@ -4,7 +4,7 @@ from ..bindings.repository import KernelBindingRepository
 
 
 async def resolve_turn_config(
-    config: dict, tenant: str, user: str, session: str | None, model: str,
+    config: dict, tenant: str, user: str, session: str | None, model: str, *, metadata: dict | None = None,
 ) -> tuple[dict, str]:
     if not session or not user:
         return config, ""
@@ -14,11 +14,16 @@ async def resolve_turn_config(
         {"kernel_session_id": session, "tenant_id": tenant, "current": True,
          "model_instance_id": model, "active_turn.status": "running",
          "active_turn.turn_metadata.initiator_user_id": user},
-        {"_id": 0, "active_turn.message_id": 1, "active_turn.turn_metadata.reasoning_level": 1},
+        {"_id": 0, "active_turn.message_id": 1, "active_turn.turn_metadata.reasoning_level": 1,
+         "active_turn.turn_metadata.source": 1, "active_turn.turn_metadata.local_attachments": 1},
     )
     turn = (binding or {}).get("active_turn") or {}
     message_id = str(turn.get("message_id") or "").strip()
-    level = (turn.get("turn_metadata") or {}).get("reasoning_level")
+    turn_meta = turn.get("turn_metadata") or {}
+    if metadata is not None and turn_meta.get("source") == "desktop_dsh_code":
+        metadata["desktop_code"] = True
+        metadata["local_attachments"] = turn_meta.get("local_attachments") is True
+    level = turn_meta.get("reasoning_level")
     choices = (config.get("reasoning") or {}).get("choices") or {}
     if not isinstance(level, str) or level not in choices:
         return config, message_id

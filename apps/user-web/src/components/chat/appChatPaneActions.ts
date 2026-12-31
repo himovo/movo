@@ -31,7 +31,7 @@ export interface AppChatPaneActions {
   loadSide(id: string): Promise<unknown>
   openSideTab(child: { id: string; title: string }): unknown
   openDesktopPreviewTab(document: DocumentInfo, sessionId?: string): unknown
-  codeWorkspaceChange(): unknown
+  codeWorkspaceChange(taskId?: string): unknown
   reviewCodeChanges(changes: DshTaskChangeSet, path?: string): unknown
   openCodeFile(path: string): unknown
 }

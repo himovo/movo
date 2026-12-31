@@ -198,6 +198,7 @@ export class DesktopBindingClient {
       body: JSON.stringify(body),
     })
     const payload = await readJsonResponse(response, 'Desktop binding request')
+    if (response.ok && path.endsWith('/question-answers') && payload?.recorded === true && payload.code === undefined) return payload
     if (!response.ok || payload?.code !== 0) {
       if (response.status === 403 && payload?.detail?.code === 'position_role_denied') {
         throw new DesktopPolicyDeniedError(apiErrorMessage(payload, 'Code capability is no longer available'))

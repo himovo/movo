@@ -132,7 +132,7 @@ watch([sideId, retry, () => props.activeKey, () => props.userId, () => props.mai
       @open-desktop-diff-tab="(path, changes) => actions.openDesktopDiffTab(path, changes)"
       @open-side-tab="actions.openSideTab($event)"
       @open-desktop-preview-tab="actions.openDesktopPreviewTab($event, pane.sessionId || undefined)"
-      @code-workspace-change="actions.codeWorkspaceChange()"
+      @code-workspace-change="actions.codeWorkspaceChange($event)"
       @review-code-changes="(changes, path) => actions.reviewCodeChanges(changes, path)"
       @open-code-file="actions.openCodeFile($event)"
     />

@@ -149,3 +149,11 @@ test('desktop history receives folder labels and sizes without local staging pat
   assert.equal(body.text, 'compare')
   assert.deepEqual(body.local_files, files)
 })
+
+test('accepts raw recorded receipt only for question answers', async () => {
+  const client = new DesktopBindingClient(settings as any, identity as any, async () => Response.json({ recorded: true }))
+  await client.recordQuestionAnswer('session', 'turn', 'q', [{}], [{ id: 'a', selected: ['yes'] }])
+  await assert.rejects(client.assertCodeAccess(), /projection failed/)
+  const invalid = new DesktopBindingClient(settings as any, identity as any, async () => Response.json({ recorded: false }))
+  await assert.rejects(invalid.recordQuestionAnswer('session', 'turn', 'q', [{}], []), /projection failed/)
+})

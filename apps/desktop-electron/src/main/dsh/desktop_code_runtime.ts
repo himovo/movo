@@ -64,6 +64,7 @@ export class DesktopCodeRuntime {
   private pendingProfiles = new Map<string, Promise<DesktopRuntimeProfile>>()
   private readonly preparations = new SessionPreparations<Awaited<ReturnType<DesktopCodeRuntime['ensureRuntime']>>>()
   private pendingAttachments = new SessionPreparations<DshCodeSession | null>()
+  private readonly checkedProjects = new WeakSet<object>()
   private sessions = new Map<string, RecoverableSession>()
   private projections = new Map<string, RecoverableProjection>()
   private credentialLeases = new Map<string, DesktopCredentialLease>()
@@ -401,6 +402,17 @@ export class DesktopCodeRuntime {
       }
     }
     requireSelectedSkill(runtime.profile, selectedSkillId)
+    if (this.offerRepair && !signal.aborted && !this.checkedProjects.has(bound)) {
+      await this.offerRepair(async () => {
+        this.assertCurrentIdentity(epoch)
+        if (signal.aborted || this.sessions.get(sessionId) !== bound) throw new Error('Session changed')
+        return this.workspaceRoot(sessionId)
+      }).catch(() => console.warn('[desktop-code] workspace permission check unavailable'))
+      this.assertCurrentIdentity(epoch)
+      if (signal.aborted) return { accepted: false, messageId: '' }
+      if (this.sessions.get(sessionId) !== bound) throw new Error('Session changed')
+      this.checkedProjects.add(bound)
+    }
     const prepared = await prepareCodeAttachments(attachments.length ? await this.workspaceRoot(sessionId) : '', text, attachments)
     // Keep workspace paths and file bytes inside the local execution request.
     const localFiles = attachments.map(file => ({ name: file.name, size: file.data.byteLength }))
@@ -592,10 +604,10 @@ export class DesktopCodeRuntime {
     return await inspectWorkspaceFileDiff(await this.workspaceRoot(sessionId), path)
   }
 
-  async commitChanges(sessionId: string, message: string, push = false, branchName?: string) {
+  async commitChanges(sessionId: string, message: string, push = false, branchName?: string, paths?: string[]) {
     await this.bindings?.assertCodeAccess()
     const root = await this.workspaceRoot(sessionId)
-    const result = await this.gitCommits.commitAll(root, message, push, branchName)
+    const result = await this.gitCommits.commitAll(root, message, push, branchName, paths)
     await this.bindings?.updateGitState(sessionId, result.branch, result.commit_hash)
     return result
   }
@@ -757,6 +769,7 @@ export class DesktopCodeRuntime {
       (native: DshNativeEvent) => {
         const active = this.projections.get(sessionId)
         if (active?.turn === projection) active.cursor = Math.max(active.cursor, native.cursor)
+        if (native.nativeType === 'tool/result' && active?.turn === projection) this.taskChanges?.recordResult(sessionId, native.data)
         if (this.offerRepair) failure = sandboxFailure(native) || failure
         for (const event of projector.accept(native)) {
           projection.accept(event)
