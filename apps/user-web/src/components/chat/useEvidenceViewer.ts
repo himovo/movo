@@ -7,9 +7,9 @@ import { evidenceSourceStats } from '../../features/execution-v3/domain/evidence
 import { mergeEvidenceBundles } from '../../composables/evidenceBundles'
 import { t, useLocale } from '../../composables/i18n'
 import { chatChromeMessages } from '../../locales/chatChromeMessages'
-import { answerEvidenceBundle, sourceMatchesCitation } from '../../features/execution-v3/domain/evidenceCitations'
+import { answerEvidenceBundle, citationBundle, sourceMatchesCitation } from '../../features/execution-v3/domain/evidenceCitations'
 
-export function useEvidenceViewer<Message extends { content: string; message_id?: string }>(options: {
+export function useEvidenceViewer<Message extends { content: string; message_id?: string; evidence_bundles?: EvidenceBundleItem[]; evidenceBundles?: EvidenceBundleItem[] }>(options: {
   authToken?: () => string | undefined
   store: (message: Message) => ExecutionStoreV3
   isGenerating: (index: number, message: Message) => boolean
@@ -20,8 +20,13 @@ export function useEvidenceViewer<Message extends { content: string; message_id?
   const evidenceDrawerOpen = ref(false)
   const knowledgeSourceViewerOpen = ref(false)
 
+  function messageBundles(message: Message) {
+    return [...options.store(message).state.evidenceBundles,
+      ...(message.evidence_bundles ?? message.evidenceBundles ?? [])]
+  }
+
   function latestEvidenceBundle(message: Message): EvidenceBundleItem | null {
-    return answerEvidenceBundle(mergeEvidenceBundles(options.store(message).state.evidenceBundles), message.content)
+    return answerEvidenceBundle(mergeEvidenceBundles(messageBundles(message)), message.content)
   }
 
   function shouldShowEvidenceTrigger(index: number, message: Message): boolean {
@@ -50,23 +55,32 @@ export function useEvidenceViewer<Message extends { content: string; message_id?
     evidenceDrawerOpen.value = false
   }
 
+  const citationError = ref(false)
   let selection = 0
   async function openCitation(message: Message, reference: string) {
+    citationError.value = false
     const current = ++selection
-    let bundle = latestEvidenceBundle(message)
+    let bundle = citationBundle(messageBundles(message), reference)
     const id = message.message_id
     const authToken = options.authToken?.()
     // Desktop streams local tool output. Only its server snapshot carries trusted source IDs.
-    if (id?.startsWith('desktop-msg-') && authToken && !bundle?.sources.some(item => sourceMatchesCitation(item, reference))) {
-      const snapshot = await fetchChatMessageEvents(id, 0, { authToken }).catch(() => null)
-      if (!snapshot || current !== selection || id !== message.message_id || authToken !== options.authToken?.()) return
-      for (const event of snapshot.events) {
-        if (event.item_kind === 'evidence') options.store(message).applyEvent(event)
+    if (id?.startsWith('desktop-msg-') && authToken && !bundle) {
+      const valid = () => current === selection && id === message.message_id && authToken === options.authToken?.()
+      for (const delay of [0, 350, 900]) {
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay))
+        if (!valid()) return
+        const snapshot = await fetchChatMessageEvents(id, 0, { authToken }).catch(() => null)
+        if (!valid()) return
+        if (!snapshot) break
+        for (const event of snapshot.events) {
+          if (event.item_kind === 'evidence') options.store(message).applyEvent(event)
+        }
+        bundle = citationBundle(messageBundles(message), reference)
+        if (bundle || !snapshot.live) break
       }
-      bundle = latestEvidenceBundle(message)
     }
     const source = bundle?.sources.find(item => sourceMatchesCitation(item, reference))
-    if (!bundle || !source) return
+    if (!bundle || !source) { citationError.value = true; return }
     activeEvidenceBundle.value = bundle
     openKnowledgeSourceFromDrawer(source)
   }
@@ -95,7 +109,7 @@ export function useEvidenceViewer<Message extends { content: string; message_id?
     shouldShowEvidenceTrigger,
     evidenceTriggerTextForMessage,
     openLatestEvidenceDrawer,
-    openCitation,
+    openCitation, citationError,
     closeEvidenceDrawer,
     closeKnowledgeSourceViewer,
     openKnowledgeSourceFromDrawer,

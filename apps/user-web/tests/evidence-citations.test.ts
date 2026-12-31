@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { answerEvidenceBundle, citationReference, sourceMatchesCitation } from '../src/features/execution-v3/domain/evidenceCitations'
+import { answerEvidenceBundle, citationBundle, citationReference, sourceMatchesCitation } from '../src/features/execution-v3/domain/evidenceCitations'
 import { mergeEvidenceBundles } from '../src/composables/evidenceBundles'
 import type { EvidenceBundleItem, EvidenceSourceItem } from '../src/features/execution-v3/domain/delivery'
 
@@ -51,4 +51,15 @@ test('a passage found by search remains openable when its original-read referenc
     assert.equal(answerEvidenceBundle(bundle, `Supported [1](#knowledge-source=${encodeURIComponent(reference)}).`)?.sources[0], source)
   }
   assert.ok(!sourceMatchesCitation(source, 'other:c1'))
+})
+
+test('direct clicks resolve repeated search references before display deduplication', () => {
+  const bundle = (id: string): EvidenceBundleItem => ({
+    id, ts: 1, summary: '', confirmed_facts: [], open_questions: [],
+    sources: [{ id, citation_id: id, document_id: 'd', chunk_id: 'c', title: 'Title', snippet: 'Text', source_type: 'document' }],
+  })
+  const rows = [bundle('e:old'), bundle('e:new')]
+  assert.equal(mergeEvidenceBundles(rows)?.sources.length, 1)
+  assert.equal(citationBundle(rows, 'e:new'), rows[1])
+  assert.equal(citationBundle(rows, 'e:unknown'), undefined)
 })

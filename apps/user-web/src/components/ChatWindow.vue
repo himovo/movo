@@ -180,7 +180,7 @@ const {
   shouldShowEvidenceTrigger,
   evidenceTriggerTextForMessage,
   openLatestEvidenceDrawer,
-  openCitation,
+  openCitation, citationError,
   closeEvidenceDrawer,
   closeKnowledgeSourceViewer,
   openKnowledgeSourceFromDrawer,
@@ -673,6 +673,9 @@ useChatWindowLifecycle({
         </template>
       </ChatComposer>
     </div>
+    <button v-if="citationError" class="absolute bottom-4 left-1/2 z-50 -translate-x-1/2 rounded bg-red-100 px-3 py-2 text-red-900" role="alert" @click="citationError = false">
+      {{ t('evidence.load_failed') }} ×
+    </button>
     <EvidenceDrawer
       :open="evidenceDrawerOpen"
       :bundle="activeEvidenceBundle"

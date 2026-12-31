@@ -15,6 +15,11 @@ export function sourceMatchesCitation(source: EvidenceSourceItem, reference: str
     (source.citation_id === reference || `${source.document_id}:${source.chunk_id}` === reference))
 }
 
+// Resolve against the original message sources before display deduplication.
+export function citationBundle(bundles: EvidenceBundleItem[], reference: string) {
+  return bundles.find(bundle => bundle.sources?.some(source => sourceMatchesCitation(source, reference)))
+}
+
 export function combinedChannels(sources: EvidenceSourceItem[]): NonNullable<EvidenceSourceItem['retrieval_channels']> {
   return [...new Set(sources.flatMap(source => source.retrieval_channels || []))]
 }
