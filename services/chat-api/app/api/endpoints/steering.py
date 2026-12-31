@@ -11,7 +11,7 @@ from app.dsh_runtime.application import dsh_runtime_application as runtime
 from app.dsh_runtime.bindings import KernelBindingRepository
 from app.dsh_runtime.errors import DshRuntimeError, SteeringRejected
 from app.dsh_runtime.steering.access import Conflict, target
-from app.dsh_runtime.steering.contracts import Command, DesktopAdmission, capability as feature, enabled, guard_capabilities
+from app.dsh_runtime.steering.contracts import Command, DesktopAdmission
 from app.dsh_runtime.steering.gateway import dispatch
 from app.dsh_runtime.steering.approval import with_approval
 from app.dsh_runtime.steering.resources import LimitExceeded, admit
@@ -25,9 +25,7 @@ ID = Path(pattern=r"^[a-zA-Z0-9_-]{1,128}$")
 
 
 @contextmanager
-def guarded(*, settling=False):
-    if not settling and not enabled():
-        raise HTTPException(404, detail={"code": "steering_disabled"})
+def guarded():
     try:
         yield
     except SteeringRejected as exc:
@@ -53,23 +51,21 @@ def guarded(*, settling=False):
 @router.get(ROOT)
 async def capability(message_id: str, session_id: str, request_id: str | None = None,
                      authorization: str | None = Header(default=None)):
-    if not request_id and not enabled():
-        return {"enabled": False}
-    with guarded(settling=bool(request_id)):
+    with guarded():
         tenant, user, _ = await _identity(authorization)
         binding = await target(get_db(), tenant, user, session_id, message_id,
-                               new_input=not request_id, receipt=bool(request_id))
+                               receipt=bool(request_id))
         params = {"run_id": message_id, "generation": message_id}
         if request_id:
             params["request_id"] = request_id
         response = await dispatch(runtime.steering_gateway, binding, "GET", params)
         await with_approval(response, get_db(), binding, user, message_id)
-        return {**response, "generation": message_id, "files_enabled": feature("FILES"),
-                "approval_enabled": feature("APPROVAL")}
+        return {**response, "generation": message_id, "files_enabled": True,
+                "approval_enabled": True}
 
 
 async def submit(method, message_id, command, authorization, steering_id=None):
-    with guarded(settling=method == "DELETE"):
+    with guarded():
         identity = await _identity(authorization)
         return await execute(runtime, get_db(), identity, method, message_id, command, steering_id)
 
@@ -94,9 +90,7 @@ async def remove(message_id: str, command: Command, steering_id: str = ID,
 @router.post("/desktop/dsh/sessions/{kernel_session_id}/turns/steering-admission")
 async def desktop_admission(kernel_session_id: str, command: DesktopAdmission,
                             authorization: str | None = Header(default=None)):
-    if command.method not in {"GET", "DELETE"} and not feature("DESKTOP"):
-        raise HTTPException(403, detail={"code": "desktop_steering_disabled"})
-    with guarded(settling=command.method in {"GET", "DELETE"}):
+    with guarded():
         tenant, user, account = await _identity(authorization)
         db = get_db()
         source = await KernelBindingRepository(db).by_kernel_session(
@@ -105,11 +99,10 @@ async def desktop_admission(kernel_session_id: str, command: DesktopAdmission,
         if not source:
             raise LookupError("binding_missing")
         binding = await target(db, tenant, user, source["conversation_id"], command.message_id,
-                               desktop=(kernel_session_id, command.device_id), new_input=command.method != "DELETE")
+                               desktop=(kernel_session_id, command.device_id))
         await _require_desktop_preset_capability(tenant, user, binding.get("preset_id") or "code")
         data = {"prompt_suffix": "", "references": []}
         if command.method in {"POST", "PATCH"}:
-            guard_capabilities(command.has_files, command.approval_action_id)
             await assert_quota_available(tenant, account)
             data = await admit(runtime, command, tenant, user)
         return {"code": 0, "data": data}

@@ -12,7 +12,7 @@ from app.dsh_runtime.conversation.participants_repository import SessionParticip
 from app.dsh_runtime.events.repository import KernelEventRepository
 from app.dsh_runtime.model_gateway.token import ModelGatewayTokenService
 from app.dsh_runtime.session_live import public_execution_event
-from app.dsh_runtime.steering import access, contracts, revalidate, service
+from app.dsh_runtime.steering import access, revalidate, service
 from app.dsh_runtime.steering.projection import archive
 
 
@@ -22,7 +22,6 @@ def test_claim_and_receipts(real_mongo_db, monkeypatch):
 
 async def _exercise(db, monkeypatch):
     tenant, user, session, run = "tenant", str(ObjectId()), str(ObjectId()), "run"
-    monkeypatch.setenv("MOVO_DSH_STEERING", "1")
     members = SessionParticipantsRepository(db)
     await members.add(tenant_id=tenant, conversation_id=session, user_id=user)
     await db.end_users.insert_one({"_id": ObjectId(user), "main_id": tenant, "status": "active"})
@@ -77,9 +76,7 @@ async def _exercise(db, monkeypatch):
         tools.decide.assert_not_awaited()
 
     await members.add(tenant_id=tenant, conversation_id=session, user_id=user)
-    monkeypatch.setenv("MOVO_DSH_STEERING_SHARED", "0")
-    with pytest.raises(PermissionError):
-        await access.target(db, tenant, user, session, run, new_input=True)
+    assert await access.target(db, tenant, user, session, run)
     await db.chat_sessions.update_one({}, {"$unset": {"active_run": ""}})
     await db.agent_kernel_bindings.update_one({}, {"$set": {"active_turn.status": "completed"}})
     assert await access.target(db, tenant, user, session, run, receipt=True)
@@ -101,18 +98,6 @@ async def _exercise(db, monkeypatch):
     for records in (replay, archive(rows)[0], [public_execution_event(row) for row in rows]):
         assert "redacted" not in str(records)
         assert records[-1]["payload"]["text"] == "kept"
-
-
-def test_rollout(monkeypatch):
-    monkeypatch.setenv("MOVO_DSH_STEERING", "1")
-    contracts.guard_capabilities(True, True)
-    monkeypatch.setenv("MOVO_DSH_STEERING_APPROVAL", "0")
-    with pytest.raises(PermissionError):
-        contracts.guard_capabilities(False, True)
-    monkeypatch.setenv("MOVO_DSH_STEERING_FILES", "0")
-    with pytest.raises(PermissionError):
-        contracts.guard_capabilities(True, False)
-    contracts.guard_capabilities(False, False)
 
 
 def test_recovery_snapshot_skips_committed_prefix_and_keeps_distinct_transitions(real_mongo_db):

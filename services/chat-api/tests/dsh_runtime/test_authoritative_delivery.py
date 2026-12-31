@@ -138,3 +138,39 @@ def test_environment_survives_truncated_summary_and_failure_is_safe():
     result = projector.project(failed, message_id="m")
     assert result["payload"]["code"] == "MODEL_SWITCH_COMPACTION_FAILED"
     assert "private" not in str(result)
+
+
+def test_recovery_preserves_authoritative_answer_across_polls_without_steering() -> None:
+    from app.dsh_runtime.steering.recovery import classify
+
+    async def run() -> None:
+        projector = KernelEventProjector()
+        store = _Store("# Published content")
+        tools = {"write": {"delivery_mode": "authoritative_markdown"}}
+        rows = []
+
+        async def poll(events):
+            guard = AuthoritativeDeliveryGuard(
+                store=store, tool_presentations=tools,
+                tenant_id="tenant", user_id="user", message_id="message",
+            )
+            for event, kind in await classify(events, rows, guard):
+                projected = projector.project(
+                    event, message_id="message", tool_presentations=tools,
+                    **({"assistant_kind": kind} if kind else {}),
+                )
+                row = await guard.apply(event, projected)
+                if row:
+                    rows.append(row)
+
+        answer = _event(3, "agent.message.completed", {
+            "message": {"content": [{"type": "text", "text": "Model summary"}]},
+        })
+        await poll([_started(1, "doc-1", "write"), _completed(2, "doc-1"), answer])
+        assert rows[-1]["item_kind"] == "tool"
+        await poll([answer, _event(4, "turn.completed", {"reason": "stop"})])
+        finals = [row["payload"] for row in rows if row.get("item_kind") == "final_answer"]
+        assert [item["text"] for item in finals] == [store.content]
+        assert finals[0]["source_action_id"] == "doc-1"
+
+    asyncio.run(run())

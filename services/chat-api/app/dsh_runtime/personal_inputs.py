@@ -93,7 +93,7 @@ def _copy_inputs(personal_root, destination, relative, admitted, *, verify_size=
         atomic_personal_copy(personal_root, target, io.BytesIO(content))
         staged.append({
             **item,
-            **({"size": len(content)} if os.getenv("MOVO_DSH_STEERING") == "1" else {}),
+            "size": len(content),
             "local_path": str(Path("/job/home") / relative / name),
         })
     return staged

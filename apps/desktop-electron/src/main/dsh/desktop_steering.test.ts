@@ -49,18 +49,14 @@ function fixture(code: boolean) {
   return { runtime, owner, calls, admissions, bindings, bound }
 }
 
-test('desktop steering is disabled unless explicitly enabled', () => {
-  delete process.env.MOVO_DSH_STEERING
-  assert.deepEqual(steeringBinding('r'), {})
-  process.env.MOVO_DSH_STEERING = '1'
-  process.env.MOVO_DSH_STEERING_DESKTOP = '0'
-  assert.deepEqual(steeringBinding('r'), {})
-  delete process.env.MOVO_DSH_STEERING_DESKTOP
+test('desktop steering binds every turn with its attachment budget', () => {
+  assert.deepEqual(steeringBinding('r', 42), {
+    steering: { run_id: 'r', generation: 'r', initial_bytes: 42 },
+  })
 })
 
 for (const mode of ['code', 'native']) {
   test(mode + ' retains a single owner, admits references and sends private files only to the local host', async t => {
-    process.env.MOVO_DSH_STEERING = '1'
     const { runtime, owner, calls, admissions, bindings, bound } = fixture(mode === 'code')
     const { messageId: run } = await runtime.send('s', 'start')
     const active = owner.projections.get('s')
@@ -97,12 +93,6 @@ for (const mode of ['code', 'native']) {
     await ctrl.execute('s',{...edit,method:'GET',request_id:'req3'})
     assert.ok(calls.at(-1)?.path.endsWith('request_id=req3'))
     const size = calls.length
-    for (const capability of ['FILES','APPROVAL']) {
-      const flag = 'MOVO_DSH_STEERING_' + capability
-      process.env[flag] = '0'
-      try { await assert.rejects(ctrl.execute('s',change), /capability_disabled/) }
-      finally { delete process.env[flag] }
-    }
     await assert.rejects(ctrl.execute('s',{...change,generation:'old'}), /invalid/)
     await assert.rejects(ctrl.execute('s',{...change,attachments:[{...change.attachments[0],relativePath:'../doc.txt'}]}), /relative/)
     await assert.rejects(ctrl.execute('s',{...edit,method:'PATCH',steering_id:'../send',request_id:'req4'}),/invalid/)

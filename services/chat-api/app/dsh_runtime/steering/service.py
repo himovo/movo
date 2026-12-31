@@ -4,7 +4,6 @@ import logging
 
 from app.core.quota_policy import assert_quota_available
 from .access import Conflict, target
-from .contracts import guard_capabilities
 from .approval import approval_status, with_approval
 from .gateway import dispatch
 from .resources import admit, prepare_files
@@ -50,12 +49,11 @@ async def execute(app, db, identity, method, message, command, steering_id=None)
     if method != "POST" and command.approval_action_id:
         raise ValueError("unexpected_approval")
     args = db, tenant, user, command.session_id, message
-    binding = await target(*args, new_input=method != "DELETE")
+    binding = await target(*args)
     body = {"request_id": command.request_id, "run_id": message, "generation": message}
     if steering_id:
         body["expected_revision"] = command.expected_revision
     if method != "DELETE":
-        guard_capabilities(command.documents or command.images, command.approval_action_id)
         if not (command.text.strip() or command.images or command.documents or command.knowledge_references):
             raise ValueError("empty_steering")
         await assert_quota_available(tenant, account)
@@ -76,7 +74,7 @@ async def execute(app, db, identity, method, message, command, steering_id=None)
                 # Let the Host compare the full command digest on a retry.
             body["enterprise_approval_id"] = action
         # Upload checks can outlive a membership or task. Never reroute to a successor.
-        current = await target(*args, new_input=True)
+        current = await target(*args)
         if current["kernel_session_id"] != binding["kernel_session_id"]:
             raise Conflict("turn_changed")
     receipt = await dispatch(app.steering_gateway, binding, method, body, steering_id)

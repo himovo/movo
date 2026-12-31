@@ -50,11 +50,7 @@ class TurnTerminalRecovery:
 
     async def ingest_once(self, *, binding: dict[str, Any], message_id: str) -> bool:
         from .steering.recovery import classify, read_turn
-        from .steering.contracts import enabled
-        steering = enabled()
-        native_events = (await read_turn(self._gateway, self._events, binding, message_id) if steering
-                         else await self._gateway.events_once(
-                             str(binding["kernel_session_id"]), int(binding.get("event_cursor") or 0)))
+        native_events = await read_turn(self._gateway, self._events, binding, message_id)
         writes: list[KernelEventWrite] = []
         profile = await self._profiles.get(str(binding["profile_version"]))
         tool_ui = tool_presentations(profile)
@@ -66,7 +62,7 @@ class TurnTerminalRecovery:
             message_id=message_id,
         )
         prior = []
-        if steering and native_events and int(binding.get("event_cursor") or 0) and isinstance(self._events, KernelEventRepository):
+        if native_events and int(binding.get("event_cursor") or 0) and isinstance(self._events, KernelEventRepository):
             prior = await self._events.all_for_message(
                 message_id, tenant_id=str(binding["tenant_id"]), user_id=str(binding["user_id"]),
             )

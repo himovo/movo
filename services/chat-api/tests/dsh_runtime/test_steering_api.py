@@ -21,20 +21,22 @@ from app.dsh_runtime.conversation.participants_repository import SessionParticip
 from app.memory.evidence import history
 
 
+def test_turn_always_binds_steering_with_initial_attachments():
+    context = {"images": [{"size": 8}], "documents": [{"size": 34}]}
+    assert run_metadata("r", context) == {"run_id": "r", "generation": "r", "initial_bytes": 42}
+
+
 def test_control_plane(real_mongo_db, monkeypatch, tmp_path):
     real_mongo_db.run(exercise(real_mongo_db.db, monkeypatch, tmp_path))
 
 
 async def exercise(db, monkeypatch, tmp_path):
     tenant, user, session, run = 't', 'speaker', str(ObjectId()), 'run-001'
-    monkeypatch.delenv('MOVO_DSH_STEERING', raising=False)
-    assert run_metadata(run, {}) is None
+    assert run_metadata(run, {}) == {"run_id": run, "generation": run, "initial_bytes": 0}
     app = FastAPI()
     app.include_router(endpoint.router)
     url = f'/chat/messages/{run}/steering'
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
-        assert (await client.get(url, params={'session_id':session})).json() == {'enabled':False}
-        monkeypatch.setenv('MOVO_DSH_STEERING','1')
         await db.chat_sessions.insert_one({'_id': ObjectId(session), 'main_id':tenant, 'user_id':'owner',
             'active_run':{'message_id':run,'initiator_user_id':user,'status':'running'}})
         members = SessionParticipantsRepository(db)

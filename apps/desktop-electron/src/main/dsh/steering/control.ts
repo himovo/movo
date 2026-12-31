@@ -13,12 +13,8 @@ type Binding = {
 type State = { epoch: number; bound?: Binding; active?: ActiveProjection }
 type Admission = Pick<DesktopBindingClient, 'admitSteering'>
 
-function enabled() {
-  return process.env.MOVO_DSH_STEERING === '1' && process.env.MOVO_DSH_STEERING_DESKTOP !== '0'
-}
-
 export function steeringBinding(messageId: string, bytes = 0) {
-  return enabled() ? { steering: { run_id: messageId, generation: messageId, initial_bytes: bytes } } : {}
+  return { steering: { run_id: messageId, generation: messageId, initial_bytes: bytes } }
 }
 
 const id = (value: unknown): value is string =>
@@ -46,9 +42,9 @@ export class DesktopSteeringControl {
     private readonly state: (session: string) => State,
   ) {}
 
-  private target(session: string, run: string, settling = false) {
+  private target(session: string, run: string) {
     const { epoch, bound, active } = this.state(session)
-    if ((!enabled() && !settling) || !this.bindings || !id(session) || !id(run) || !bound?.conversationId ||
+    if (!this.bindings || !id(session) || !id(run) || !bound?.conversationId ||
         !bound.runtimeId || !(bound.workspaceId || bound.sandboxDir) || !active ||
         active.turn.messageId !== run) throw new Error('turn_not_steerable')
     const workspace = bound.workspaceId ?? bound.sandboxDir
@@ -56,7 +52,7 @@ export class DesktopSteeringControl {
     const conversation = bound.conversationId
     const check = () => {
       const now = this.state(session)
-      if ((!enabled() && !settling) || now.epoch !== epoch || now.bound !== bound || now.active !== active ||
+      if (now.epoch !== epoch || now.bound !== bound || now.active !== active ||
           bound.runtimeId !== runtime || bound.conversationId !== conversation ||
           (bound.workspaceId ?? bound.sandboxDir) !== workspace ||
           active.turn.messageId !== run || active.turn.ended || active.turn.held ||
@@ -68,7 +64,7 @@ export class DesktopSteeringControl {
   }
 
   async available(session?: string, run?: string) {
-    if (!session && !run) return enabled() && !!this.bindings
+    if (!session && !run) return !!this.bindings
     if (!session || !run) return false
     try {
       const { check, path, bindings } = this.target(session, run)
@@ -89,11 +85,8 @@ export class DesktopSteeringControl {
         (approval_action_id !== undefined && (!mutation || !id(approval_action_id))) ||
         (input.replaces && (!Array.isArray(input.replaces) || !input.replaces.every(id))) ||
         (input.text !== undefined && typeof input.text !== 'string')) throw new Error('invalid_steering_request')
-    const { check, bindings, path } = this.target(session, run_id, !mutation)
+    const { check, bindings, path } = this.target(session, run_id)
     const has_files = mutation && !!input.attachments?.length
-    if ((has_files && process.env.MOVO_DSH_STEERING_FILES === '0') ||
-        (approval_action_id && process.env.MOVO_DSH_STEERING_APPROVAL === '0'))
-      throw new Error('steering_capability_disabled')
     const files = mutation ? encodeFiles(input.attachments) : []
     const text = mutation ? input.text || '' : ''
     const knowledge_references = mutation ? input.knowledge_references : undefined

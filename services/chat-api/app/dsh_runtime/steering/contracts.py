@@ -1,6 +1,5 @@
 """Steering is a command on a specific assistant message, never a new prompt."""
 
-import os
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -9,24 +8,7 @@ from app.api.chat_attachments import Attachment
 from app.knowledge_references.models import KnowledgeReference
 
 
-def enabled() -> bool:
-    return os.getenv("MOVO_DSH_STEERING") == "1"
-
-
-def capability(name: str) -> bool:
-    return enabled() and os.getenv(f"MOVO_DSH_STEERING_{name}", "1") != "0"
-
-
-def guard_capabilities(has_files, approval):
-    if has_files and not capability("FILES"):
-        raise PermissionError("steering_files_disabled")
-    if approval and not capability("APPROVAL"):
-        raise PermissionError("steering_approval_disabled")
-
-
 def run_metadata(message_id, context):
-    if not enabled():
-        return None
     items = [item for kind in ("documents", "images") for item in (context or {}).get(kind) or []]
     return {"run_id": message_id, "generation": message_id,
             "initial_bytes": sum(max(0, int(item.get("size") or 0)) for item in items)}

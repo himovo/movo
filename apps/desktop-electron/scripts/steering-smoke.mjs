@@ -10,7 +10,6 @@ import { DshRuntimeApiClient } from '../dist/main/dsh/runtime_api_client.js'
 import { DesktopNativeRuntime } from '../dist/main/dsh/native_session/desktop_native_runtime.js'
 import { DesktopCodeRuntime } from '../dist/main/dsh/desktop_code_runtime.js'
 
-process.env.MOVO_DSH_STEERING = '1'
 const authToken = 'steering-smoke-' + crypto.randomUUID()
 for (const mode of ['code','native']) {
   test(mode + ' desktop runtime through local HTTP host and actual DSH loop', { timeout: 180000 }, async t => {

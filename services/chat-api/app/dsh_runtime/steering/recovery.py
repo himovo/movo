@@ -48,10 +48,7 @@ async def classify(events, prior, guard):
     """Replay prior output decisions before classifying an interrupted answer."""
     from app.dsh_runtime.turn_reply_buffer import TurnReplyBuffer
 
-    from .contracts import enabled
-    if not enabled():
-        return [(event, None) for event in events]
-    if any(row.get("item_kind") == "steering" for row in prior) or any(e.type == "user.steering" for e in events):
+    if prior:
         await guard.restore(prior)
     buffer = TurnReplyBuffer()
     # Leave an undecided tail behind the cursor until the next poll.

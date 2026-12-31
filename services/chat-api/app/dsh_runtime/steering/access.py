@@ -2,7 +2,6 @@
 
 from app.dsh_runtime.bindings import KernelBindingRepository
 from app.dsh_runtime.conversation.participants_repository import SessionParticipantsRepository
-from .contracts import capability
 from app.dsh_runtime.turn_cancellation import assert_run_initiator, member_conversation
 
 
@@ -10,15 +9,10 @@ class Conflict(ValueError):
     pass
 
 
-async def target(db, tenant, user, session, message, *, desktop=None, new_input=False, receipt=False):
+async def target(db, tenant, user, session, message, *, desktop=None, receipt=False):
     conversation = await member_conversation(
         db, SessionParticipantsRepository(db), session, tenant_id=tenant, user_id=user,
     )
-    if new_input and not capability("SHARED") and (
-        str(conversation.get("user_id")) != user or
-        await SessionParticipantsRepository(db).list(session, tenant_id=tenant)
-    ):
-        raise PermissionError("steering_shared_disabled")
     binding = await KernelBindingRepository(db).current(session, tenant_id=tenant, user_id=user)
     turn = (binding or {}).get("active_turn") or {}
     if (receipt and turn.get("message_id") == message and turn.get("status") in {"completed", "failed", "cancelled"}

@@ -83,7 +83,7 @@ def test_desktop_private_draft_survives_incremental_flush_and_clears_on_withdraw
         assert "updated" not in str(snapshot_rows(final))
 
 
-def test_recovery_holds_unclassified_tail_before_first_guidance(monkeypatch):
+def test_recovery_holds_unclassified_tail_before_first_guidance():
     import asyncio
     answer = SimpleNamespace(type="agent.message.completed",payload={"message":{"content":[{"type":"text","text":"A"}]}})
     status = SimpleNamespace(type="session.status.changed")
@@ -91,9 +91,7 @@ def test_recovery_holds_unclassified_tail_before_first_guidance(monkeypatch):
     guide = SimpleNamespace(type="user.steering")
     async def exercise():
         guard = AsyncMock()
-        monkeypatch.setenv("MOVO_DSH_STEERING","0")
-        assert await classify([answer],[],guard) == [(answer,None)]
-        monkeypatch.setenv("MOVO_DSH_STEERING","1")
+        assert await classify([answer],[],guard) == []
         assert await classify([answer,status],[],guard) == []
         result = await classify([answer,status,guide,step],[],guard)
         assert result == [(answer,"commentary"),(status,None),(guide,None),(step,None)]

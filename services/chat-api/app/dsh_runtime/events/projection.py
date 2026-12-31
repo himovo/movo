@@ -153,9 +153,7 @@ class KernelEventProjector:
                 "ok": ok,
             }
             if presentation.get("delivery_mode") == "authoritative_markdown":
-                from app.dsh_runtime.steering.contracts import enabled
-                if enabled():
-                    payload["delivery_mode"] = "authoritative_markdown"
+                payload["delivery_mode"] = "authoritative_markdown"
             if name == "run_script" and isinstance(result_value, dict):
                 receipt = result_value.get("execution_environment")
                 if isinstance(receipt, dict):
