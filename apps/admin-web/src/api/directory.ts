@@ -37,6 +37,7 @@ export interface DirectoryUserItem {
   loginName: string;
   primaryDepartmentId: string;
   primaryDepartmentName: string;
+  departmentIds?: string[];
   customFields: Record<string, unknown>;
   identities?: UserIdentityBrief[];
   updatedAt: string;
@@ -222,8 +223,8 @@ export async function updateUser(
     status: 'active' | 'disabled';
     source: string;
     sourceUserId: string;
-    primaryDepartmentId: string;
-    departmentIds: string[];
+    primaryDepartmentId?: string;
+    departmentIds?: string[];
     loginName: string;
     resetPassword: string;
     primaryRoleId?: string;

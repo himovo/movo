@@ -17,7 +17,7 @@ from app.api.deps import get_current_admin_user
 from app.api.time_utils import utc_iso
 from app.core.config import settings
 from app.core.db import get_db
-from app.services.department_counts import member_counts
+from app.services.department_counts import member_counts, visible_memberships
 from app.core.product_edition import assert_member_capacity
 from app.product.extensions import get_admin_product_extension
 from app.core.quota_policy import USER_QUOTA_OVERRIDE_COLLECTION, USER_QUOTA_POLICY_COLLECTION
@@ -252,7 +252,7 @@ class UserUpdatePayload(BaseModel):
     source: str = Field(default="local", pattern=r"^[a-z0-9_-]{2,32}$")
     sourceUserId: str = Field(default="", max_length=128)
     employeeNo: str = Field(default="", max_length=64)
-    primaryDepartmentId: str = Field(min_length=1)
+    primaryDepartmentId: str | None = Field(default=None, min_length=1)
     departmentIds: list[str] = Field(default_factory=list)
     loginName: str = Field(default="", max_length=64)
     resetPassword: str = Field(default="", max_length=128)
@@ -553,10 +553,7 @@ async def list_users(
     deps = await db[DEPARTMENT_COLLECTION].find(scoped(current_user, "departments", {"main_id": main_id})).to_list(length=None)
     dep_map = {str(item["_id"]): item.get("name", "") for item in deps}
     rel_rows = await db[USER_ORG_REL_COLLECTION].find({"main_id": main_id, "user_id": {"$in": [str(u["_id"]) for u in users]}}).to_list(length=None)
-    primary_map: dict[str, str] = {}
-    for rel in rel_rows:
-        if rel.get("is_primary"):
-            primary_map[str(rel.get("user_id", ""))] = str(rel.get("org_id", ""))
+    primary_map, memberships = visible_memberships(rel_rows, dep_map)
     user_ids = [str(row["_id"]) for row in users]
     role_assignments = await db[USER_ROLE_COLLECTION].find({"main_id": main_id, "user_id": {"$in": user_ids}}).to_list(length=50000) if user_ids else []
     role_ids = list({str(row.get("role_id") or "") for row in role_assignments if row.get("role_id")})
@@ -610,6 +607,7 @@ async def list_users(
             "sourceUserId": row.get("source_user_id", ""),
             "loginName": row.get("login_name", ""),
             "primaryDepartmentId": primary_map.get(str(row["_id"]), row.get("primary_org_id", "")),
+            "departmentIds": memberships.get(str(row["_id"]), []),
             "primaryDepartmentName": dep_map.get(primary_map.get(str(row["_id"]), row.get("primary_org_id", "")), ""),
             "customFields": custom_value_map.get(str(row["_id"]), {}),
             "identities": identities_by_user.get(str(row["_id"]), []),
@@ -737,8 +735,10 @@ async def update_user(user_id: str, payload: UserUpdatePayload, current_user: di
     existing = await db[USER_COLLECTION].find_one({"_id": user_oid, "main_id": main_id})
     if existing is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="用户不存在")
-    department_ids = payload.departmentIds or [payload.primaryDepartmentId]
-    await _validate_departments(main_id, [payload.primaryDepartmentId, *department_ids])
+    if payload.primaryDepartmentId is not None:
+        await _validate_departments(main_id, [payload.primaryDepartmentId, *payload.departmentIds])
+    elif "departmentIds" in payload.model_fields_set:
+        raise HTTPException(422, detail="incomplete_department_assignment")
     role_service = PositionRoleService()
     if (payload.primaryRoleId is None) != (payload.roleIds is None):
         raise HTTPException(422, detail="incomplete_role_assignment")
@@ -769,9 +769,10 @@ async def update_user(user_id: str, payload: UserUpdatePayload, current_user: di
         "status": payload.status,
         "source": payload.source,
         "source_user_id": payload.sourceUserId.strip(),
-        "primary_org_id": payload.primaryDepartmentId,
         "updated_at": _now(),
     }
+    if payload.primaryDepartmentId is not None:
+        update_doc["primary_org_id"] = payload.primaryDepartmentId
     update_ops: dict[str, Any] = {"$set": update_doc}
     if login_name:
         update_doc["login_name"] = login_name
@@ -794,7 +795,8 @@ async def update_user(user_id: str, payload: UserUpdatePayload, current_user: di
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="登录名已存在") from retry_exc
         else:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="登录名已存在") from exc
-    await _upsert_user_relations(main_id, user_id, payload.primaryDepartmentId, department_ids)
+    if payload.primaryDepartmentId is not None:
+        await _upsert_user_relations(main_id, user_id, payload.primaryDepartmentId, payload.departmentIds)
     if payload.roleIds is not None:
         await role_service.repository.replace_user_roles(main_id, user_id, payload.roleIds, payload.primaryRoleId, actor=str(current_user.get("username", "")))
         await role_service.repository.audit(
@@ -811,7 +813,7 @@ async def update_user(user_id: str, payload: UserUpdatePayload, current_user: di
         "update",
         "user",
         user_id,
-        redact_credential_payload(payload.model_dump()),
+        redact_credential_payload(payload.model_dump(exclude_unset=True)),
     )
     return {"success": True}
 

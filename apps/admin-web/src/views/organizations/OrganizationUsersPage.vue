@@ -428,6 +428,7 @@
 </template>
 
 <script setup lang="ts">
+import { departmentChanges, membershipOf } from './userDepartments';
 import DepartmentField from '@/components/directory/DepartmentField.vue'
 import { can, canDepartment } from '@/access/session'
 import ReportSkeleton from '../../components/ReportSkeleton.vue';
@@ -1218,7 +1219,7 @@ function openCreateUser() {
     loginName: '',
     credentialPassword: '',
     primaryDepartmentId: selectedDeptId.value || firstDepartmentId(departments.value),
-    departmentIds: selectedDeptId.value ? [selectedDeptId.value] : [],
+    departmentIds: [],
     customFields: defaultCustomFields(),
     primaryRoleId: positionRoles.value.find(role => !role.protected && role.status === 'active')?.id || positionRoles.value.find(role => role.status === 'active')?.id || '',
     roleIds: [],
@@ -1227,6 +1228,8 @@ function openCreateUser() {
   userLoginAccessPolicyValue.value = userLoginAccessPolicyExtension?.createValue() ?? null;
   userEditorVisible.value = true;
 }
+
+let originalMembership: ReturnType<typeof membershipOf>;
 
 async function openEditUser(row: DirectoryUserItem) {
   userEditorMode.value = 'edit';
@@ -1248,6 +1251,7 @@ async function openEditUser(row: DirectoryUserItem) {
       message.warning(parseError(error));
     }
   }
+  originalMembership = membershipOf(row);
   userForm.value = {
     id: row.id,
     name: row.name,
@@ -1259,8 +1263,7 @@ async function openEditUser(row: DirectoryUserItem) {
     sourceUserId: row.sourceUserId,
     loginName: row.loginName,
     credentialPassword: '',
-    primaryDepartmentId: row.primaryDepartmentId,
-    departmentIds: row.primaryDepartmentId ? [row.primaryDepartmentId] : [],
+    ...membershipOf(row),
     customFields: defaultCustomFields(customFields),
     primaryRoleId: row.positionRoles?.find(role => role.isPrimary)?.id || '',
     roleIds: row.positionRoles?.map(role => role.id) || [],
@@ -1355,8 +1358,7 @@ async function saveUser() {
         source: userForm.value.source,
         sourceUserId: userForm.value.sourceUserId.trim(),
         loginName: userForm.value.loginName.trim(),
-        primaryDepartmentId: userForm.value.primaryDepartmentId,
-        departmentIds: userForm.value.departmentIds.length ? userForm.value.departmentIds : [userForm.value.primaryDepartmentId],
+        ...departmentChanges(originalMembership, userForm.value),
         resetPassword: userForm.value.credentialPassword,
         ...(editRoles.value ? { primaryRoleId: userForm.value.primaryRoleId, roleIds: userForm.value.roleIds } : {}),
       });
@@ -1481,8 +1483,6 @@ async function updateUserStatus(row: DirectoryUserItem, status: 'active' | 'disa
     source: row.source,
     sourceUserId: row.sourceUserId,
     loginName: row.loginName,
-    primaryDepartmentId: row.primaryDepartmentId,
-    departmentIds: row.primaryDepartmentId ? [row.primaryDepartmentId] : [],
     resetPassword: '',
     primaryRoleId: row.positionRoles?.find(role => role.isPrimary)?.id || row.positionRoles?.[0]?.id || '',
     roleIds: row.positionRoles?.map(role => role.id) || [],

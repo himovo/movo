@@ -41,3 +41,38 @@ def test_profile_only_keeps_assignments(monkeypatch):
     users.update_one.assert_awaited_once()
     service.repository.replace_user_roles.assert_not_awaited()
     service.repository.audit.assert_not_awaited()
+    directory._upsert_user_relations.assert_awaited_once()
+
+
+def test_profile_edit_omits_department_writes(monkeypatch):
+    existing = {"source": "wecom", "primary_org_id": "team"}
+    users = SimpleNamespace(find_one=AsyncMock(return_value=existing), update_one=AsyncMock())
+    monkeypatch.setattr(directory, "get_db", lambda: {directory.USER_COLLECTION: users})
+    for fn in ("_validate_departments", "_upsert_user_relations", "_write_audit", "PositionRoleService"):
+        monkeypatch.setattr(directory, fn, AsyncMock() if fn != "PositionRoleService" else SimpleNamespace)
+    payload = directory.UserUpdatePayload(name="Updated", mobile="123456789", email="test@example.org",
+                                          source="wecom")
+    asyncio.run(directory.update_user(str(ObjectId()), payload, {"main_id": "one"}))
+    changes = users.update_one.call_args.args[1]["$set"]
+    assert changes["name"] == "Updated"
+    assert "primary_org_id" not in changes
+    directory._upsert_user_relations.assert_not_awaited()
+    directory._validate_departments.assert_not_awaited()
+
+
+def test_membership_list_omits_hidden_departments():
+    rows = [{"user_id": "u", "org_id": "team", "is_primary": True},
+            {"user_id": "u", "org_id": "root"}]
+    assert directory.visible_memberships(rows, {"team"}) == ({"u": "team"}, {"u": ["team"]})
+    assert directory.visible_memberships(rows, {"team", "root"})[1]["u"] == ["team", "root"]
+
+
+def test_partial_assignment_fails_before_profile_write(monkeypatch):
+    users = SimpleNamespace(find_one=AsyncMock(return_value={}), update_one=AsyncMock())
+    monkeypatch.setattr(directory, "get_db", lambda: {directory.USER_COLLECTION: users})
+    payload = directory.UserUpdatePayload(name="Updated", mobile="123456789",
+                                          email="test@example.org", departmentIds=["extra"])
+    with pytest.raises(directory.HTTPException) as error:
+        asyncio.run(directory.update_user(str(ObjectId()), payload, {"main_id": "one"}))
+    assert error.value.status_code == 422
+    users.update_one.assert_not_awaited()
