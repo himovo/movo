@@ -1,5 +1,13 @@
+<script lang="ts">
+// Reuse the resolved component when opening another project or conversation.
+let loadedWindow: typeof import('./ChatWindow.vue')['default'] | undefined
+async function loadChatWindow() {
+  return loadedWindow ??= (await import('./ChatWindow.vue')).default
+}
+</script>
+
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, h, shallowRef } from 'vue'
 import ChatWindowLoadError from './ChatWindowLoadError.vue'
 import type { ChatRuntimePane } from '../composables/useChatRuntimeStore'
 import type { CodePaneState } from '../composables/code/useDshCodeRuntime'
@@ -12,14 +20,21 @@ import { capabilities } from '../platform'
 
 defineOptions({ inheritAttrs: false })
 
-const ChatWindow = defineAsyncComponent({
-  loader: () => import('./ChatWindow.vue'),
-  errorComponent: ChatWindowLoadError,
+const createChatWindow = () => defineAsyncComponent({
+  loader: loadChatWindow,
+  errorComponent: () => h(ChatWindowLoadError, {
+    onRetry: () => { ChatWindow.value = createChatWindow() },
+  }),
   onError(_error, retry, fail, attempts) {
     if (attempts < 2) window.setTimeout(retry, 750)
-    else fail()
+    else {
+      console.error('[chat] component load failed', _error)
+      fail()
+    }
   },
 })
+
+const ChatWindow = shallowRef(createChatWindow())
 
 const props = defineProps<{
   pane: ChatRuntimePane
