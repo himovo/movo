@@ -4,7 +4,12 @@ import { highlightCode } from './codeSyntax'
 import { parseUnifiedDiff } from './unifiedDiff'
 
 const props = defineProps<{ diff: string; path: string }>()
-const lines = computed(() => parseUnifiedDiff(props.diff))
+const RAW_GIT_HEADER = /^(?:diff --git |index [0-9a-f]+\.\.[0-9a-f]+|--- |(\+\+\+) )/
+const lines = computed(() => {
+  const parsed = parseUnifiedDiff(props.diff)
+  const filtered = parsed.filter(line => !(line.kind === 'meta' && RAW_GIT_HEADER.test(line.content)))
+  return filtered.length ? filtered : parsed
+})
 const lineNumber = (line: { oldLine: number | null; newLine: number | null }) => line.newLine ?? line.oldLine ?? ''
 const highlightedLine = (line: { content: string; kind: string }) => {
   if (!['add', 'delete', 'context'].includes(line.kind)) return line.content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

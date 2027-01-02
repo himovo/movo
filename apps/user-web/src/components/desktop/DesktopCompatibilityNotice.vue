@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { brandLabel } from '../../product/displayName'
 import { computed } from 'vue'
 import { getLocale } from '../../composables/i18n'
 import { useDesktopCompatibility } from '../../composables/desktop/useDesktopCompatibility'
@@ -13,7 +14,7 @@ const message = computed(() => {
   if (level !== 'server-older' && level !== 'client-older') return ''
   const locale = getLocale()
   const prefix = props.candidate ? desktopCompatibilityMessages.candidate[locale] : ''
-  return `${prefix}${desktopCompatibilityMessages[level][locale]}`
+  return brandLabel(`${prefix}${desktopCompatibilityMessages[level][locale]}`)
 })
 </script>
 
@@ -40,5 +41,5 @@ const message = computed(() => {
 .desktop-compatibility-notice--icon:hover .desktop-compatibility-notice__tooltip, .desktop-compatibility-notice--icon:focus-visible .desktop-compatibility-notice__tooltip { opacity:1; visibility:visible; }
 .desktop-compatibility-notice--inline { justify-content:flex-start; gap:8px; width:100%; padding:8px 10px; border-radius:10px; background:#fffbeb; color:#92400e; font-size:12px; line-height:1.5; }
 .desktop-compatibility-notice:not(.desktop-compatibility-notice--inline):focus-visible { outline:2px solid currentColor; border-radius:6px; }
-:global(html.theme-dark) .desktop-compatibility-notice--inline { background:#422006; color:#fcd34d; }
+:global(html.theme-dark .desktop-compatibility-notice--inline) { background:#422006; color:#fcd34d; }
 </style>

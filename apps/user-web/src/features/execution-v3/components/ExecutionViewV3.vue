@@ -8,7 +8,7 @@ import ProvisionalAssistantItem from './ProvisionalAssistantItem.vue'
 import ActivityItem from './ActivityItem.vue'
 import RepeatedToolCallGroup from './RepeatedToolCallGroup.vue'
 import { hasVisibleActiveRunningLeaf, runningContainerIds } from '../domain/activityPresentation'
-import { collapseRepeatedToolCalls } from '../domain/repeatedToolCalls'
+import { collapseRepeatedToolCalls, visibleActivityCount } from '../domain/repeatedToolCalls'
 import { elapsedRunMs, formatRunDuration } from '../domain/runTiming'
 import { failureMessageKey } from '../domain/failureMessage'
 import type { QuotaNotice } from '../../../composables/useQuotaNotice'
@@ -61,9 +61,8 @@ const terminalDetail = computed(() => {
   const key = failureMessageKey(message)
   return key ? t(key) : message
 })
-const activityCount = computed(() => rows.value.filter(
-  (item) => !['commentary', 'final_answer'].includes(item.kind),
-).length)
+const activityCount = computed(() => visibleActivityCount(timeline.value))
+const singleToolGroupOnly = computed(() => timeline.value.length === 1 && timeline.value[0]?.type === 'tool-group')
 const elapsedText = computed(() => formatRunDuration(
   elapsedRunMs(props.store.state.runStartedAt, props.store.state.runEndedAt, props.connectionLostAt || clock.value),
   locale.value,
@@ -114,6 +113,7 @@ function toggle() {
           :items="entry.items"
           :status-items="entry.statusItems"
           :run-status="store.state.runStatus"
+          :default-open="singleToolGroupOnly"
         />
         <SteeringTimelineItem v-else-if="entry.item.kind === 'steering'" :item="entry.item" />
         <CommentaryItem v-else-if="entry.item.kind === 'commentary'" v-show="!collapsed" :item="entry.item" />
@@ -143,7 +143,7 @@ function toggle() {
 .execution-v3-toggle { display:inline-flex; width:fit-content; min-height:32px; align-items:center; gap:5px; padding:2px 4px; border:0; background:transparent; color:#64748b; cursor:pointer; font-size:13px; font-weight:600; }
 .execution-v3-toggle:focus-visible { outline:2px solid #2563eb; outline-offset:2px; border-radius:6px; }
 .execution-v3-toggle svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transform:rotate(90deg); transition:transform .18s ease; }
-.execution-v3-elapsed { min-width:4.5em; color:#7c8798; font-variant-numeric:tabular-nums; font-weight:500; }
+.execution-v3-elapsed { color:#7c8798; font-variant-numeric:tabular-nums; font-weight:500; }
 .collapsed .execution-v3-toggle svg { transform:rotate(0deg); }
 .execution-v3-list { --timeline-inset:4px; display:flex; flex-direction:column; gap:4px; padding:3px var(--timeline-inset) 7px; }
 .execution-v3-placeholder { display:flex; align-items:center; min-height:28px; }

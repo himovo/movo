@@ -41,3 +41,17 @@ test('packaging embeds only an explicitly selected update service', async () => 
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('macOS privacy descriptions are localized in the main bundle only', async () => {
+  const yaml = require('js-yaml')
+  const config = yaml.load(await readFile(new URL('../electron-builder.yml', import.meta.url), 'utf8'))
+  const keys = ['NSMicrophoneUsageDescription', 'NSCameraUsageDescription']
+  for (const key of keys) assert.match(config.mac.extendInfo[key], /MOVO/)
+  const translations = config.mac.extraResources.find(entry => entry.from === 'assets/mac-privacy')
+  assert.equal(translations.to, '.')
+  for (const language of ['zh_CN', 'zh_TW']) {
+    const file = new URL('../assets/mac-privacy/' + language + '.lproj/InfoPlist.strings', import.meta.url)
+    const strings = await readFile(file, 'utf8')
+    for (const key of keys) assert.ok(strings.includes('"' + key + '" = "MOVO'))
+  }
+})

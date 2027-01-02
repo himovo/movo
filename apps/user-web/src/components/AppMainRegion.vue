@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayName } from '../product/displayName'
 import type { SessionHeaderDetail } from '../composables/sessionHeaderState'
 import type { SessionSummary } from '../api/sessions'
 import type { AppView } from '../composables/useAppNavigation'
@@ -52,7 +53,7 @@ const emit = defineEmits<{
   <main class="app-main flex-1 flex flex-col min-w-0 min-h-0 bg-white">
     <MobileChatHeader
       v-if="mobile"
-      :title="currentSessionId ? chatHeaderTitle : 'MOVO'"
+      :title="currentSessionId ? chatHeaderTitle : displayName"
       @open-drawer="emit('open-mobile-drawer')"
       @new-chat="emit('new-chat')"
     />

@@ -26,6 +26,7 @@ import { useSessionShareLanding } from './composables/useSessionShareLanding'
 import { computed, ref, watch } from 'vue'
 import AppChatPanes from './components/AppChatPanes.vue'
 import type { AppChatPaneActions } from './components/chat/appChatPaneActions'
+import { registerDisplayName } from './product/displayName'
 import { registerProductMessages, t, useLocale } from './composables/i18n'
 import { themeOverridesForPlatform } from './composables/naiveThemeOverrides'
 import { useAppPreferences } from './composables/useAppPreferences'
@@ -65,6 +66,7 @@ import { useMobileViewport } from './composables/useMobileViewport'
 const ProductLoginModal = productUiExtension.loginModal
 const ProductBillingModal = productUiExtension.billingModal
 const ProductCreateOrganizationModal = productUiExtension.createOrganizationModal
+registerDisplayName(productUiExtension.getSystemName)
 registerProductMessages(productUiExtension.messages)
 
 const {

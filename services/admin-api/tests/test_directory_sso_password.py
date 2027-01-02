@@ -76,3 +76,25 @@ def test_partial_assignment_fails_before_profile_write(monkeypatch):
         asyncio.run(directory.update_user(str(ObjectId()), payload, {"main_id": "one"}))
     assert error.value.status_code == 422
     users.update_one.assert_not_awaited()
+
+
+def test_rename_is_strict_and_preserves_other_fields(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    users = SimpleNamespace(find_one=AsyncMock(return_value={"source": "wecom"}), update_one=AsyncMock())
+    monkeypatch.setattr(directory, "get_db", lambda: {directory.USER_COLLECTION: users})
+    monkeypatch.setattr(directory, "_write_audit", AsyncMock())
+    app = FastAPI()
+    app.include_router(directory.router)
+    app.dependency_overrides[directory.get_current_admin_user] = lambda: {"main_id": "one"}
+    url = f"/users/{ObjectId()}"
+    with TestClient(app) as client:
+        for invalid in ({"name": " "}, {"name": "New", "roleIds": ["admin"]}, {"name": "New", "departmentIds": []}):
+            assert client.put(url, json=invalid).status_code == 422
+        assert client.put(url, json={"name": " New "}).status_code == 200
+    users.update_one.assert_awaited_once()
+    changes = users.update_one.call_args.args[1]["$set"]
+    assert set(changes) == {"name", "updated_at"}
+    assert changes["name"] == "New"
+    directory._write_audit.assert_awaited_once()

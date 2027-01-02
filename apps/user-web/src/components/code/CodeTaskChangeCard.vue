@@ -4,7 +4,7 @@ import CheckmarkCircleOutline from '@vicons/ionicons5/es/CheckmarkCircleOutline'
 import ChevronDownOutline from '@vicons/ionicons5/es/ChevronDownOutline'
 import ChevronUpOutline from '@vicons/ionicons5/es/ChevronUpOutline'
 import GitCompareOutline from '@vicons/ionicons5/es/GitCompareOutline'
-import RefreshOutline from '@vicons/ionicons5/es/RefreshOutline'
+import ArrowUndoOutline from '@vicons/ionicons5/es/ArrowUndoOutline'
 import { changePreviewDocument, changePreviewKind } from './changePreview'
 import type { DocumentInfo } from '../chat/types'
 import { t } from '../../composables/i18n'
@@ -63,7 +63,7 @@ onBeforeUnmount(() => clearTimeout(confirmTimer))
         <strong>{{ current.undone ? copy('undone') : taskChangeCardMessages.edited[locale === 'en' ? 'en' : 'zh'](current.files.length) }}</strong>
         <span v-if="!current.undone"><b>+{{ current.additions }}</b><i>-{{ current.deletions }}</i></span>
       </div>
-      <button v-if="current.undo_available" type="button" class="undo-button" :class="{ confirm: confirmUndo }" :disabled="undoing" @click="requestUndo"><RefreshOutline />{{ undoing ? copy('undoing') : confirmUndo ? copy('confirmUndo') : copy('undo') }}</button>
+      <button v-if="current.undo_available" type="button" class="undo-button" :class="{ confirm: confirmUndo }" :disabled="undoing" @click="requestUndo"><ArrowUndoOutline />{{ undoing ? copy('undoing') : confirmUndo ? copy('confirmUndo') : copy('undo') }}</button>
       <button v-if="!current.undone" type="button" class="review-button" @click="emit('review', current)">{{ copy('review') }}</button>
     </header>
     <div v-if="!current.undone" class="file-list">

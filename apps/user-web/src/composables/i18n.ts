@@ -1,3 +1,4 @@
+import { brandLabel } from '../product/displayName'
 import { computed, ref } from 'vue'
 import { messages, type Locale, type MessageKey } from '../locales/messages'
 import type { ProductLocaleMessages } from '../product/contracts'
@@ -56,6 +57,7 @@ export function getLocale(): Locale {
 export function t(key: string, params?: Record<string, string | number>): string {
   const entry = productMessages[key] || messages[key as MessageKey] as LabelMap | undefined
   const template = entry?.[_locale.value] || entry?.zh || key
+  if (entry) return brandLabel(template, params)
   if (!params) return template
   return template.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? `{${name}}`))
 }

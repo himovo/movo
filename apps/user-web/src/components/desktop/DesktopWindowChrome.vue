@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayName } from '../../product/displayName'
 import { mountInspectorAnchor } from '../chat/inspectorAnchor'
 import FolderOpenOutline from '@vicons/ionicons5/es/FolderOpenOutline'
 import GitCompareOutline from '@vicons/ionicons5/es/GitCompareOutline'
@@ -76,8 +77,8 @@ const emit = defineEmits<{
   >
     <div class="desktop-window-chrome__sidebar">
       <span class="desktop-window-chrome__brand">
-        <img src="/movo-logo.png" :alt="windowsTitleBar && (navigationWidth || 260) <= 64 ? 'MOVO' : ''" />
-        <span>MOVO</span>
+        <img src="/movo-logo.png" :alt="windowsTitleBar && (navigationWidth || 260) <= 64 ? displayName : ''" />
+        <span>{{ displayName }}</span>
       </span>
       <button
         v-if="!windowsTitleBar && secondaryNavigationAvailable && !sidebarCollapsed"
@@ -96,9 +97,9 @@ const emit = defineEmits<{
     </div>
     <div class="desktop-window-chrome__content">
       <div class="desktop-window-chrome__context">
-        <span v-if="!windowsTitleBar && sidebarCollapsed" class="desktop-window-chrome__brand desktop-window-chrome__collapsed-brand" aria-label="MOVO">
+        <span v-if="!windowsTitleBar && sidebarCollapsed" class="desktop-window-chrome__brand desktop-window-chrome__collapsed-brand" :aria-label="displayName">
           <img src="/movo-logo.png" alt="" />
-          <span>MOVO</span>
+          <span>{{ displayName }}</span>
         </span>
         <button
           v-if="!windowsTitleBar && secondaryNavigationAvailable && sidebarCollapsed"

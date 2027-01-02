@@ -16,7 +16,7 @@ export const labels = {
     conflict: "记忆已在其他地方更新，请先复制你的修改，再重新加载。",
     refresh: "重新加载",
     help: "每行一条。修改或移除某行也会清除该行原有的细节。",
-    content: "例如，我是 MOVO 的创始人。",
+    content: "例如，我喜欢先看结论，再看详细分析。",
   },
   en: {
     title: "Long-term memory",
@@ -35,6 +35,6 @@ export const labels = {
     conflict: "Memory changed elsewhere. Copy your edits before reloading.",
     refresh: "Reload",
     help: "One fact per line. Changing or removing a line clears its previous details.",
-    content: "For example, I founded MOVO.",
+    content: "For example, I prefer the main takeaway first, followed by a detailed analysis.",
   },
 }

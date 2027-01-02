@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayName } from '../../product/displayName'
 import { onMounted, ref } from 'vue'
 import { NAlert, NButton, NInput } from 'naive-ui'
 import { connectEnterpriseServer, getSettings } from '../../platform'
@@ -38,7 +39,7 @@ async function connect() {
           <div class="mb-10 flex h-14 w-16 items-center justify-center rounded-2xl border border-white/25 bg-white/10" aria-hidden="true">
             <img src="/movo-logo.png" alt="" class="h-10 w-12 object-contain" />
           </div>
-          <p class="text-xs font-semibold uppercase tracking-[0.22em] text-blue-100">MOVO Desktop</p>
+          <p class="text-xs font-semibold uppercase tracking-[0.22em] text-blue-100">{{ displayName }} Desktop</p>
           <h1 class="mt-4 text-3xl font-semibold leading-tight">{{ t('desktop.server.title') }}</h1>
           <p class="mt-4 max-w-sm text-sm leading-6 text-blue-100">{{ t('desktop.server.description') }}</p>
         </div>

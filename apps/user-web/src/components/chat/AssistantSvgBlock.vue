@@ -44,6 +44,6 @@ async function download() {
 .assistant-svg-source { width: 100%; min-width: 0; margin-top: 8px; }
 .assistant-svg-source pre { overflow: auto; max-height: 320px; margin: 0; padding: 12px; white-space: pre; }
 .assistant-svg-preview > img:focus-visible, .assistant-svg-actions button:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
-:global(html.theme-dark) .assistant-svg-actions button { color: #94a3b8; }
-:global(html.theme-dark) .assistant-svg-actions button:hover { background: #1e293b; color: #93c5fd; }
+:global(html.theme-dark .assistant-svg-actions button) { color: #94a3b8; }
+:global(html.theme-dark .assistant-svg-actions button:hover) { background: #1e293b; color: #93c5fd; }
 </style>

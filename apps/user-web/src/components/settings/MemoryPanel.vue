@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { brandLabel } from '../../product/displayName'
 import MemoryLabel from './MemoryLabel.vue'
 import productUiExtension from "@movo-product-extension"
 import { computed, ref, onMounted } from 'vue'
@@ -53,7 +54,7 @@ onMounted(() => sync())
           @update:value="v => sync(v ? 'enable' : 'disable')" />
       </div>
       <div class="row">
-        <div><MemoryLabel kind="summary">{{ l.summary }}</MemoryLabel><p>{{ editing ? l.help : l.description }}</p></div>
+        <div><MemoryLabel kind="summary">{{ l.summary }}</MemoryLabel><p>{{ editing ? l.help : brandLabel(l.description) }}</p></div>
         <NButton v-if="!editing" secondary :disabled="busy" @click="draft = state.summary; editing = true">{{ l.manage }}</NButton>
       </div>
       <div v-if="editing" class="editor">

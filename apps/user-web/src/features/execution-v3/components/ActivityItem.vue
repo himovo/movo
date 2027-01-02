@@ -8,7 +8,7 @@ import ToolScreenshotStrip from '../../../components/embedded-browser/ToolScreen
 import { activityOutcome, activityStateMessageKey } from '../domain/activityPresentation'
 import { commandStatusLabelKey, toolActionLabelKey, toolCallSummary, toolDisplayName } from '../domain/repeatedToolCalls'
 import { failureMessageKey } from '../domain/failureMessage'
-import { localizedInternalToolLabel, localizedKnownInternalToolLabel } from '../domain/internalToolLabels'
+import { isKnownInternalTool, localizedInternalToolLabel, localizedKnownInternalToolLabel } from '../domain/internalToolLabels'
 import type { ExecutionStateV3 } from '../domain/model'
 
 const props = withDefaults(defineProps<{ item: ExecutionItemV3; active?: boolean; runStatus?: ExecutionStateV3['runStatus'] }>(), {
@@ -26,7 +26,7 @@ const category = computed(() => {
 const outcome = computed(() => activityOutcome(props.item.payload))
 const activelyRunning = computed(() => props.item.status === 'running' && props.active)
 const stateText = computed(() => {
-  if (props.item.kind === 'tool' && props.item.status === 'failed') return ''
+  if (props.item.kind === 'tool' && props.item.status === 'failed') return t('execution.v3.tool_attempt_unsuccessful')
   const key = activityStateMessageKey(props.item.status, outcome.value, props.item.payload)
   return key ? t(key) : ''
 })
@@ -51,6 +51,7 @@ const text = computed(() => {
     const commandLabel = commandStatusLabelKey(props.item)
     if (commandLabel) return t(commandLabel)
     const name = localizedKnownInternalToolLabel(payload.name, toolDisplayName(props.item))
+    if (name && isKnownInternalTool(payload.name)) return name
     return name ? t('execution.v3.tool_call_named', { name }) : t(toolActionLabelKey(props.item))
   }
   if (props.item.kind === 'subagent') return String(payload.goal || payload.summary || '')
@@ -73,10 +74,10 @@ const detail = computed(() => props.item.kind === 'tool' ? toolCallSummary(props
 </script>
 
 <template>
-  <div v-if="text" class="activity-row" :class="[`category-${category}`, `status-${item.kind === 'tool' && item.status === 'failed' ? 'completed' : item.status}`, `outcome-${item.kind === 'tool' && item.status === 'failed' ? 'none' : outcome || 'none'}`, { 'actively-running': activelyRunning, 'tool-activity-row': item.kind === 'tool' }]">
-    <ActivityIcon :category="item.kind === 'tool' ? toolActionLabelKey(item) : category" :kind="item.kind" />
+  <div v-if="text" class="activity-row" :class="[`category-${category}`, `status-${item.kind === 'tool' && item.status === 'failed' ? 'tool-failed' : item.status}`, `outcome-${item.kind === 'tool' && item.status === 'failed' ? 'none' : outcome || 'none'}`, { 'actively-running': activelyRunning, 'tool-activity-row': item.kind === 'tool' }]">
+    <ActivityIcon :category="item.kind === 'tool' ? toolActionLabelKey(item) : category" :kind="item.kind" :tool-name="item.kind === 'tool' ? String(item.payload?.name || '') : undefined" />
     <span class="activity-copy">{{ text }}</span>
-    <span v-if="detail" class="activity-detail">{{ detail }}</span>
+    <span v-if="detail" class="activity-detail" :title="detail">{{ detail }}</span>
     <span v-if="stateText" class="activity-state">{{ stateText }}</span>
     <ToolErrorDetails v-if="item.kind === 'tool' && item.status === 'failed' && item.payload?.error" :error="String(item.payload.error)" />
     <ToolScreenshotStrip v-if="item.kind === 'tool' && Array.isArray(item.payload?.images) && item.payload.images.length" :images="item.payload.images" />
@@ -118,7 +119,7 @@ const detail = computed(() => props.item.kind === 'tool' ? toolCallSummary(props
   animation:activity-sheen 1.7s linear infinite;
 }
 .status-completed { --activity-color:#64748b; }
-.status-failed,.category-warning,.category-error,.outcome-inconclusive { --activity-color:#b45309; }
+.status-failed,.status-tool-failed,.category-warning,.category-error,.outcome-inconclusive { --activity-color:#b45309; }
 .outcome-needs_repair { --activity-color:#9a3412; }
 .status-abandoned { --activity-color:#64748b; }
 .activity-state { margin-left:auto; flex:none; color:var(--activity-color); font-size:11px; }

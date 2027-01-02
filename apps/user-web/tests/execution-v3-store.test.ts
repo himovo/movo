@@ -7,7 +7,8 @@ import { isRef, reactive, watch } from 'vue'
 import { useAuthoritativeMessages } from '../src/components/chat/useAuthoritativeMessages'
 import { refreshAfterRun } from '../src/composables/chatRuntimeRefresh'
 import { activityOutcome, activityStateMessageKey, hasActiveRunningLeaf, hasVisibleActiveRunningLeaf, runningContainerIds } from '../src/features/execution-v3/domain/activityPresentation'
-import { collapseRepeatedToolCalls, groupToolCapability, toolActionLabelKey, toolCallDetail, toolCallSummary, toolCapabilityKeys, toolDisplayName } from '../src/features/execution-v3/domain/repeatedToolCalls'
+import { collapseRepeatedToolCalls, groupToolCapability, toolActionLabelKey, toolCallDetail, toolCallSummary, toolCapabilityKeys, toolDisplayName, visibleActivityCount } from '../src/features/execution-v3/domain/repeatedToolCalls'
+import { isKnownInternalTool } from '../src/features/execution-v3/domain/internalToolLabels'
 import { elapsedRunMs, formatRunDuration } from '../src/features/execution-v3/domain/runTiming'
 import { applyAssistantContentEvent } from '../src/features/execution-v3/domain/assistantContent'
 import { decideToolApproval, listPendingToolApprovals } from '../src/api/toolApprovals'
@@ -62,6 +63,15 @@ function event(overrides: Partial<ExecutionEventV3>): ExecutionEventV3 {
   assert.equal(timeline[1].type === 'tool-group' && timeline[1].items.length, 2)
   assert.equal(timeline[1].type === 'tool-group' && timeline[1].statusItems.length, 4)
   assert.deepEqual(timeline[1].type === 'tool-group' && timeline[1].items.map(item => item.id), ['bash-1', 'read-1'])
+  assert.equal(visibleActivityCount(timeline), 2)
+  assert.equal(toolCallSummary({ ...items[3], payload: { name: 'glob', args: { pattern: '**/*', path: 'ux-demo-project' } } } as any), 'ux-demo-project')
+  assert.equal(isKnownInternalTool('external_search'), true)
+  assert.equal(isKnownInternalTool('mcp_custom_tool'), false)
+  const withPresent = collapseRepeatedToolCalls([
+    items[5],
+    { ...items[5], id: 'present-1', payload: { name: 'present', args: { paths: ['ux_test.txt'] } } },
+  ] as any)
+  assert.equal(visibleActivityCount(withPresent), 1)
   const mixedTools = [items[3], items[5], { ...items[3], id: 'bash-2' }]
   assert.equal(groupToolCapability(mixedTools), 'execution.v3.activity.run_commands')
   assert.equal(groupToolCapability(mixedTools.map((item, index) => index === 1 ? { ...item, status: 'running' } : item)), 'execution.v3.activity.read_files')

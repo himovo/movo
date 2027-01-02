@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayName as productName } from '../product/displayName'
 import { vRailHints } from './sidebar/railHints'
 import { computed, ref } from 'vue'
 import { t, useLocale } from '../composables/i18n'
@@ -48,10 +49,10 @@ const emit = defineEmits<{
     class="app-sidebar w-[260px] bg-[#f8fafc] flex flex-col border-r border-slate-200/85 shadow-[1px_0_0_rgba(15,23,42,0.02)]"
     :class="{ 'is-mobile-drawer-open': mobile && mobileDrawerOpen, 'web-rail': collapsed }"
   >
-    <div v-if="!desktop" class="flex h-14 items-center justify-between gap-2.5 px-4" aria-label="MOVO">
-      <div class="flex items-center gap-2.5">
-        <img :title="collapsed ? 'MOVO' : undefined" src="/movo-logo.png" :alt="collapsed ? 'MOVO' : ''" class="h-8 object-contain" :class="collapsed ? 'w-8' : 'w-10'" />
-        <span v-show="!collapsed" class="text-[15px] font-extrabold tracking-[0.14em] text-slate-800">MOVO</span>
+    <div v-if="!desktop" class="sidebar-brand flex h-14 items-center justify-between gap-2.5 px-4" :aria-label="productName">
+      <div class="flex min-w-0 items-center gap-2.5">
+        <img :title="collapsed ? productName : undefined" src="/movo-logo.png" :alt="collapsed ? productName : ''" class="h-8 object-contain" :class="collapsed ? 'w-8' : 'w-10'" />
+        <span v-show="!collapsed" class="truncate text-[15px] font-extrabold tracking-[0.14em] text-slate-800">{{ productName }}</span>
       </div>
       <button
         v-if="mobile"
@@ -188,10 +189,10 @@ const emit = defineEmits<{
   scrollbar-width: none;
 }
 .web-rail > [data-user-menu] { flex: none; display: flex; justify-content: center; padding: 10px 0; }
-.web-rail > [aria-label="MOVO"], .web-rail .sidebar-quick-actions { flex-shrink: 0; }
+.web-rail > .sidebar-brand, .web-rail .sidebar-quick-actions { flex-shrink: 0; }
 .web-rail .sidebar-navigation { display: none; }
 .app-sidebar.web-rail { width: 52px; flex: 0 0 52px; }
-.web-rail > [aria-label="MOVO"] { height: auto; flex-direction: column; gap: 8px; padding: 12px 0 0; }
+.web-rail > .sidebar-brand { height: auto; flex-direction: column; gap: 8px; padding: 12px 0 0; }
 .web-rail .sidebar-quick-actions { flex-direction: column; padding-inline: 0; }
 .web-rail .sidebar-new-chat-btn { flex: none; width: 36px; justify-content: center; padding: 0; }
 

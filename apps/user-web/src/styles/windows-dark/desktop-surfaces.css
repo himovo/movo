@@ -1,0 +1,58 @@
+/* Keep low-opacity decorations and document content unchanged. */
+html.theme-dark.platform-desktop .bg-white\/45 {
+  background-color: rgb(15 23 42 / 45%) !important;
+}
+
+html.theme-dark.platform-desktop :is(.bg-white\/60, .bg-white\/70, .bg-white\/80, .bg-\[\#fdfdfd\], .hover\:bg-white:hover, .hover\:bg-slate-50\/80:hover) {
+  background-color: #1b2a3f !important;
+}
+
+html.theme-dark.platform-desktop :is(.bg-blue-50\/50, .bg-blue-50\/70, .bg-blue-50\/80) {
+  background-color: #1e3a5f !important;
+}
+
+html.theme-dark.platform-desktop :is(
+  .tool-error-details pre, .tool-error-details summary:hover,
+  .tool-screenshot-thumb, .activity-actions button,
+  .studio :is(input, select, textarea), .upload-box input[type=file],
+  .script-drawer-body > .script-plugin-actions, .script-code-empty
+) {
+  background: #17283e;
+  border-color: #354961;
+  color: #dce8fa;
+}
+
+html.theme-dark.platform-desktop :is(.quota-notice, .git-warning, .undo-button.confirm) {
+  background: #43351f !important;
+  border-color: #805d30;
+  color: #ffe0aa !important;
+}
+
+html.theme-dark.platform-desktop .quota-notice p {
+  color: #ffd28a;
+}
+
+html.theme-dark.platform-desktop :is(.status-retry:hover, .preview-chip-danger) {
+  background: #462b39;
+  border-color: #844754;
+  color: #ffb7bf;
+}
+
+html.theme-dark.platform-desktop .result-field {
+  background: #183e37;
+  border-color: #325f57;
+  color: #a5ecd1;
+}
+
+html.theme-dark.platform-desktop form.studio {
+  background: #111b2b;
+  color: #edf4ff;
+}
+
+html.theme-dark.platform-desktop form.studio label {
+  color: #bccce2;
+}
+
+html.theme-dark.platform-desktop form.studio :is(input, select, textarea):focus {
+  border-color: #6ea3ff;
+}

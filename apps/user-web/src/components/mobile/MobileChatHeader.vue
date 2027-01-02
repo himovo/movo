@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayName } from '../../product/displayName'
 import { t } from '../../composables/i18n'
 
 defineProps<{
@@ -28,7 +29,7 @@ const emit = defineEmits<{
 
     <div class="min-w-0 flex-1 text-center">
       <span class="block truncate text-[15px] font-semibold text-slate-900">
-        {{ title || 'MOVO' }}
+        {{ title || displayName }}
       </span>
     </div>
 

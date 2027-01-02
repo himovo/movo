@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NModal } from 'naive-ui'
 import SettingsPanel from '../SettingsPanel.vue'
 import { t } from '../../composables/i18n'
 
@@ -7,16 +8,12 @@ const emit = defineEmits<{ close: [] }>()
 </script>
 
 <template>
-  <div
-    v-if="open"
-    class="desktop-settings-modal fixed inset-0 z-[80] flex items-start justify-center bg-slate-900/30 px-4 pb-4 pt-16 backdrop-blur-[2px]"
-    @click.self="emit('close')"
-  >
+  <n-modal :show="open" :close-on-esc="true" @update:show="visible => { if (!visible) emit('close') }">
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="desktop-settings-title"
-      class="flex max-h-[calc(100vh-80px)] w-full max-w-2xl flex-col overflow-hidden rounded-[28px] border border-gray-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.18)]"
+      class="desktop-settings-modal mx-auto flex max-h-[calc(100vh-80px)] w-[calc(100%-32px)] max-w-2xl flex-col overflow-hidden rounded-[28px] border border-gray-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,0.18)]"
     >
       <div class="flex shrink-0 items-center justify-between border-b border-gray-100 py-2 pl-6 pr-3">
         <div id="desktop-settings-title" class="text-lg font-semibold text-gray-900">{{ t('settings.modal.title') }}</div>
@@ -32,5 +29,5 @@ const emit = defineEmits<{ close: [] }>()
         <SettingsPanel />
       </div>
     </div>
-  </div>
+  </n-modal>
 </template>

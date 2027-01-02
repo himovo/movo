@@ -14,6 +14,7 @@ from pymongo.errors import DuplicateKeyError
 from app.core.report_capacity import report_slot
 from app.product.authorization import scoped, visible
 from app.api.deps import get_current_admin_user
+from .directory_user_update import UserRenamePayload, UserUpdatePayload
 from app.api.time_utils import utc_iso
 from app.core.config import settings
 from app.core.db import get_db
@@ -242,22 +243,6 @@ class UserCreatePayload(BaseModel):
     initialPassword: str = Field(default="", max_length=128)
     primaryRoleId: str = Field(min_length=1)
     roleIds: list[str] = Field(min_length=1)
-
-
-class UserUpdatePayload(BaseModel):
-    name: str = Field(min_length=1, max_length=64)
-    mobile: str = Field(min_length=1, max_length=32)
-    email: str = Field(min_length=1, max_length=128)
-    status: str = Field(default="active", pattern=r"^(active|disabled)$")
-    source: str = Field(default="local", pattern=r"^[a-z0-9_-]{2,32}$")
-    sourceUserId: str = Field(default="", max_length=128)
-    employeeNo: str = Field(default="", max_length=64)
-    primaryDepartmentId: str | None = Field(default=None, min_length=1)
-    departmentIds: list[str] = Field(default_factory=list)
-    loginName: str = Field(default="", max_length=64)
-    resetPassword: str = Field(default="", max_length=128)
-    primaryRoleId: str | None = Field(default=None, min_length=1)
-    roleIds: list[str] | None = Field(default=None, min_length=1)
 
 
 class UserFieldDefPayload(BaseModel):
@@ -728,13 +713,32 @@ async def create_user(payload: UserCreatePayload, current_user: dict = Depends(g
 
 
 @router.put("/users/{user_id}")
-async def update_user(user_id: str, payload: UserUpdatePayload, current_user: dict = Depends(get_current_admin_user)) -> dict[str, bool]:
+async def update_user(user_id: str, payload: UserUpdatePayload | UserRenamePayload, current_user: dict = Depends(get_current_admin_user)) -> dict[str, bool]:
     main_id = _main_id(current_user)
     db = get_db()
     user_oid = _safe_oid(user_id, "用户ID无效")
     existing = await db[USER_COLLECTION].find_one({"_id": user_oid, "main_id": main_id})
     if existing is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="用户不存在")
+    if isinstance(payload, UserRenamePayload):
+        await db[USER_COLLECTION].update_one(
+            {"_id": user_oid, "main_id": main_id}, {"$set": {"name": payload.name, "updated_at": _now()}}
+        )
+    else:
+        await _update_profile(main_id, user_id, user_oid, existing, payload, current_user)
+    await _write_audit(
+        main_id,
+        str(current_user.get("username", "")),
+        "update",
+        "user",
+        user_id,
+        redact_credential_payload(payload.model_dump(exclude_unset=True)),
+    )
+    return {"success": True}
+
+
+async def _update_profile(main_id, user_id, user_oid, existing, payload: UserUpdatePayload, current_user):
+    db = get_db()
     if payload.primaryDepartmentId is not None:
         await _validate_departments(main_id, [payload.primaryDepartmentId, *payload.departmentIds])
     elif "departmentIds" in payload.model_fields_set:
@@ -807,15 +811,6 @@ async def update_user(user_id: str, payload: UserUpdatePayload, current_user: di
             user_id,
             {"primaryRoleId": payload.primaryRoleId, "roleIds": payload.roleIds},
         )
-    await _write_audit(
-        main_id,
-        str(current_user.get("username", "")),
-        "update",
-        "user",
-        user_id,
-        redact_credential_payload(payload.model_dump(exclude_unset=True)),
-    )
-    return {"success": True}
 
 
 @router.delete("/users/{user_id}")

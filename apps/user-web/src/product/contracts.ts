@@ -9,6 +9,7 @@ export type AgentPresentation = { name: string; greetings: Array<{ zh: string; e
 export type ProductUiExtension = {
   entryVisibility?: Ref<EntryVisibility>
   refreshEntryVisibility?: () => void
+  getSystemName?: () => string
   extensionId: string
   loginModal: Component
   billingModal?: Component

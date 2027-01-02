@@ -48,7 +48,14 @@ mac:
   category: public.app-category.productivity
   identity: null
   icon: build/icon.icns
+  extendInfo:
+    NSMicrophoneUsageDescription: MOVO uses the microphone to record audio when you start voice input.
+    NSCameraUsageDescription: MOVO uses the camera to capture images when you choose to take a photo.
   extraResources:
+    - from: assets/mac-privacy
+      to: .
+      filter:
+        - "*.lproj/InfoPlist.strings"
     - from: ${env.MOVO_SOURCE_DIR}/cua-helper
       to: cua-helper
   target:

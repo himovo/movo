@@ -82,6 +82,8 @@ async function save() {
       </n-tag>
     </div>
 
+    <DesktopUpdateCard v-if="capabilities.desktopUpdates" />
+
     <n-alert v-if="error" type="error" :show-icon="true">{{ error }}</n-alert>
 
     <n-card
@@ -116,7 +118,5 @@ async function save() {
 
     <MemoryPanel />
     <CuaSystemPermissionsCard v-if="showNativeAutomationSettings" />
-
-    <DesktopUpdateCard v-if="capabilities.desktopUpdates" />
   </div>
 </template>

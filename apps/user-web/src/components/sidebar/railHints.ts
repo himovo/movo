@@ -21,7 +21,7 @@ function attach(rail: HTMLElement) {
 
   function show(event: Event) {
     if (!(event.target instanceof Element)) return
-    const item = event.target.closest<HTMLElement>('button, img[alt="MOVO"]')
+    const item = event.target.closest<HTMLElement>('button, .sidebar-brand img[title]')
     if (!item || item === active || !rail.contains(item)) return
     hide()
     const label = item.title || item.getAttribute('aria-label')

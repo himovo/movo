@@ -40,13 +40,13 @@ function toolCapability(item: ExecutionItemV3): ToolCapabilityKey | null {
     }
   }
   if (/(?:^|_)(todo_write|update_plan|write_plan)(?:_|$)/.test(name)) return 'execution.v3.activity.update_plan'
-  if (/(?:^|_)(browser|navigate|click|fill|press|screenshot|snapshot)(?:_|$)/.test(name)) return 'execution.v3.activity.use_browser'
+  if (/(?:^|_)(browser|navigate|click|fill|press|screenshot|snapshot|web_fetch)(?:_|$)/.test(name)) return 'execution.v3.activity.use_browser'
   if (/(?:^|_)(web_search|search_web|internet_search|external_search)(?:_|$)/.test(name)) return 'execution.v3.activity.search_web'
   if (/(?:^|_)(skillhub_install)(?:_|$)/.test(name)) return 'execution.v3.activity.install_skill'
-  if (/(?:^|_)(apply_patch|patch|edit|write|create_file|delete_file|move_file|rename_file|multi_edit)(?:_|$)/.test(name)) return 'execution.v3.activity.edit_files'
-  if (/(?:^|_)(bash|shell|terminal|exec|run_command|powershell|command|job_output|job_kill)(?:_|$)/.test(name)) return 'execution.v3.activity.run_commands'
+  if (/(?:^|_)(apply_patch|patch|edit|write|create_file|delete_file|move_file|rename_file|multi_edit|document_convert|document_recalculate|document_render)(?:_|$)/.test(name)) return 'execution.v3.activity.edit_files'
+  if (/(?:^|_)(bash|shell|terminal|exec|run_command|powershell|pwsh|command|job_output|job_list|job_kill)(?:_|$)/.test(name)) return 'execution.v3.activity.run_commands'
   if (/(?:^|_)(grep|glob|ripgrep|search_files|find_files|list_files)(?:_|$)/.test(name)) return 'execution.v3.activity.search_code'
-  if (/(?:^|_)(read|read_file|view_file|preview_file|cat|head|tail)(?:_|$)/.test(name)) return 'execution.v3.activity.read_files'
+  if (/(?:^|_)(read|read_file|read_image|view_file|preview_file|cat|head|tail)(?:_|$)/.test(name)) return 'execution.v3.activity.read_files'
   return null
 }
 
@@ -58,6 +58,19 @@ export function toolCapabilityKeys(items: ExecutionItemV3[]): ToolCapabilityKey[
     if (key && !keys.includes(key)) keys.push(key)
   }
   return keys.length ? keys : ['execution.v3.activity.call_tools']
+}
+
+/** Counts visible leaf activities in the collapsed timeline, excluding hidden dispatch parents and prose. */
+export function visibleActivityCount(timeline: ExecutionTimelineEntry[]): number {
+  let count = 0
+  for (const entry of timeline) {
+    if (entry.type === 'tool-group') {
+      count += entry.items.length
+    } else if (!['commentary', 'final_answer'].includes(entry.item.kind)) {
+      count += 1
+    }
+  }
+  return count
 }
 
 /** Represent a mixed tool group by its active operation or most frequent capability. */
@@ -211,13 +224,20 @@ function relatedStatusItems(
  * audit events. Native code-dispatch parents are absorbed into their visible
  * leaf operations, and adjacent operations become one disclosure group.
  */
+function isHiddenInternalDeliveryTool(item: ExecutionItemV3): boolean {
+  if (item.kind !== 'tool' || item.status === 'failed') return false
+  return String(item.payload?.name || '').trim().toLowerCase() === 'present'
+}
+
 export function collapseRepeatedToolCalls(items: ExecutionItemV3[]): ExecutionTimelineEntry[] {
   const deduped = dedupeAdjacentNarration(items)
   const parentIds = structuralParentIds(deduped)
   const hiddenParents = new Map(
     deduped.filter(item => item.kind === 'tool' && parentIds.has(item.id)).map(item => [item.id, item]),
   )
-  const visible = deduped.filter(item => item.kind !== 'tool' || !parentIds.has(item.id))
+  const visible = deduped.filter(
+    item => (item.kind !== 'tool' || !parentIds.has(item.id)) && !isHiddenInternalDeliveryTool(item),
+  )
   const output: ExecutionTimelineEntry[] = []
   for (let index = 0; index < visible.length;) {
     const current = visible[index]
@@ -247,13 +267,14 @@ export function toolCallSummary(item: ExecutionItemV3): string {
   const args = normalizedArguments(item)
   if (!args) return ''
   const action = toolActionLabelKey(item)
-  const fileValue = args.file_path ?? args.path ?? args.filename ?? args.file ?? args.files
+  const fileValue = args.file_path ?? args.path ?? args.paths ?? args.filename ?? args.file ?? args.files
     ?? args.document ?? args.documents ?? args.image ?? args.images ?? args.artifact ?? args.artifacts
   if ((action === 'execution.v3.activity.read_files' || action === 'execution.v3.activity.edit_files') && fileValue) {
     return friendlyFileValue(fileValue)
   }
   if (action === 'execution.v3.activity.search_code') {
-    const pattern = compactValue(args.pattern)
+    const rawPattern = compactValue(args.pattern)
+    const pattern = /^(?:\*\*\/\*|\*)$/.test(rawPattern) ? '' : rawPattern
     const location = friendlyFileValue(args.path)
     return [pattern, location && location !== '.' ? location : ''].filter(Boolean).join(' · ')
   }
